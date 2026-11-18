@@ -40,6 +40,12 @@ einfach neu hoch aber noch nicht veröffentlichen und MIT lizenz“
   übernehme“ → README (Warnkasten oben + CAUTION 4-Achs, auch englisch; Punkt unter „Grenzen der Prüfung“;
   Haftungsausschluss unter Lizenz), HANDBUCH 4-Achs-Abschnitt, AGENTS.md, Release-Text. LIESMICH in den Paketen
   noch ohne 4-Achs-Hinweis (Pakete nicht neu hochgeladen).
+- **Mac-Rückmeldung (Freund, 18.11.):** „Das Programm „Frezari“ kann nicht geöffnet werden.“ (Finder-Symbol, nur OK).
+  Hauptprogramm ist nur linker-signiert (CodeDirectory flags 0x20002, keine Info.plist-Bindung), Bundle ohne
+  _CodeSignature. Vermutung: macOS startet das veränderte Bundle ohne echte Ad-hoc-Unterschrift nicht. Anleitung jetzt:
+  `xattr -cr …` + `codesign --force --deep --sign - /Applications/Frezari.app` (README, Release, LIESMICH-mac;
+  Pakete noch nicht neu hochgeladen). Ad-hoc-Signieren unter Linux mit rcodesign braucht Freigabe des Nutzers
+  (Download eines fremden Programms wurde blockiert). **Ergebnis beim Freund noch offen.**
 
 **Stand:** `npm run test:schnell` nach allen Änderungen bestanden (913 OK, 0 FEHLER; 60 Rechenkern-Gruppen nicht
 betroffen, `src/core` unverändert; voller `npm test` davor am selben Tag 2009 OK). ui-bedienung einzeln grün.

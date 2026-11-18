@@ -49,13 +49,15 @@ Wie du das freigibst, steht unten bei deinem System.
    Apple-Chip, „Prozessor … Intel“ bedeutet Intel.
 2. Das passende Zip herunterladen. Meist entpackt der Mac es von selbst, sonst doppelklickst du es.
 3. **`Frezari.app`** in den Ordner **Programme** ziehen.
-4. Beim ersten Start blockiert macOS das Programm („beschädigt“ oder „kann nicht geöffnet werden“). Einmalig freigeben:
-   **Terminal** öffnen (Programme → Dienstprogramme), diese Zeile eingeben und Enter drücken:
+4. Frezari ist nicht bei Apple angemeldet. Deshalb blockiert macOS es beim ersten Start
+   („kann nicht geöffnet werden“ oder „beschädigt“). So gibst du es einmalig frei: **Terminal** öffnen
+   (Programme → Dienstprogramme), diese zwei Zeilen nacheinander eingeben und jeweils Enter drücken:
    ```sh
    xattr -cr /Applications/Frezari.app
+   codesign --force --deep --sign - /Applications/Frezari.app
    ```
-   Danach startet Frezari ganz normal. Meldet macOS nur „kann nicht überprüft werden“, reicht auch:
-   Systemeinstellungen → **Datenschutz & Sicherheit** → ganz unten **Dennoch öffnen**.
+   Die erste Zeile entfernt die Internet-Sperre, die zweite unterschreibt das Programm auf deinem Mac. Danach startet
+   Frezari ganz normal.
 
 Auf dem Mac funktioniert statt **Strg** auch die Befehlstaste **⌘** (⌘Z, ⌘S, ⌘O). Auf dem Trackpad zoomst du mit zwei
 Fingern, und mit ⌘ + Klicken und Ziehen drehst du die Ansicht.
