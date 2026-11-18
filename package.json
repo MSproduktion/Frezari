@@ -1,0 +1,74 @@
+{
+  "name": "frezari",
+  "productName": "Frezari",
+  "desktopName": "frezari.desktop",
+  "version": "1.0.0",
+  "description": "3-Achs-CAM mit adaptivem Ausräumen, Restmaterial, Simulation und Postprozessoren (Carvera Air)",
+  "main": "electron/main.cjs",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --expose-internals tests/run-all.js",
+    "test:schnell": "node --expose-internals tests/run-all.js --schnell",
+    "test:liste": "node --expose-internals tests/run-all.js --liste",
+    "test:kern": "node tests/pipeline.js",
+    "dist:linux": "electron-builder --linux AppImage",
+    "dist:win": "electron-builder --win nsis zip",
+    "dist:mac": "electron-builder --mac dmg"
+  },
+  "dependencies": {
+    "occt-import-js": "^0.0.23",
+    "three": "^0.186.1"
+  },
+  "devDependencies": {
+    "electron": "^44.5.1"
+  },
+  "author": "Matwej Schöck",
+  "build": {
+    "appId": "de.frezari.cam",
+    "productName": "Frezari",
+    "files": [
+      "electron/**",
+      "src/**",
+      "index.html",
+      "assets/**",
+      "node_modules/three/build/three.module.js",
+      "node_modules/three/build/three.core.js",
+      "node_modules/three/examples/jsm/**",
+      "node_modules/occt-import-js/dist/**",
+      "package.json"
+    ],
+    "fileAssociations": [
+      {
+        "ext": "fwk",
+        "name": "Frezari-Projekt"
+      }
+    ],
+    "linux": {
+      "icon": "assets/icon.png",
+      "category": "Engineering",
+      "target": [
+        "AppImage"
+      ]
+    },
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        "nsis",
+        "zip"
+      ]
+    },
+    "mac": {
+      "icon": "assets/icon.png",
+      "category": "public.app-category.productivity",
+      "target": [
+        "dmg"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

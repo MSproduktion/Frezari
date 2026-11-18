@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Frezari</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' app: blob: data:; script-src 'self' app: 'wasm-unsafe-eval' 'sha256-lVrql1ZEAz4j303/hDl8DqSr2H7yMrZNxtWBcpKYnkg=' data:; worker-src 'self' app: blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:">
+<link rel="stylesheet" href="src/ui/styles.css">
+<script type="importmap">
+{ "imports": {
+  "three": "./node_modules/three/build/three.module.js",
+  "three/addons/": "./node_modules/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app">
+  <header id="toolbar"></header>
+  <aside id="left"><div class="panel-title">Projekt</div><div id="tree"></div></aside>
+  <main id="view">
+    <div id="viewport"></div>
+    <div id="viewbtns"></div>
+    <div id="visbox"></div>
+    <div id="legend"></div>
+    <div id="hint"></div>
+    <div id="simbar" hidden></div>
+    <div id="measbox" hidden></div>
+    <div id="measlabel" hidden></div>
+    <div id="toast"></div>
+  </main>
+  <aside id="right"><div id="props"></div></aside>
+  <footer id="status"><span id="statustext">Bereit.</span><div id="progress"><div id="progressbar"></div></div><span id="statusright"></span></footer>
+</div>
+<div id="modal" hidden><div id="modalbox"></div></div>
+<script type="module" src="src/ui/app.js"></script>
+</body>
+</html>
