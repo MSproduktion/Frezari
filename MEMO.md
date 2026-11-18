@@ -36,6 +36,10 @@ einfach neu hoch aber noch nicht veröffentlichen und MIT lizenz“
     gar nicht, weil e.key dann „S“ ist). Test in ui-bedienung (Strg+S und ⌘+S speichern, Format frezari-1).
   - README: Installieren je System (Windows, macOS, Linux) mit Freigabe beim ersten Start, Quellcode-Start je System,
     Datenordner je System.
+- Nutzerwunsch: „dass die Vierachsbearbeitung noch nicht gründlich getestet ist … und generell dass ich keine Haftung
+  übernehme“ → README (Warnkasten oben + CAUTION 4-Achs, auch englisch; Punkt unter „Grenzen der Prüfung“;
+  Haftungsausschluss unter Lizenz), HANDBUCH 4-Achs-Abschnitt, AGENTS.md, Release-Text. LIESMICH in den Paketen
+  noch ohne 4-Achs-Hinweis (Pakete nicht neu hochgeladen).
 
 **Stand:** `npm run test:schnell` nach allen Änderungen bestanden (913 OK, 0 FEHLER; 60 Rechenkern-Gruppen nicht
 betroffen, `src/core` unverändert; voller `npm test` davor am selben Tag 2009 OK). ui-bedienung einzeln grün.

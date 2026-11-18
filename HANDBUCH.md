@@ -419,6 +419,9 @@ Material nach dieser. Gespeichert je Aufspannung (`sides[k].stockSrc`), Worker: 
 
 ## 4-Achs-Bearbeitung (Drehachse A)
 
+> **Achtung:** Die 4-Achs-Bearbeitung ist noch nicht gründlich getestet. Jedes Programm zuerst
+> in der Luft und langsam laufen lassen, Hand am Not-Halt. Nutzung auf eigene Gefahr, ohne Haftung.
+
 Für die **Carvera Air mit 4.-Achs-Modul** (ohne Reitstock). Einrichtung → Maschine **„4-Achs“**. Das Teil liegt mit
 seiner Achse auf der Drehachse (A dreht um X), Rundmaterial im Futter links, freies Ende rechts.
 

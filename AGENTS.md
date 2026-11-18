@@ -44,6 +44,8 @@ Arbeite erst fertig, wenn die betroffenen Tests grün sind. Vor dem Committen l�
 - Das Modell darf nie verletzt werden. Eilgänge dürfen nie ins Material fahren, Schaft und Spannmutter dürfen nichts berühren.
   Die Prüfungen (`verify`, `StockSim`, `tests/ui-alle.cjs`) dürfen nie gelockert werden, damit ein Test grün wird.
 - Die eingestellte Zustelltiefe gilt strikt. Es darf nie eine doppelte Schichtdicke entstehen, und nie wird senkrecht ins volle Material eingetaucht.
+- Die 4-Achs-Bearbeitung ist noch nicht gründlich getestet. Änderungen dort besonders vorsichtig machen und mit
+  `tests/rotary.js`, `tests/rotadaptive.js` und `tests/ui-rotary.cjs` prüfen. Die Warnung im README bleibt stehen.
 - Rust-Kern und JavaScript müssen **bitgenau** dieselben Bahnen liefern (`tests/kern.js`).
   Arbeit für den Rechner-Pool so aufteilen, dass das Ergebnis nicht von der Zahl der Kerne abhängt.
 - Wenn du `kern/src/lib.rs` änderst, `node kern/bauen.mjs` ausführen. Das braucht Rust mit dem Ziel `wasm32-unknown-unknown`.

@@ -7,12 +7,17 @@ wählbar. Die Oberfläche gibt es auf Deutsch und Englisch.
 ![Frezari mit berechneten Fräsbahnen](assets/screenshot.png)
 
 > [!WARNING]
-> **Nutzung auf eigene Gefahr, ohne Gewährleistung und ohne Haftung, soweit das Gesetz es erlaubt.**
-> Fehler im Programm oder falsche Einstellungen können Fräser, Werkstück und Maschine beschädigen und Menschen
-> verletzen. Prüfe jedes Programm selbst, bevor du es an der Maschine startest.
+> **Nutzung auf eigene Gefahr. Ich übernehme keine Haftung und keine Gewährleistung**, soweit das Gesetz es erlaubt,
+> auch nicht für Schäden an Maschine, Fräser, Werkstück oder für Verletzungen. Fehler im Programm oder falsche
+> Einstellungen können genau das verursachen. Prüfe jedes Programm selbst, bevor du es an der Maschine startest.
+
+> [!CAUTION]
+> **Die 4-Achs-Bearbeitung ist noch nicht gründlich getestet.** Pass hier besonders auf: Lass jedes
+> 4-Achs-Programm zuerst mit Abstand in der Luft laufen, fahre langsam und halte die Hand am Not-Halt.
 
 *English: Frezari is a free CAM program for 3- and 4-axis milling. You can switch the interface to English under
-Settings. Use at your own risk, see [License](#lizenz).*
+Settings. Use at your own risk: the author accepts no liability. **4-axis machining has not yet been thoroughly tested –
+be extra careful.** See [License](#lizenz).*
 
 [Installieren](#installieren-und-starten) · [Bilder](#bilder) · [Worauf du achten musst](#worauf-du-achten-musst) · [Mitentwickeln](#mitentwickeln) · [Spenden](#spenden) · [Lizenz](#lizenz)
 
@@ -149,6 +154,8 @@ Der Knopf **Rohling** fräst einfache Formen wie Rechteck, Vieleck oder Zylinder
 - **Spannmittel kennt Frezari beim 3-Achs-Fräsen nicht.** Schraubstock, Pratzen und Schrauben tauchen in der Simulation
   nicht auf. Achte selbst darauf, dass der Fräser sie nicht trifft.
 - **Nach jeder Änderung neu prüfen.** Ein Prüfergebnis gilt nur bis zur nächsten Änderung.
+- **4-Achs ist noch nicht gründlich getestet.** Verlass dich dort nicht auf die Prüfung. Achte besonders auf die
+  Spannmutter, das Futter und auf große Drehungen der A-Achse zwischen zwei Bahnen.
 
 ### Vor dem Start an der Maschine
 
@@ -255,6 +262,10 @@ englische Lizenztext, das hier ist eine kurze Erklärung:
 | Damit Teile fräsen und die Teile verkaufen | **ja** |
 | Bedingung | Copyright-Hinweis und Lizenztext bleiben bei jeder Kopie dabei |
 | Gewährleistung, Haftung | **keine** |
+
+**Haftungsausschluss:** Frezari wird ohne jede Gewährleistung bereitgestellt. Ich hafte nicht für Schäden, die durch
+die Nutzung entstehen, weder an Maschinen, Werkzeugen und Werkstücken noch an Personen, soweit das Gesetz das zulässt.
+Du bist selbst dafür verantwortlich, jedes NC-Programm vor dem Start zu prüfen.
 
 Frezari wurde mit KI erstellt (Claude von Anthropic).
 
