@@ -95,6 +95,9 @@ Beim ersten Start lädt Frezari einmalig seine Pakete aus dem Internet. Das daue
 Die Einstellungen und Fräser liegen unter Windows in `%APPDATA%\Frezari`, unter macOS in
 `~/Library/Application Support/Frezari` und unter Linux in `~/.config/Frezari`.
 
+Beim allerersten Start fragt Frezari zuerst nach der Sprache (Deutsch oder English). Danach zeigt ein kurzer Rundgang,
+wo was ist.
+
 **Zum Ausprobieren:** Das Beispielteil („Beispielteil laden“) braucht keine eigene Datei.
 
 ## Dein erstes Teil in 7 Schritten

@@ -6,7 +6,7 @@ import { openToolLibrary, openPostDialog, openAbout, openSettings, refreshPosts,
 import { openAutoPlan } from './autoplan-ui.js';
 import { SimPlayer } from './sim.js';
 import { ViewCube } from './viewcube.js';
-import { startTour, tourApi } from './tour.js';
+import { startTour, tourApi, askLanguage } from './tour.js';
 import { diagram, hasDiagram } from './diagrams.js';
 import { attachToolbarHelp } from './tbhelp.js';
 import { SETTINGS, loadSettings, onSettings, isLight, applyPanels, storeSettings, PANEL_LIMITS, TB_ICON } from './settings.js';
@@ -4680,8 +4680,17 @@ async function init() {
   });
   const sf = await window.fw?.startFile?.();
   if (sf) await openFile(sf);
-  // erster Start nach der Installation: Rundgang, welcher Bereich wofür ist
-  else if (await window.fw?.firstRun?.()) startTour();
+  // erster Start nach der Installation: zuerst die Sprache, dann der Rundgang, welcher Bereich wofür ist. Andere Sprache =
+  // Oberfläche neu laden; danach gilt der erste Start weiter (Hauptprozess), die Frage aber als beantwortet.
+  else if (await window.fw?.firstRun?.()) {
+    if (!SETTINGS.langAsked) {
+      const l = await askLanguage(), changed = l !== SETTINGS.lang;
+      SETTINGS.lang = l; SETTINGS.langAsked = true;
+      await window.fw?.storeSet?.('einstellungen', SETTINGS);
+      if (changed) { location.reload(); return; }
+    }
+    startTour();
+  }
 }
 init();
 

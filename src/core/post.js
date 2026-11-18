@@ -37,13 +37,18 @@ class Writer {
     const w = words.flat().filter(s => s !== null && s !== undefined && s !== '');
     if (!w.length) return;
     let s = w.join(this.f.sep);
-    if (this.f.lineNumbers) { s = 'N' + this.n + this.f.sep + s; this.n += this.f.lineStep; }
+    if (this.f.lineNumbers) {
+      // höchstens 5 Stellen (Fanuc/Haas: N1 … N99999, größere Nummern lösen einen Alarm aus) – danach von vorn
+      if (this.n > 99999) this.n = this.f.lineStep;
+      s = 'N' + this.n + this.f.sep + s; this.n += this.f.lineStep;
+    }
     this.lines.push(s);
   }
   raw(s) { this.lines.push(s); }
   comment(t) {
     if (this.post.noComments || this.props.comments === false) return;
-    const txt = String(t).replace(/[()]/g, '').replace(/[^\x20-\x7E]/g, c => DE_MAP[c] || '');
+    let txt = String(t).replace(/[()]/g, '').replace(/[^\x20-\x7E]/g, c => DE_MAP[c] || '');
+    if (this.post.commentFilter) txt = this.post.commentFilter(txt);
     this.lines.push(this.post.commentStyle === 'semicolon' ? '; ' + txt : '(' + txt + ')');
   }
   resetModal() { const a = this.modal.a; this.modal = { motion: null, x: null, y: null, z: null, f: null, a }; }
@@ -63,8 +68,9 @@ class Writer {
     if (!words.length) return;
     let fw = null;
     if (g !== 0) {
-      const fs = this.num(f, this.f.feedDecimals);
-      if (fs !== m.f) { fw = 'F' + fs; m.f = fs; }
+      // G93 (inverse Zeit): F = 1 / Minuten für diesen Satz – in jedem Satz und mit Nachkommastellen
+      const fs = this.invTime ? fmtNum(f, 4) : this.num(f, this.f.feedDecimals);
+      if (fs !== m.f || this.invTime) { fw = 'F' + fs; m.f = fs; }
     }
     // eigene Satzform (z. B. Heidenhain „L X+… R0 FMAX“)
     if (this.post.moveLine) this.post.moveLine(this, g, words, fw);
@@ -378,6 +384,15 @@ export function runPost(post, job, userProps = {}) {
     const AA = rot && op.A ? op.A : null, sgn = rot?.sign === -1 ? -1 : 1;
     const ash = AA && AA.length ? Math.floor(AA[0] / 360) * 360 : 0;
     const aOf = (q) => (AA ? sgn * (AA[q] - ash) : null);
+    // 4-Achs simultan (A ändert sich bei einer Vorschubbewegung): Vorschub so ausgeben, dass die Spitze am Teil mit f fährt.
+    //  - eigene Umrechnung der Steuerung (Carvera: Firmware rechnet F auf den XYZ-Weg mit Mindestbogen),
+    //  - inverse Zeit G93 (LinuxCNC, Mach, GRBL, Fanuc, Haas, Sinumerik): F = 1 / Minuten je Satz, eindeutig auf jeder Steuerung,
+    //  - sonst zeitgleicher Vorschub nach RS274: F gilt für den XYZ-Weg, bei reiner Drehung in °/min.
+    // Ohne das gilt F nur für XYZ: bei kurzem XYZ-Weg und großer Drehung dreht A viel zu schnell (Spitze ein Vielfaches von f).
+    let simul = false;
+    if (AA) for (let q = 1; q < n; q++) { const t = mv[q * STRIDE]; if (t !== MOVE.RAPID && t !== MOVE.DWELL && t !== MOVE.SPINDLE && Math.abs(AA[q] - AA[q - 1]) > 1e-9) { simul = true; break; } }
+    const rf = !simul ? null : post.rotaryFeed ? 'post' : post.inverseTime ? 'g93' : 'time';
+    if (rf === 'time') { const wmsg = `${post.name}: 4-Achs simultan – Vorschub als zeitgleicher Vorschub ausgegeben (F gilt für den Weg in X/Y/Z, bei reiner Drehung in °/min). Bitte an der Steuerung prüfen.`; if (!warnings.includes(wmsg)) warnings.push(wmsg); }
     let first = true;
     let k = 0;
     while (k < n) {
@@ -387,8 +402,9 @@ export function runPost(post, job, userProps = {}) {
       if (first) {
         // Drehachse vorab in Stellung (sicher oben), dann XY in sicherer Höhe, dann Z
         if (AA && (curA === null || Math.abs(curA - a) > 1e-6)) {
-          if (post.rotaryPosition) post.rotaryPosition(ctx, a); else w.line('G0', w.rotLetter + w.num(a));
-          w.modal.a = w.num(a); w.resetModal();
+          // vor dem Drehen ganz hoch (Maschinenkoordinaten), damit das Teil beim Drehen nirgends anstößt
+          if (post.rotaryPosition) post.rotaryPosition(ctx, a); else { post.retract?.(ctx); w.line('G0', w.rotLetter + w.coord(a)); }
+          w.modal.a = w.coord(a); w.resetModal();
         }
         if (AA) curA = a;
         post.firstMove?.(ctx, x, y, z);
@@ -399,11 +415,21 @@ export function runPost(post, job, userProps = {}) {
         // Drehachse mit: keine Bögen; Vorschub so ausgleichen, dass die Spitze am Teil (Weg d im Teilrahmen) mit f fährt
         if (t === MOVE.RAPID) w.move(0, x, y, z, null, a);
         else if (t === MOVE.DWELL) { if (post.dwell) post.dwell(ctx, f); else w.line('G4', 'P' + w.num(f, 3)); }
-        else if (t !== MOVE.SPINDLE) {
-          const pb = (k - 1) * STRIDE, pa = aOf(k - 1);
+        else if (t === MOVE.SPINDLE) {
+          // Drehzahlwechsel (z. B. Schlichtgang im gedrehten 3-Achs-Rahmen) – wie bei 3-Achs
+          const r2 = Math.min(f, maxRpm);
+          if (f > maxRpm) warnings.push(`${op.name}: Drehzahl ${f} über Maschinengrenze ${maxRpm} – begrenzt.`);
+          if (r2 !== spindle) { if (post.spindleSpeed) post.spindleSpeed(ctx, r2); else w.line('S' + Math.round(r2), 'M3'); spindle = r2; }
+        } else {
+          const pb = (k - 1) * STRIDE, pa = aOf(k - 1), da = Math.abs(a - pa);
           const L = Math.hypot(mv[b + 1] - mv[pb + 1], mv[b + 2] - mv[pb + 2], mv[b + 3] - mv[pb + 3]);
           const d = partDist(mv[pb + 1], mv[pb + 2], mv[pb + 3], AA[k - 1], mv[b + 1], mv[b + 2], mv[b + 3], AA[k], (+tool.diameter || 0) / 2);
-          const fo = post.rotaryFeed ? post.rotaryFeed(ctx, f, L, Math.abs(a - pa), Math.hypot(y, z), d) : f;
+          let fo = f;
+          if (rf === 'post') fo = post.rotaryFeed(ctx, f, L, da, Math.hypot(y, z), d);
+          else if (rf === 'g93') {
+            if (!w.invTime) { w.line('G93'); w.invTime = true; }
+            fo = f / Math.max(d > 1e-9 ? d : L, 1e-6);
+          } else if (rf === 'time' && d > 1e-9) fo = L > 1e-6 ? f * L / d : f * da / d;
           w.move(1, x, y, z, fo, a);
         }
         curA = a; k++; continue;
@@ -438,6 +464,7 @@ export function runPost(post, job, userProps = {}) {
       w.move(1, x, y, z, f);
       k++;
     }
+    if (w.invTime) { w.line('G94'); w.invTime = false; w.modal.f = null; }
     post.opEnd?.(ctx, op, oi);
     prevTool = tool;
   }

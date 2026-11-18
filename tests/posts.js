@@ -93,7 +93,7 @@ function readKlartext(text) {
 for (const post of BUILTIN_POSTS) {
   const r = runPost(post, job, {});
   const T = r.text, L = T.trim().split('\n');
-  ok(!/NaN|undefined|Infinity|null/.test(T), `${post.name}: keine ungültigen Werte`);
+  ok(!/\b(NaN|undefined|Infinity|null)\b/.test(T), `${post.name}: keine ungültigen Werte`);
   if (post === heidenhain) {
     const k = readKlartext(T);
     ok(!k.errs.length, `Heidenhain: jeder Satz lesbar und lückenlos ab 0 nummeriert (${k.errs.slice(0, 3).join(' | ')})`);

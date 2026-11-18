@@ -1,6 +1,7 @@
 // Programmeinstellungen: Sprache, Darstellung (hell/dunkel, Größe, Farben), Navigation, Rechnen
 export const DEFAULT_SETTINGS = {
   lang: 'de',
+  langAsked: false,           // beim ersten Start schon nach der Sprache gefragt
   theme: 'dark',              // dark | light | system
   uiScale: 1,                 // 0.8 … 1.5
   fontSize: 13,

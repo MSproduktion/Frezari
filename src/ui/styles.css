@@ -582,3 +582,6 @@ svg .k { stroke: var(--bg2); }
 #tour .tour-n { font-size: 11px; color: var(--dim); }
 #tour .tour-btns { display: flex; gap: 8px; align-items: center; }
 #tour .tour-btns span { flex: 1; }
+#tour .tour-langs { display: flex; gap: 10px; margin: 2px 0 12px; }
+#tour .tour-langs .btn { flex: 1; font-size: 15px; padding: 10px 0; }
+#tour.tour-lang .tour-n, #tour.tour-lang p { line-height: 1.5; white-space: pre-line; }

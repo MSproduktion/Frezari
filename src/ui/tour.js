@@ -20,6 +20,37 @@ const STEPS = [
   { t: 'So gehst du vor', x: '1. Modell importieren · 2. Rohteil und Nullpunkt einrichten · 3. Bearbeitungen anlegen · 4. Simulieren und prüfen · 5. NC-Code ausgeben. Viel Erfolg!' },
 ];
 
+// Sprachwahl vor dem Rundgang (Wunsch 18.11.2026: „ganz am Anfang … direkt fragen welche Sprache“). Zweisprachig, weil
+// noch keine Sprache feststeht; vorgewählt ist die Sprache des Systems. Liefert 'de' oder 'en'.
+export function askLanguage() {
+  return new Promise((resolve) => {
+    const root = document.createElement('div'); root.id = 'tour'; root.className = 'nohole tour-lang';
+    const card = document.createElement('div'); card.className = 'tour-card';
+    const h = document.createElement('h3'); h.textContent = 'Sprache · Language';
+    const p = document.createElement('p'); p.textContent = 'Bitte wähle die Sprache von Frezari.\nPlease choose the language for Frezari.';
+    const row = document.createElement('div'); row.className = 'tour-langs';
+    const sys = /^de\b/i.test(navigator.language || '') ? 'de' : 'en';
+    const pick = (l) => { window.removeEventListener('keydown', key, true); root.remove(); resolve(l); };
+    const mk = (l, txt) => { const b = document.createElement('button'); b.className = 'btn' + (l === sys ? ' primary' : ''); b.dataset.lang = l; b.textContent = txt; b.onclick = () => pick(l); return b; };
+    const de = mk('de', 'Deutsch'), en = mk('en', 'English');
+    row.append(de, en);
+    const n = document.createElement('div'); n.className = 'tour-n'; n.textContent = 'Später änderbar: Einstellungen → Allgemein\nCan be changed later: Settings → General';
+    card.append(h, p, row, n); root.append(card); document.body.append(root);
+    const W = window.innerWidth, H = window.innerHeight, cw = Math.min(420, W - 32);
+    card.style.width = cw + 'px'; card.style.left = (W - cw) / 2 + 'px'; card.style.top = Math.max(16, (H - card.offsetHeight) / 2) + 'px';
+    // Tasten: ← → wechseln, Enter wählt, Esc nimmt die vorgewählte; nichts davon erreicht das Programm
+    const key = (e) => {
+      e.stopPropagation();
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Tab') { e.preventDefault(); (document.activeElement === de ? en : de).focus(); }
+      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(document.activeElement === en ? 'en' : document.activeElement === de ? 'de' : sys); }
+      else if (e.key === 'Escape') { e.preventDefault(); pick(sys); }
+      else if (!e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault();
+    };
+    window.addEventListener('keydown', key, true);
+    (sys === 'de' ? de : en).focus();
+  });
+}
+
 let cur = null;   // laufender Rundgang
 export const tourOn = () => !!cur;
 export function startTour(onEnd) {

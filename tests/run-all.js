@@ -93,6 +93,7 @@ run('Rechenkern: Fase (Kanten finden, Stopp vor Wänden, Kugelfräser, Rohmateri
 run('Postprozessor: Umkehrspiel-Ausgleich (Maschine mit Spiel simuliert)', process.execPath, ['tests/backlash.js']);
 run('USB-Stick: erkennen und auswerfen (Linux, Windows, macOS, vorgetäuscht)', process.execPath, ['tests/usb.js']);
 run('Postprozessoren: alle Steuerungen (Bahn zurückgelesen, Heidenhain-Klartext, Dezimalpunkt, Drehzahl, G54 … G59)', process.execPath, ['tests/posts.js']);
+run('Postprozessoren: jede Steuerung im Detail (4-Achs G93/Rückzug, Satznummern, Fanuc, Haas-Kühlung, GRBL M7, Laser)', process.execPath, ['tests/steuerungen.js']);
 run('Rechenkern: Fase an schrägen und gekrümmten Kanten (Keil, schräger Zylinder, Kugelfräser, G-Code)', process.execPath, ['tests/chamfer3d.js']);
 run('Rechenkern: Parallel-Schlichten – Bahnfolge nur neben schon gefrästen Bahnen (Halbkugel mit Bohrung)', process.execPath, ['tests/parallel-reihenfolge.js']);
 run('Rechenkern: Aufspannungen in beliebiger Lage (Ausgangs-Rohteil aus den vorherigen)', process.execPath, ['tests/setups.js']);

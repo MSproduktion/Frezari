@@ -1,5 +1,5 @@
 // G-Code lesen (für Rückprüfung des Postprozessors und zum Simulieren fremder Dateien).
-// Unterstützt G0/G1/G2/G3 (XY-Ebene), G90/G91, G20/G21, T/M6, S, F. G53/G28 werden als
+// Unterstützt G0/G1/G2/G3 (XY-Ebene), G4 (Verweilen), G90/G91, G20/G21, T/M6, S, F. G53/G28 werden als
 // Rückzug nach oben gewertet.
 
 import { MOVE, STRIDE } from './toolpath.js';
@@ -52,6 +52,8 @@ export function parseGcode(text, { safeZ = 50, arcTol = 0.005 } = {}) {
     } else if (W.T !== undefined && !W.M) { curTool = W.T; }
     if (W.S !== undefined) segments[segments.length - 1].rpm = W.S;
     if (W.F !== undefined) f = W.F * scale;
+    // G4 = Verweilen: X/P/F sind dort Sekunden (Fanuc „G4 X1.5“), keine Koordinaten
+    if (gs.includes(4)) continue;
     if (home || machineCoords) {
       // Maschinenkoordinaten: als Rückzug auf sichere Höhe behandeln
       if (W.Z !== undefined || home) { z = safeZ; pb.push(MOVE.RAPID, x, y, z, 0, a); }

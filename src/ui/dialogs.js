@@ -241,6 +241,7 @@ const POST_PROP_TIP = {
   colletChange: 'Nur für die Community-Firmware: beim Wechsel auf einen anderen Schaftdurchmesser die Spannzange (S1–S6) angeben.',
   comments: 'Erklärende Kommentare (Operationsname, Fräser) in den G-Code schreiben. Die Maschine ignoriert sie.',
   toolChangePause: 'Beim Werkzeugwechsel anhalten (M0), damit du den Fräser von Hand wechseln kannst. Für Maschinen ohne Werkzeugwechsler an lassen.',
+  m7: 'Nebel- oder Luftkühlung mit M7. GRBL 1.1 kennt M7 ab Werk nicht und bricht dann ab – aus lassen, dann wird M8 ausgegeben. Anhaken nur bei grblHAL, FluidNC oder GRBL mit ENABLE_M7.',
   safeZ: 'Auf diese Höhe (Maschinenkoordinaten) fährt die Spindel zum Werkzeugwechsel. −1 = ganz oben.',
   lineNumbers: 'Jede Zeile bekommt eine Nummer (N10, N20 …). Manche ältere Steuerungen brauchen das.',
   programNumber: 'Programmnummer für Fanuc-ähnliche Steuerungen (O1001 …).',
@@ -534,6 +535,7 @@ export const POST_TEMPLATE_DEFAULT = {
   header: 'G90 G94 G17\nG21', toolChange: 'T{T} M6', spindleOn: 'S{S} M3', spindleOff: 'M5',
   coolantOn: 'M8', coolantOff: 'M9', footer: 'M5\nG0 Z{SAFEZ}\nM30', dwell: 'G4 P{SEC}', opComments: true,
 };
+const safeZ = (ctx) => { const z = ctx.job.zRange?.[1]; return Math.max(5, Math.ceil((Number.isFinite(z) ? z : 0) + 5)); };
 export function templatePost(c) {
   const sub = (txt, vars) => String(txt || '').split(/\r?\n/).map(l => l.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? vars[k] : m))).filter(l => l.trim() !== '');
   const out = (ctx, txt, vars = {}) => { for (const l of sub(txt, Object.assign({ NAME: ctx.job.name || '' }, vars))) ctx.w.line(l); };
@@ -550,7 +552,9 @@ export function templatePost(c) {
     spindleOff(ctx) { out(ctx, c.spindleOff); },
     coolant(ctx, mode) { out(ctx, mode === 'off' ? c.coolantOff : c.coolantOn); },
     dwell(ctx, s) { out(ctx, c.dwell || 'G4 P{SEC}', { SEC: ctx.fmt(s, 3) }); },
-    footer(ctx) { out(ctx, c.footer, { SAFEZ: 5 }); },
+    // {SAFEZ}: 5 mm über dem höchsten Punkt des Programms (früher fest Z5 – lag bei hohen Teilen unter den Eilgängen)
+    retract(ctx) { ctx.w.line('G0', 'Z' + ctx.fmt(safeZ(ctx))); },
+    footer(ctx) { out(ctx, c.footer, { SAFEZ: ctx.fmt(safeZ(ctx)) }); },
   };
 }
 export function openPostTemplateEditor(existing, onSaved) {

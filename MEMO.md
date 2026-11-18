@@ -4,6 +4,54 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 
 ---
 
+## 18.11.2026 (5) – NC-Fenster: alle Steuerungen geprüft
+Nutzer wörtlich: „kannst du diesen bereich noch extensiv prüfen auf fehler und einstellungen und alles einfach alles weil
+ich habe hier nur mit Markera Carvera Air gearbeitet“ (Bild: NC-Code erzeugen → Maschine wählen).
+Gefunden und behoben (Carvera unverändert):
+- **4-Achs simultan auf fremden Steuerungen gefährlich:** F galt dort nur für den XYZ-Weg – bei kurzem XYZ-Weg und großer
+  Drehung drehte A ein Vielfaches zu schnell. Jetzt inverse Zeit **G93** (F = Vorschub / Spitzenweg am Teil, in jedem
+  Satz, 4 Nachkommastellen) für LinuxCNC, Mach3/4, GRBL, Fanuc, Haas, Sinumerik; danach G94. Heidenhain und eigene
+  Maschine: zeitgleicher Vorschub nach RS274 (F = f·L/d, reine Drehung f·Δa/d °/min) mit Hinweis. Carvera behält
+  ihre eigene Umrechnung (rotaryFeed).
+- **Vor dem Drehen der A-Achse kein Rückzug** (nur Carvera hatte G53 Z-2.): jetzt je Steuerung `retract()` –
+  G53 G0 Z0 (LinuxCNC/Mach), G53 G0 Z{safeZ} (GRBL), G91 G28 Z0. (Fanuc), G53 G0 Z0. (Haas), G0 SUPA Z0 ohne D0
+  (Sinumerik), L Z+… FMAX (Heidenhain), G0 Z{SAFEZ} (eigene Maschine).
+- **Drehzahlwechsel in 4-Achs-Operationen** (MOVE.SPINDLE, Schlichtgang im 3+1) wurde übergangen → jetzt ausgegeben.
+- Satznummern höchstens N99999 (Fanuc/Haas alarmieren darüber), danach von vorn.
+- Fanuc: Kommentare in Großbuchstaben nur mit erlaubten Zeichen, Programmnummer O0001–O9999 (sonst O1001 + Hinweis),
+  G43 H jetzt mit der ersten Z-Bewegung (wie Haas, `firstMoveG43`). Haas: O00001–O99999.
+- Haas-Kühlung: M7 ist dort Duschkühlung (Flüssigkeit) – Luft jetzt M83/M84 (Auto Air Jet), Nebel → M8 mit Hinweis.
+- GRBL: M7 ist in GRBL 1.1 ab Werk aus (error:20) → ab Werk M8, neue Einstellung „Steuerung kennt M7“; beim
+  Werkzeugwechsel Hinweis „Z neu nullen“ vor M0; Hinweis, dass GRBL 1.1 keine A-Achse hat.
+- Mach3/LinuxCNC: G91.1 im Kopf (I/J relativ – Mach3 lässt sich auf absolut umstellen).
+- Laser nicht mehr auf Fanuc/Haas/Sinumerik (lief sonst als Spindel M4 S…), Hinweis statt Ausgabe.
+- Eigene Maschine: {SAFEZ} = 5 mm über dem höchsten Programmpunkt (vorher fest Z5).
+- G-Code-Leser: `G4 X1.5` (Fanuc-Verweilen) wurde als Fahrt nach X1,5 gelesen → G4 wird übersprungen.
+- Neuer Test `tests/steuerungen.js` (69 Prüfungen, in run-all), `tests/posts.js`: „null“-Prüfung mit Wortgrenzen.
+- Englische Texte für alle neuen Hinweise und Beschreibungen.
+Nicht geprüft: echte Industriesteuerungen (Fanuc, Haas, Siemens, Heidenhain) – nur nach deren Regeln, nicht an
+der Maschine; G93 ist bei manchen Fanuc eine Option.
+**Stand:** `npm test` vollständig bestanden (2084 OK, 0 FEHLER, exit 0). Alle vier Pakete neu gebaut (mit Sprachwahl
+und Steuerungs-Korrekturen), Mac ad-hoc signiert; Linux-Paket: ui-smoke 7 OK, ui-tour (mit `FW_TEST_TOUR=1`) 31 OK.
+Release v1.0.0 auf GitHub ersetzt, Win/Mac-Zips auf dem Schreibtisch.
+
+---
+
+## 18.11.2026 (4) – Sprachwahl ganz am Anfang
+Nutzer wörtlich: „ganz am anfang wenn das programm startet muss es eigentlich direkt fragen welche sprache das ist das
+wichtigste und dann kann es weiter die erklärung fortführen Korrigiere das in allen Versionen also mac windows linux und
+mac für intel.“
+- Erster Start (`firstRun`): vor dem Rundgang Karte „Sprache · Language“ (zweisprachig, mittig, Stil des Rundgangs) mit
+  „Deutsch“ / „English“, vorgewählt = Systemsprache (`navigator.language`), ← → / Tab wechseln, Enter wählt, Esc =
+  vorgewählte; Programmtasten (Strg+Z, M) wirken währenddessen nicht. `askLanguage()` in `src/ui/tour.js`, Aufruf in
+  `init()` (app.js). Gespeichert: `lang` + neue Einstellung `langAsked`. Andere Sprache → Oberfläche lädt neu, der
+  Hauptprozess meldet weiter „erster Start“, Frage gilt als beantwortet → Rundgang startet in der neuen Sprache.
+- Test `tests/ui-tour.cjs`: Sprachwahl zuerst, vorgewählt, Tasten gesperrt, Deutsch → Rundgang ohne Neuladen, Wahl
+  gespeichert; am Ende Frage zurückgesetzt → English → neu geladen, „Welcome to Frezari“, gespeichert. Bilder angesehen.
+- HANDBUCH „Starten“, README, LIESMICH (Win/Mac/Linux) erwähnen die Sprachwahl.
+
+---
+
 ## 18.11.2026 (3) – Namensprüfung, MIT-Lizenz, Agenten-Unterlagen, GitHub neu
 Nutzer wörtlich: „prüfe noch mal wirklich alles und schau dass der name überall richtig ist … auf github das ganze so
 updaten dass die leute … auch mit agenten direkt weitermachen können und diese tools die ich habe für softwareprüfung …

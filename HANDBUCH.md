@@ -12,6 +12,10 @@ Voreingestellt für die **Makera Carvera Air**, weitere Maschinen über Postproz
 
 Beim ersten Start werden die Pakete einmalig aus dem Internet geladen. Voraussetzung: [Node.js](https://nodejs.org) (Version 20 oder neuer).
 
+**Ganz am Anfang** (erster Start nach der Installation) fragt Frezari nach der Sprache: **Deutsch** oder **English**, vorgewählt
+ist die Sprache des Systems (← → wechseln, Enter wählt). Danach zeigt ein kurzer Rundgang in dieser Sprache, welcher
+Bereich wofür ist. Später änderbar unter Einstellungen → Allgemein; den Rundgang gibt es wieder unter Hilfe → „Rundgang starten“.
+
 Installationspakete bauen (optional): `npm run dist:linux` (AppImage), `npm run dist:win` (Installer, unter Windows bauen), `npm run dist:mac` (DMG, unter macOS bauen).
 
 ## Ablauf in 6 Schritten
@@ -1456,15 +1460,26 @@ Weitere Postprozessoren (NC-Code → Maschine wählen):
 | Karte | für | Eigenheiten |
 |---|---|---|
 | Carvera C1 | Makera Carvera mit Werkzeugwechsler | wie Air, T1–T6 automatisch |
-| GRBL | GRBL 1.1, grblHAL, FluidNC (Shapeoko, 3018 …) | Werkzeugwechsel als Pause `M0`, Rückzug `G53 Z…` |
-| LinuxCNC | LinuxCNC | `T… M6`, `G43 H…`, Ende `M2` |
-| Mach3 / Mach4 | Mach3, Mach4, UCCNC | wie LinuxCNC, Ende `M30`, `.tap` |
-| Fanuc-ähnlich ¹ | Fanuc und Fanuc-Stil (Brother, Mitsubishi …) | `%`, `O1001`, Satznummern, `G28`-Rückzug, Koordinaten **immer mit Dezimalpunkt** (`X10.`) |
-| Haas ¹ | Haas NGC / Classic | `O01001`, Dezimalpunkt, `G43 H…` mit der ersten Z-Bewegung, Rückzug `G53 G0 Z0.` |
+| GRBL | GRBL 1.1, grblHAL, FluidNC (Shapeoko, 3018 …) | Werkzeugwechsel als Pause `M0` mit Hinweis „Z neu nullen“, Rückzug `G53 Z…`; Nebel/Luft ab Werk als `M8` (GRBL 1.1 bricht bei `M7` ab), Einstellung „Steuerung kennt M7“ |
+| LinuxCNC | LinuxCNC | `T… M6`, `G43 H…`, `G91.1` (I/J relativ), Ende `M2` |
+| Mach3 / Mach4 | Mach3, Mach4, UCCNC | wie LinuxCNC (mit `G91.1`, falls die Steuerung auf absolute I/J gestellt ist), Ende `M30`, `.tap` |
+| Fanuc-ähnlich ¹ | Fanuc und Fanuc-Stil (Brother, Mitsubishi …) | `%`, `O0001`–`O9999`, Satznummern bis `N99999` (dann von vorn), `G28`-Rückzug, Koordinaten **immer mit Dezimalpunkt** (`X10.`), `G43 H…` mit der ersten Z-Bewegung, Kommentare in Großbuchstaben |
+| Haas ¹ | Haas NGC / Classic | `O01001`, Dezimalpunkt, `G43 H…` mit der ersten Z-Bewegung, Rückzug `G53 G0 Z0.`; Luft = Auto Air Jet `M83`/`M84` (`M7` ist bei Haas Duschkühlung, Flüssigkeit), Nebel → `M8` |
 | Siemens Sinumerik ¹ | 808D / 828D / 840D (Siemens-Modus) | Kommentare `;`, `G71`, `T… M6` + `D1`, Rückzug `G0 SUPA Z0 D0` (abschaltbar), Verweilen `G4 F…`, `.mpf` |
 | Heidenhain TNC ¹ | TNC 320 / 426 / 530 / 620 / 640, Klartext | Sätze ab 0 nummeriert, `L X+… R0 F…`, Eilgang `FMAX`, Kreise `CC` + `C … DR±`, `TOOL CALL n Z S…`, M-Funktionen im nächsten L-Satz, Verweilen Zyklus 9, Ende `M30` + `END PGM`; Schraubenlinien als Geraden; Datei- = Programmname; kein Nullpunkt-Register (aktiver Preset) |
 
 ¹ unter „Industriesteuerungen zeigen“ (damit die Liste kurz bleibt; die gewählte Karte bleibt immer sichtbar).
+Laser wird auf Fanuc, Haas, Siemens und Heidenhain nicht ausgegeben (dort liefe sonst die Spindel mit `M4 S…`).
+
+**4-Achs auf allen Steuerungen (seit 18.11.2026):** Vor jedem Drehen der A-Achse fährt Z ganz hoch (Maschinenkoordinaten
+bzw. Freifahrhöhe). Dreht A gleichzeitig mit X/Y/Z, muss der Vorschub an der Spitze stimmen: Ohne Umrechnung gilt F nur
+für den XYZ-Weg, bei kurzem Weg und großer Drehung würde A dann viel zu schnell drehen. Darum:
+* LinuxCNC, Mach3/4, GRBL (grblHAL/FluidNC), Fanuc, Haas, Sinumerik: **inverse Zeit `G93`** – in jedem Satz
+  F = 1 / Minuten für diesen Satz (Vorschub / Weg der Spitze am Teil), danach zurück auf `G94`. Bei manchen Fanuc ist G93
+  eine Option.
+* Carvera: eigene Umrechnung für die Firmware (wie bisher).
+* Heidenhain und eigene Maschine: zeitgleicher Vorschub (F für den XYZ-Weg, bei reiner Drehung °/min), mit Hinweis.
+Test `tests/steuerungen.js`.
 Haas, Siemens und Heidenhain sind nach Handbüchern und dem FreeCAD-Heidenhain-Post gebaut, aber **nicht an einer echten
 Maschine geprüft** – erst im Simulations-/Testlauf der Steuerung bzw. mit Abstand über dem Teil laufen lassen.
 

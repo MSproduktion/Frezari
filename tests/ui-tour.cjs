@@ -21,6 +21,19 @@ module.exports = async (win, app) => {
     return { n: t.querySelector('.tour-n').textContent, title: t.querySelector('h3').textContent, nh, inWin, ov, h: [h.left, h.top, h.width, h.height].map(Math.round) }; })()`;
   try {
     win.setContentSize(1440, 900); await wait(2500);
+    // zuerst die Sprachwahl (zweisprachig, mittig, beide Knöpfe, vorgewählt = Systemsprache), Tasten erreichen das Programm nicht
+    await check("!!document.querySelector('#tour.tour-lang') && document.querySelectorAll('#tour .tour-langs button').length === 2 && !document.querySelector('#tour .tour-hole')", 'erster Start: zuerst die Sprachwahl (Deutsch / English)');
+    await check("document.activeElement?.dataset?.lang === (/^de\\b/i.test(navigator.language) ? 'de' : 'en') && document.activeElement.classList.contains('primary')", 'Systemsprache ist vorgewählt');
+    await shot('tour-00-sprache');
+    {
+      const idx = await js('__fw.api.HIST.idx');
+      await key('Z', ['control']); await key('M');
+      await check(`__fw.api.HIST.idx === ${idx} && !document.querySelector('#tb-messen.on') && !!document.querySelector('#tour.tour-lang')`, 'Strg+Z und M wirken während der Sprachwahl nicht');
+    }
+    await key('Left'); await check("document.activeElement?.dataset?.lang === 'de' || document.activeElement?.dataset?.lang === 'en'", 'Pfeiltaste wechselt zwischen den Sprachen');
+    await js("document.querySelector('#tour .tour-langs [data-lang=\"de\"]').click()"); await wait(600);
+    await check("!document.querySelector('#tour.tour-lang') && !!document.querySelector('#tour') && document.documentElement.lang === 'de'", 'Deutsch gewählt: Rundgang beginnt gleich danach, ohne Neuladen');
+    await check("(async () => (await window.fw.storeGet('einstellungen'))?.langAsked === true)()", 'Wahl gespeichert (beim nächsten Start nicht wieder gefragt)');
     await check("!!document.querySelector('#tour')", 'erster Start: Rundgang erscheint von selbst');
     const steps = await js("document.querySelector('#tour .tour-n').textContent.split('/')[1].trim()") | 0;
     const targets = { 'Oben: die Werkzeugleiste': '#toolbar', 'Links: das Projekt': '#left', 'Rechts: die Einstellungen': '#right', 'Mitte: die 3D-Ansicht': '#view', 'Unten: Meldungen': '#status' };
@@ -61,6 +74,16 @@ module.exports = async (win, app) => {
     await check("!document.querySelector('#tour')", 'Esc beendet den Rundgang');
     await key('Z', ['control']);
     await check('true', 'danach wirken die Tasten wieder normal');
+    // English: Wahl noch einmal wie beim ersten Start → Oberfläche lädt neu, Rundgang danach englisch, nicht erneut gefragt
+    await js("(async () => { const st = await window.fw.storeGet('einstellungen'); await window.fw.storeSet('einstellungen', Object.assign(st, { langAsked: false, lang: 'de' })); location.reload(); })()").catch(() => {});
+    await wait(3500);
+    await check("!!document.querySelector('#tour.tour-lang')", 'Sprachwahl erscheint wieder (Frage zurückgesetzt)');
+    await js("document.querySelector('#tour .tour-langs [data-lang=\"en\"]').click()").catch(() => {});
+    await wait(4000);
+    await check("document.documentElement.lang === 'en' && !document.querySelector('#tour.tour-lang') && !!document.querySelector('#tour')", 'English gewählt: Oberfläche neu geladen, Rundgang läuft weiter');
+    await check("document.querySelector('#tour h3').textContent === 'Welcome to Frezari'", 'Rundgang auf Englisch („Welcome to Frezari“)');
+    await shot('tour-en-01');
+    await check("(async () => { const st = await window.fw.storeGet('einstellungen'); return st.lang === 'en' && st.langAsked === true; })()", 'English und „gefragt“ gespeichert');
   } catch (e) { console.log('FEHLER Ablauf:', e.message); fails++; }
   console.log(fails ? `Rundgang: ${fails} Fehler.` : 'Rundgang: bestanden.');
   app.exit(fails ? 1 : 0);
