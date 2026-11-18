@@ -51,13 +51,15 @@ Wie du das freigibst, steht unten bei deinem System.
 3. **`Frezari.app`** in den Ordner **Programme** ziehen.
 4. Frezari ist nicht bei Apple angemeldet. Deshalb blockiert macOS es beim ersten Start
    („kann nicht geöffnet werden“ oder „beschädigt“). So gibst du es einmalig frei: **Terminal** öffnen
-   (Programme → Dienstprogramme), diese zwei Zeilen nacheinander eingeben und jeweils Enter drücken:
+   (Programme → Dienstprogramme), diese Zeile eingeben und Enter drücken:
    ```sh
    xattr -cr /Applications/Frezari.app
+   ```
+   Sie entfernt die Internet-Sperre. Danach startet Frezari ganz normal. Startet es immer noch nicht, gib zusätzlich
+   diese Zeile ein. Sie unterschreibt das Programm auf deinem Mac neu:
+   ```sh
    codesign --force --deep --sign - /Applications/Frezari.app
    ```
-   Die erste Zeile entfernt die Internet-Sperre, die zweite unterschreibt das Programm auf deinem Mac. Danach startet
-   Frezari ganz normal.
 
 Auf dem Mac funktioniert statt **Strg** auch die Befehlstaste **⌘** (⌘Z, ⌘S, ⌘O). Auf dem Trackpad zoomst du mit zwei
 Fingern, und mit ⌘ + Klicken und Ziehen drehst du die Ansicht.

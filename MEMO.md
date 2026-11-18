@@ -46,6 +46,14 @@ einfach neu hoch aber noch nicht veröffentlichen und MIT lizenz“
   `xattr -cr …` + `codesign --force --deep --sign - /Applications/Frezari.app` (README, Release, LIESMICH-mac;
   Pakete noch nicht neu hochgeladen). Ad-hoc-Signieren unter Linux mit rcodesign braucht Freigabe des Nutzers
   (Download eines fremden Programms wurde blockiert). **Ergebnis beim Freund noch offen.**
+- Nutzer erlaubt rcodesign: apple-codesign 0.29.0 (x86_64-linux-musl, SHA256 gegen .sha256 und SHA256SUMS geprüft,
+  liegt nur im Scratchpad). Mac-Pakete jetzt **ad-hoc signiert** (Flags ADHOC, Info.plist- und Ressourcen-Slot,
+  _CodeSignature/CodeResources, alle Helfer/Frameworks). Dafür bekommen die Helfer-Info.plist `CFBundleExecutable`
+  (fehlt im Electron-Original, sonst signiert rcodesign die Helfer ohne Bindung). `rcodesign verify` meldet bei
+  Ad-hoc „CMS error“ – laut rcodesign selbst unzuverlässig, Apple-Werkzeug fehlt hier. Anleitung: zuerst nur
+  `xattr -cr`, `codesign …` als Rückfall. Pakete neu im Release und auf dem Schreibtisch. Weiter ungetestet am Mac.
+- Altes Repo OpenCam: Löschen vom Nutzer erlaubt, gh-Token fehlt `delete_repo` → Nutzer muss
+  `gh auth refresh -h github.com -s delete_repo` ausführen.
 
 **Stand:** `npm run test:schnell` nach allen Änderungen bestanden (913 OK, 0 FEHLER; 60 Rechenkern-Gruppen nicht
 betroffen, `src/core` unverändert; voller `npm test` davor am selben Tag 2009 OK). ui-bedienung einzeln grün.
