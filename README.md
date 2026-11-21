@@ -1,8 +1,10 @@
 # Frezari
 
+**Deutsch** · [English](#english-version)
+
 Kostenloses CAM-Programm: Es macht aus einem 3D-Modell ein Fräsprogramm (G-Code) für 3-Achs-Fräsen und Fräsen mit
-Drehachse. Läuft auf Linux, Windows und macOS. Voreingestellt für die **Makera Carvera Air**, weitere Maschinen sind
-wählbar. Die Oberfläche gibt es auf Deutsch und Englisch.
+Drehachse (4-Achs). Läuft auf Windows, macOS und Linux, die Oberfläche gibt es auf Deutsch und Englisch.
+Voreingestellt für die **Makera Carvera Air**, weitere Maschinen sind wählbar.
 
 ![Frezari mit berechneten Fräsbahnen](assets/screenshot.png)
 
@@ -12,19 +14,15 @@ wählbar. Die Oberfläche gibt es auf Deutsch und Englisch.
 > Einstellungen können genau das verursachen. Prüfe jedes Programm selbst, bevor du es an der Maschine startest.
 
 > [!CAUTION]
-> **Die 4-Achs-Bearbeitung ist noch nicht gründlich getestet.** Pass hier besonders auf: Lass jedes
-> 4-Achs-Programm zuerst mit Abstand in der Luft laufen, fahre langsam und halte die Hand am Not-Halt.
+> **Die 4-Achs-Bearbeitung ist noch nicht gründlich getestet.** Lass jedes 4-Achs-Programm zuerst mit Abstand in der
+> Luft laufen, fahre langsam und halte die Hand am Not-Halt.
 
-*English: Frezari is a free CAM program for 3- and 4-axis milling. You can switch the interface to English under
-Settings. Use at your own risk: the author accepts no liability. **4-axis machining has not yet been thoroughly tested –
-be extra careful.** See [License](#lizenz).*
-
-[Installieren](#installieren-und-starten) · [Bilder](#bilder) · [Worauf du achten musst](#worauf-du-achten-musst) · [Mitentwickeln](#mitentwickeln) · [Spenden](#spenden) · [Lizenz](#lizenz)
+[Installieren](#installieren-und-starten) · [Erstes Teil](#dein-erstes-teil-in-7-schritten) · [Worauf du achten musst](#worauf-du-achten-musst) · [Bilder](#bilder) · [Mitentwickeln](#mitentwickeln) · [Spenden](#spenden) · [Lizenz](#lizenz)
 
 ## Installieren und starten
 
-Fertige Pakete gibt es unter **[Releases](https://github.com/MSproduktion/Frezari/releases)**. Dafür brauchst du nichts
-weiter zu installieren.
+Fertige Pakete gibt es unter **[Releases](https://github.com/MSproduktion/Frezari/releases)**. Sonst musst du nichts
+installieren.
 
 | System | Datei |
 |---|---|
@@ -34,91 +32,76 @@ weiter zu installieren.
 | 🐧 Linux (64 Bit, x86_64) | `Frezari-Linux-x64.tar.gz` |
 
 Die Pakete sind nicht bei Microsoft oder Apple signiert. Darum fragt das System beim ersten Start einmal nach.
-Wie du das freigibst, steht unten bei deinem System.
 
 ### 🪟 Windows
 
-1. `Frezari-Windows-x64.zip` herunterladen und entpacken (Rechtsklick → **Alle extrahieren**).
-2. Im entpackten Ordner **`Frezari.exe`** doppelklicken. Lass den ganzen Ordner zusammen.
-3. Erscheint „Der Computer wurde durch Windows geschützt“, klicke auf **Weitere Informationen** und dann auf
-   **Trotzdem ausführen**. Das ist nur beim ersten Start nötig.
+1. Zip herunterladen und entpacken (Rechtsklick → **Alle extrahieren**).
+2. Im entpackten Ordner **`Frezari.exe`** doppelklicken. Lass den Ordner zusammen.
+3. Bei „Der Computer wurde durch Windows geschützt“: **Weitere Informationen** → **Trotzdem ausführen**.
 
 ### 🍎 macOS
 
-1. Welcher Chip steckt in deinem Mac? Das steht im Apple-Menü (Apfel oben links) → **Über diesen Mac**: „Chip Apple M…“ bedeutet
+1. Welchen Chip hat dein Mac? Apple-Menü (Apfel oben links) → **Über diesen Mac**: „Chip Apple M…“ bedeutet
    Apple-Chip, „Prozessor … Intel“ bedeutet Intel.
-2. Das passende Zip herunterladen. Meist entpackt der Mac es von selbst, sonst doppelklickst du es.
+2. Das passende Zip herunterladen und entpacken (meist macht das der Mac von selbst).
 3. **`Frezari.app`** in den Ordner **Programme** ziehen.
-4. Frezari ist nicht bei Apple angemeldet. Deshalb blockiert macOS es beim ersten Start
-   („kann nicht geöffnet werden“ oder „beschädigt“). So gibst du es einmalig frei: **Terminal** öffnen
-   (Programme → Dienstprogramme), diese Zeile eingeben und Enter drücken:
+4. Beim ersten Start blockiert macOS das Programm („kann nicht geöffnet werden“ oder „beschädigt“), weil es nicht bei
+   Apple angemeldet ist. Einmalig freigeben: **Terminal** öffnen (Programme → Dienstprogramme), diese Zeile eingeben,
+   Enter drücken:
    ```sh
    xattr -cr /Applications/Frezari.app
    ```
-   Sie entfernt die Internet-Sperre. Danach startet Frezari ganz normal. Startet es immer noch nicht, gib zusätzlich
-   diese Zeile ein. Sie unterschreibt das Programm auf deinem Mac neu:
+   Startet es danach immer noch nicht, unterschreibe es auf deinem Mac neu:
    ```sh
    codesign --force --deep --sign - /Applications/Frezari.app
    ```
 
-Auf dem Mac funktioniert statt **Strg** auch die Befehlstaste **⌘** (⌘Z, ⌘S, ⌘O). Auf dem Trackpad zoomst du mit zwei
-Fingern, und mit ⌘ + Klicken und Ziehen drehst du die Ansicht.
+Auf dem Mac geht statt **Strg** auch **⌘** (⌘Z, ⌘S, ⌘O). Auf dem Trackpad zoomst du mit zwei Fingern, mit ⌘ + Klicken
+und Ziehen drehst du die Ansicht.
 
 ### 🐧 Linux
 
-1. `Frezari-Linux-x64.tar.gz` herunterladen und entpacken.
-2. Im Ordner **`Frezari starten.sh`** doppelklicken („Ausführen“ wählen) oder im Terminal eingeben:
-   ```sh
-   cd Frezari && ./"Frezari starten.sh"
-   ```
+1. Archiv herunterladen und entpacken.
+2. **`Frezari starten.sh`** doppelklicken („Ausführen“) oder im Terminal: `cd Frezari && ./"Frezari starten.sh"`
 
-Das Startskript erkennt Systeme wie Ubuntu ab 24.04, die Electron-Programmen den eigenen Schutzraum verbieten. Dort
-startet es Frezari ohne Chromium-Sandbox. Frezari lädt nur seine eigenen Dateien, keine Webseiten.
+Auf Systemen wie Ubuntu ab 24.04, die Electron-Programmen den eigenen Schutzraum verbieten, startet das Skript Frezari
+ohne Chromium-Sandbox. Frezari lädt nur seine eigenen Dateien, keine Webseiten.
 
-### Aus dem Quellcode starten (alle Systeme)
+### Aus dem Quellcode starten
 
-Für alle, die mitentwickeln oder immer den neuesten Stand wollen:
-
-1. [Node.js](https://nodejs.org) installieren (Version 20 oder neuer).
-2. Den Quellcode holen: oben auf dieser Seite **Code → Download ZIP** und entpacken, oder
-   `git clone https://github.com/MSproduktion/Frezari.git`.
-3. Starten:
+Für alle, die mitentwickeln oder immer den neuesten Stand wollen: [Node.js](https://nodejs.org) 20 oder neuer
+installieren, den Quellcode holen (oben **Code → Download ZIP** oder `git clone`) und starten:
 
 | System | So geht es |
 |---|---|
 | Windows | `Frezari starten.bat` doppelklicken |
-| macOS | Terminal öffnen, in den Ordner wechseln (`cd ` tippen, Ordner ins Fenster ziehen, Enter), dann `sh "Frezari starten.sh"` |
-| Linux | `Frezari starten.sh` doppelklicken oder im Ordner `sh "Frezari starten.sh"` |
+| macOS | im Terminal in den Ordner wechseln (`cd ` tippen, Ordner ins Fenster ziehen, Enter), dann `sh "Frezari starten.sh"` |
+| Linux | `Frezari starten.sh` doppelklicken |
 
-Beim ersten Start lädt Frezari einmalig seine Pakete aus dem Internet. Das dauert ein paar Minuten.
+Beim ersten Start lädt Frezari einmalig seine Pakete aus dem Internet (ein paar Minuten).
 
-Die Einstellungen und Fräser liegen unter Windows in `%APPDATA%\Frezari`, unter macOS in
-`~/Library/Application Support/Frezari` und unter Linux in `~/.config/Frezari`.
+### Beim ersten Start
 
-Beim allerersten Start fragt Frezari zuerst nach der Sprache (Deutsch oder English). Danach zeigt ein kurzer Rundgang,
-wo was ist.
-
-**Zum Ausprobieren:** Das Beispielteil („Beispielteil laden“) braucht keine eigene Datei.
+Frezari fragt nach der Sprache, danach zeigt ein kurzer Rundgang, wo was ist. Zum Ausprobieren brauchst du keine
+eigene Datei: **Beispielteil laden**. Einstellungen und Fräser liegen unter Windows in `%APPDATA%\Frezari`, unter
+macOS in `~/Library/Application Support/Frezari` und unter Linux in `~/.config/Frezari`.
 
 ## Dein erstes Teil in 7 Schritten
 
 Zeigst du mit der Maus auf eine Einstellung, erklärt ein kleines Fenster, was sie bewirkt.
 
-1. **Modell laden:** „Modell importieren“ und eine STEP-, STL-, OBJ- oder IGES-Datei wählen. Mit „Ausrichtung drehen“
-   die Seite nach oben legen, die gefräst werden soll.
-2. **Rohteil festlegen:** Maße so eintragen, wie dein Materialstück wirklich ist.
-3. **Nullpunkt wählen:** Das ist der Punkt, den du später an der Maschine antastest. Bei der Carvera ist das meist
-   *Rohteil oben, vorne links*.
-4. **Fräser anlegen:** In der Fräser-Bibliothek „+ Neuer Fräser“, Typ anklicken, Durchmesser eintragen. „Vorschlagen“
-   berechnet Drehzahl und Vorschub aus Werkstoff und Fräser.
-5. **Bearbeitungen anlegen:** Am einfachsten mit „Automatisch planen …“. Frezari schlägt dann eine passende Folge vor
-   und begründet jeden Schritt. Die Tabelle unten hilft, wenn du selbst wählen willst.
-6. **Berechnen und prüfen:** Berechnen, „Simulation starten“ und danach „Ergebnis prüfen“. Die Prüfung meldet zum
-   Beispiel Eilgänge im Material und Stellen, an denen das Bauteil verletzt würde.
+1. **Modell laden:** „Modell importieren“, eine STEP-, STL-, OBJ- oder IGES-Datei wählen. Mit „Ausrichtung drehen“ die
+   zu fräsende Seite nach oben legen.
+2. **Rohteil:** die echten Maße deines Materialstücks eintragen.
+3. **Nullpunkt:** der Punkt, den du an der Maschine antastest. Bei der Carvera meist *Rohteil oben, vorne links*.
+4. **Fräser:** in der Fräser-Bibliothek „+ Neuer Fräser“, Typ und Durchmesser wählen. „Vorschlagen“ berechnet Drehzahl
+   und Vorschub aus Werkstoff und Fräser.
+5. **Bearbeitungen:** am einfachsten „Automatisch planen …“. Frezari schlägt eine Folge vor und begründet jeden
+   Schritt. Selbst wählen hilft die Tabelle unten.
+6. **Berechnen und prüfen:** Berechnen, „Simulation starten“, dann „Ergebnis prüfen“. Die Prüfung meldet zum Beispiel
+   Eilgänge im Material und Stellen, an denen das Bauteil verletzt würde.
 7. **Speichern:** „NC-Code …“, Maschine wählen, Datei speichern. Bei der Carvera Air öffnest du die `.cnc`-Datei im
-   Carvera Controller.
-
-Das Projekt selbst speicherst du als `.fwk`-Datei. So kannst du später daran weiterarbeiten.
+   Carvera Controller. Das Projekt selbst speicherst du als `.fwk`-Datei.
 
 ### Welche Bearbeitung wofür?
 
@@ -126,7 +109,7 @@ Das Projekt selbst speicherst du als `.fwk`-Datei. So kannst du später daran we
 |---|---|
 | **Adaptiv** | Schruppen: viel Material schnell und mit gleichmäßiger Last entfernen |
 | **3D-Tasche** | Schruppen in Ringen von innen nach außen |
-| **Rest** | mit kleinerem Fräser nur das fräsen, was der größere stehen ließ, zum Beispiel Innenecken |
+| **Rest** | mit kleinerem Fräser nur das, was der größere stehen ließ, zum Beispiel Innenecken |
 | **Planen** | Oberseite des Rohteils eben fräsen |
 | **Parallel** | flache Flächen schlichten |
 | **Wasserlinie** | steile Flächen schlichten |
@@ -137,20 +120,18 @@ Das Projekt selbst speicherst du als `.fwk`-Datei. So kannst du später daran we
 | **Laser** | Linien und Flächen mit dem Carvera-Lasermodul |
 | **Bohren, Helix, Gewinde** | Bohrungen und metrische Gewinde |
 
-Die übliche Reihenfolge ist: erst schruppen, dann Rest, dann schlichten, zuletzt Fase oder Gravur.
-
-Der Knopf **Rohling** fräst einfache Formen wie Rechteck, Vieleck oder Zylinder sowie Abschnitte ganz ohne 3D-Modell.
+Übliche Reihenfolge: schruppen, Rest, schlichten, zuletzt Fase oder Gravur. Der Knopf **Rohling** fräst einfache Formen
+(Rechteck, Vieleck, Zylinder) und Abschnitte ganz ohne 3D-Modell.
 
 ### Bedienung
 
 | Aktion | So geht es |
 |---|---|
-| Ansicht drehen | rechte Maustaste ziehen |
-| Ansicht verschieben | mittlere Maustaste ziehen |
+| Ansicht drehen / verschieben | rechte / mittlere Maustaste ziehen |
 | Zoomen | Mausrad |
 | Ganzes Teil zeigen | Taste F |
 | Rückgängig / Wiederholen | Strg+Z / Strg+Y |
-| Einstellungen | Strg+, (dort auch die Sprache) |
+| Einstellungen (auch Sprache) | Strg+, |
 | Menü zu einer Bearbeitung | Rechtsklick in der Liste |
 
 ## Worauf du achten musst
@@ -158,40 +139,36 @@ Der Knopf **Rohling** fräst einfache Formen wie Rechteck, Vieleck oder Zylinder
 ### Grenzen der Prüfung
 
 - **Die Prüfung findet nicht alles.** Auch wenn sie nichts meldet, kann das Programm falsch sein.
-- **Spannmittel kennt Frezari beim 3-Achs-Fräsen nicht.** Schraubstock, Pratzen und Schrauben tauchen in der Simulation
-  nicht auf. Achte selbst darauf, dass der Fräser sie nicht trifft.
+- **Spannmittel kennt Frezari beim 3-Achs-Fräsen nicht.** Schraubstock, Pratzen und Schrauben fehlen in der
+  Simulation. Achte selbst darauf, dass der Fräser sie nicht trifft.
 - **Nach jeder Änderung neu prüfen.** Ein Prüfergebnis gilt nur bis zur nächsten Änderung.
-- **4-Achs ist noch nicht gründlich getestet.** Verlass dich dort nicht auf die Prüfung. Achte besonders auf die
-  Spannmutter, das Futter und auf große Drehungen der A-Achse zwischen zwei Bahnen.
+- **Bei 4-Achs** besonders auf Spannmutter, Futter und große Drehungen der A-Achse zwischen zwei Bahnen achten.
 
 ### Vor dem Start an der Maschine
 
 - [ ] Stimmt der **Nullpunkt** an der Maschine genau mit dem im Programm überein, auch in Z (Ober- oder Unterseite)?
-- [ ] Steckt der **richtige Fräser** an der richtigen Stelle? Stimmen Durchmesser, Typ und Werkzeugnummer?
-- [ ] Stimmt die **Ausspannlänge**? Sie muss so lang sein, dass die Spannmutter nicht ins Material fährt.
+- [ ] Steckt der **richtige Fräser** drin? Stimmen Durchmesser, Typ und Werkzeugnummer?
+- [ ] Ist die **Ausspannlänge** so lang, dass die Spannmutter nicht ins Material fährt?
 - [ ] Hat das **Rohteil** die eingetragenen Maße, und ist es fest gespannt?
-- [ ] Hast du beim Durchfräsen eine **Opferplatte** untergelegt, damit der Fräser nicht in den Tisch fährt?
+- [ ] Liegt beim Durchfräsen eine **Opferplatte** unter, damit der Fräser nicht in den Tisch fährt?
 - [ ] Passt die **Maschine** in der NC-Ausgabe zu deiner Fräse?
-- [ ] Bleiben Teile am Ende gehalten, zum Beispiel durch **Haltestege**, statt sich loszureißen?
+- [ ] Bleiben Teile am Ende gehalten, zum Beispiel durch **Haltestege**?
 
 ### Beim ersten Lauf
 
-- **Erst in der Luft testen:** Lass ein neues Programm zuerst mit Abstand über dem Werkstück laufen.
-- **Langsam anfangen:** Starte mit gedrosseltem Vorschub und erhöhe erst, wenn alles passt.
-- **Hand am Stopp:** Bleib bei der Maschine und halte den Not-Halt erreichbar.
-- **Schutz:** Trage eine Schutzbrille, sorge für Absaugung und lass die Maschine nie unbeaufsichtigt laufen.
-- **Schnittwerte sind nur Startwerte:** Richtige Werte hängen von Material, Fräser und Maschine ab. Klingt es schlecht,
-  stoppe und ändere die Werte.
-- **Laser:** Trage die zum Laser passende Schutzbrille und beachte die Anleitung des Herstellers. Manche Materialien
-  setzen beim Brennen giftige Dämpfe frei.
-- **Andere Maschinen als die Carvera Air:** Lies den G-Code besonders genau und passe den Postprozessor an, wenn etwas
+- **Erst in der Luft testen**, mit Abstand über dem Werkstück.
+- **Langsam anfangen:** mit gedrosseltem Vorschub starten und erst erhöhen, wenn alles passt.
+- **Dabeibleiben:** Not-Halt erreichbar halten, Schutzbrille tragen, Absaugung an, Maschine nie unbeaufsichtigt lassen.
+- **Schnittwerte sind nur Startwerte.** Sie hängen von Material, Fräser und Maschine ab. Klingt es schlecht, stoppen.
+- **Laser:** passende Laserschutzbrille tragen, Anleitung des Herstellers beachten. Manche Materialien setzen beim
+  Brennen giftige Dämpfe frei.
+- **Andere Maschinen als die Carvera Air:** G-Code besonders genau lesen und den Postprozessor anpassen, wenn etwas
   nicht stimmt.
 
 ## Bilder
 
-So sehen die Frässtrategien an zwei Beispielen aus, einem Impeller und einem Turbolader-Verdichterrad. Zu sehen sind nur
-die Schnittbahnen, Eilgänge und Verbindungen sind ausgeblendet. Die Werte sind zum Zeigen gewählt, teils gröber als beim
-echten Fräsen.
+Die Frässtrategien an einem Impeller und einem Turbolader-Verdichterrad. Zu sehen sind nur die Schnittbahnen,
+die Werte sind zum Zeigen gewählt und teils gröber als beim echten Fräsen.
 
 ### 4-Achs: Turbolader-Verdichterrad
 
@@ -211,8 +188,7 @@ echten Fräsen.
 
 ### 3-Achs: Impeller
 
-Der Impeller zeigt hier nur die Bahnen. Mit 3 Achsen ließe er sich nicht vollständig fräsen, weil der Fräser nicht unter
-die Schaufeln kommt.
+Nur zum Zeigen der Bahnen: Mit 3 Achsen ließe er sich nicht ganz fräsen, weil der Fräser nicht unter die Schaufeln kommt.
 
 | Adaptiv (Schruppen) | Wasserlinie (steile Flächen) | Parallel (flache Flächen) |
 |---|---|---|
@@ -221,18 +197,14 @@ die Schaufeln kommt.
 ## Mitentwickeln
 
 Der Quellcode liegt komplett hier, mit allen Prüfwerkzeugen. Du kannst selbst weiterbauen oder einen KI-Agenten
-(Claude Code, Codex, Cursor …) daran arbeiten lassen. Die Unterlagen sind nach Leser getrennt:
+(Claude Code, Codex, Cursor …) daran arbeiten lassen.
 
 | | 🧑 Für Menschen | 🤖 Für KI-Agenten |
 |---|---|---|
 | **Einstieg** | dieses README | [AGENTS.md](AGENTS.md): Projektkarte, Regeln, Befehle |
 | **Funktionen im Detail** | [HANDBUCH.md](HANDBUCH.md) | [HANDBUCH.md](HANDBUCH.md), Abschnitt „Aufbau (für Entwickler)“ |
-| **Prüfen** | [tests/README.md](tests/README.md): was geprüft wird und wie du es startest | Skill [`/frezari-pruefen`](.claude/skills/frezari-pruefen/SKILL.md) |
-| **Neue Tests** | [tests/README.md](tests/README.md) | Skill [`/frezari-ui-test`](.claude/skills/frezari-ui-test/SKILL.md) |
-| **Claude Code** | | [CLAUDE.md](CLAUDE.md) lädt AGENTS.md automatisch |
-| **Bisherige Entscheidungen** | [MEMO.md](MEMO.md): Arbeitsprotokoll, neueste Sitzung oben | [MEMO.md](MEMO.md) vor jeder größeren Änderung lesen |
-
-**So geht es los:**
+| **Prüfen und neue Tests** | [tests/README.md](tests/README.md) | Skills [`/frezari-pruefen`](.claude/skills/frezari-pruefen/SKILL.md), [`/frezari-ui-test`](.claude/skills/frezari-ui-test/SKILL.md) |
+| **Bisherige Entscheidungen** | [MEMO.md](MEMO.md): Arbeitsprotokoll, neueste Sitzung oben | vor jeder größeren Änderung lesen |
 
 ```sh
 git clone https://github.com/MSproduktion/Frezari.git
@@ -243,8 +215,8 @@ npm run test:schnell    # prüfen, was deine Änderung betrifft
 npm test                # alles prüfen (40–60 min), vor jedem Pull Request
 ```
 
-Mit Claude Code reicht es, im Ordner `claude` zu starten. Die Regeln aus AGENTS.md und die Prüf-Skills sind dann
-sofort aktiv.
+Mit Claude Code reicht es, im Ordner `claude` zu starten: [CLAUDE.md](CLAUDE.md) lädt die Regeln aus AGENTS.md, die
+Prüf-Skills sind sofort aktiv.
 
 ## Spenden
 
@@ -254,13 +226,12 @@ freiwillige Spende per PayPal:
 **[Jetzt mit PayPal spenden](https://www.paypal.com/donate/?business=ms.produktion99%40gmail.com&currency_code=EUR)**
 oder direkt an `ms.produktion99@gmail.com`
 
-Eine Spende ist freiwillig. Sie begründet keinen Anspruch auf Support oder neue Funktionen und ändert nichts an der
-Lizenz und am Haftungsausschluss.
+Eine Spende begründet keinen Anspruch auf Support oder neue Funktionen und ändert nichts an Lizenz und Haftung.
 
 ## Lizenz
 
 Copyright (c) 2026 Matwej Schöck. Frezari steht unter der [MIT-Lizenz](LICENSE). Rechtsverbindlich ist nur der
-englische Lizenztext, das hier ist eine kurze Erklärung:
+englische Lizenztext, hier eine kurze Erklärung:
 
 | | |
 |---|---|
@@ -268,14 +239,236 @@ englische Lizenztext, das hier ist eine kurze Erklärung:
 | Verändern und weitergeben, auch verkaufen | **ja** |
 | Damit Teile fräsen und die Teile verkaufen | **ja** |
 | Bedingung | Copyright-Hinweis und Lizenztext bleiben bei jeder Kopie dabei |
-| Gewährleistung, Haftung | **keine** |
+| Gewährleistung, Haftung | **keine** (siehe Warnung oben) – du prüfst jedes NC-Programm vor dem Start selbst |
 
-**Haftungsausschluss:** Frezari wird ohne jede Gewährleistung bereitgestellt. Ich hafte nicht für Schäden, die durch
-die Nutzung entstehen, weder an Maschinen, Werkzeugen und Werkstücken noch an Personen, soweit das Gesetz das zulässt.
-Du bist selbst dafür verantwortlich, jedes NC-Programm vor dem Start zu prüfen.
+Frezari wurde mit KI erstellt (Claude von Anthropic). Beim Start werden fremde Pakete mit eigenen Lizenzen geladen:
+[three.js](https://github.com/mrdoob/three.js) (MIT), [Electron](https://github.com/electron/electron) (MIT) und
+[occt-import-js](https://github.com/kovacsv/occt-import-js) (LGPL-2.1).
 
-Frezari wurde mit KI erstellt (Claude von Anthropic).
+---
 
-Beim Start werden fremde Pakete mit eigenen Lizenzen geladen: [three.js](https://github.com/mrdoob/three.js) (MIT),
-[Electron](https://github.com/electron/electron) (MIT) und
-[occt-import-js](https://github.com/kovacsv/occt-import-js) (LGPL-2.1). Für sie gilt ihre jeweils eigene Lizenz.
+# English version
+
+[Deutsch](#frezari) · **English**
+
+Free CAM program: it turns a 3D model into a milling program (G-code) for 3-axis mills and mills with a rotary axis
+(4-axis). Runs on Windows, macOS and Linux, the interface is available in English and German.
+Preset for the **Makera Carvera Air**, other machines can be selected.
+
+> [!WARNING]
+> **Use at your own risk. I accept no liability and give no warranty**, to the extent permitted by law, including for
+> damage to the machine, cutter or workpiece and for injuries. Bugs in the program or wrong settings can cause exactly
+> that. Check every program yourself before you run it on the machine.
+
+> [!CAUTION]
+> **4-axis machining has not yet been thoroughly tested.** Run every 4-axis program in the air first, with clearance
+> above the part, go slowly and keep your hand on the emergency stop.
+
+[Install](#install-and-start) · [First part](#your-first-part-in-7-steps) · [Safety](#what-to-watch-out-for) · [Pictures](#pictures) · [Contributing](#contributing) · [Donate](#donate) · [License](#license)
+
+## Install and start
+
+Ready-made packages are under **[Releases](https://github.com/MSproduktion/Frezari/releases)**. You don't need to
+install anything else.
+
+| System | File |
+|---|---|
+| 🪟 Windows 10 / 11 (64-bit) | `Frezari-Windows-x64.zip` |
+| 🍎 macOS 13 or newer, Apple chip (M1, M2, M3, M4 …) | `Frezari-macOS-Apple-Chip.zip` |
+| 🍎 macOS 13 or newer, Intel processor | `Frezari-macOS-Intel.zip` |
+| 🐧 Linux (64-bit, x86_64) | `Frezari-Linux-x64.tar.gz` |
+
+The packages are not signed with Microsoft or Apple, so the system asks once on the first start.
+
+### 🪟 Windows
+
+1. Download the zip and extract it (right-click → **Extract All**).
+2. Double-click **`Frezari.exe`** in the extracted folder. Keep the folder together.
+3. If “Windows protected your PC” appears: **More info** → **Run anyway**.
+
+### 🍎 macOS
+
+1. Which chip does your Mac have? Apple menu (top left) → **About This Mac**: “Chip Apple M…” means Apple chip,
+   “Processor … Intel” means Intel.
+2. Download the matching zip and extract it (the Mac usually does this by itself).
+3. Drag **`Frezari.app`** into the **Applications** folder.
+4. On the first start macOS blocks the app (“cannot be opened” or “damaged”) because it is not registered with Apple.
+   To allow it once, open **Terminal** (Applications → Utilities), type this line and press Enter:
+   ```sh
+   xattr -cr /Applications/Frezari.app
+   ```
+   If it still doesn't start, re-sign it on your Mac:
+   ```sh
+   codesign --force --deep --sign - /Applications/Frezari.app
+   ```
+
+On the Mac, **⌘** works instead of **Ctrl** (⌘Z, ⌘S, ⌘O). On the trackpad, zoom with two fingers and rotate the view
+with ⌘ + click and drag.
+
+### 🐧 Linux
+
+1. Download and extract the archive.
+2. Double-click **`Frezari starten.sh`** (“Run”) or in a terminal: `cd Frezari && ./"Frezari starten.sh"`
+
+On systems like Ubuntu 24.04 and newer, which don't allow Electron apps their own sandbox, the script starts Frezari
+without the Chromium sandbox. Frezari only loads its own files, no web pages.
+
+### Run from source
+
+For anyone who wants to contribute or always have the latest version: install [Node.js](https://nodejs.org) 20 or
+newer, get the source (**Code → Download ZIP** at the top, or `git clone`) and start it:
+
+| System | How |
+|---|---|
+| Windows | double-click `Frezari starten.bat` |
+| macOS | in Terminal, change to the folder (type `cd `, drag the folder into the window, Enter), then `sh "Frezari starten.sh"` |
+| Linux | double-click `Frezari starten.sh` |
+
+On the first start Frezari downloads its packages from the internet once (a few minutes).
+
+### First start
+
+Frezari asks for the language, then a short tour shows where everything is. You don't need your own file to try it:
+**Load sample part**. Settings and cutters are stored in `%APPDATA%\Frezari` on Windows,
+`~/Library/Application Support/Frezari` on macOS and `~/.config/Frezari` on Linux.
+
+## Your first part in 7 steps
+
+Hover over a setting and a small window explains what it does.
+
+1. **Load the model:** “Import model”, choose a STEP, STL, OBJ or IGES file. Use “Rotate orientation” to put the side
+   to be milled on top.
+2. **Stock:** enter the real dimensions of your piece of material.
+3. **Origin:** the point you probe on the machine. On the Carvera usually *Stock top – front left*.
+4. **Cutter:** in the tool library “+ New cutter”, choose type and diameter. “Suggest” calculates spindle speed and
+   feed from material and cutter.
+5. **Operations:** easiest with “Plan automatically …”. Frezari suggests a sequence and explains every step. The table
+   below helps if you want to choose yourself.
+6. **Compute and verify:** Compute, “Start simulation”, then “Verify result”. The check reports, for example, rapid
+   moves in the material and places where the part would be gouged.
+7. **Save:** “NC code …”, choose the machine, save the file. On the Carvera Air, open the `.cnc` file in Carvera
+   Controller. Save the project itself as a `.fwk` file.
+
+### Which operation for what?
+
+| Operation | Use |
+|---|---|
+| **Adaptive** | roughing: remove a lot of material quickly with an even load |
+| **3D Pocket** | roughing in rings from the inside out |
+| **Rest** | with a smaller cutter, only what the larger one left, e.g. inside corners |
+| **Face** | mill the top of the stock flat |
+| **Parallel** | finish flat areas |
+| **Waterline** | finish steep areas |
+| **Corners** | one pass exactly into inside edges and fillets, after finishing with a ball cutter |
+| **Contour** | outside and inside contour, cut-out with holding tabs |
+| **Chamfer** | break edges |
+| **Engrave** | text or DXF/SVG drawings |
+| **Laser** | lines and areas with the Carvera laser module |
+| **Drill, Helix, Thread** | holes and metric threads |
+
+Usual order: roughing, rest, finishing, chamfer or engraving last. The **Blank** button mills simple shapes
+(rectangle, polygon, cylinder) and parting cuts without any 3D model.
+
+### Controls
+
+| Action | How |
+|---|---|
+| Rotate / pan the view | drag with right / middle mouse button |
+| Zoom | mouse wheel |
+| Show the whole part | F key |
+| Undo / Redo | Ctrl+Z / Ctrl+Y |
+| Settings (including language) | Ctrl+, |
+| Menu for an operation | right-click in the list |
+
+## What to watch out for
+
+### Limits of the check
+
+- **The check doesn't find everything.** Even if it reports nothing, the program can be wrong.
+- **Frezari doesn't know your workholding in 3-axis milling.** Vise, clamps and screws are missing from the
+  simulation. Make sure yourself that the cutter doesn't hit them.
+- **Check again after every change.** A check result is only valid until the next change.
+- **With 4-axis**, pay special attention to the collet nut, the chuck and large A-axis rotations between two passes.
+
+### Before starting on the machine
+
+- [ ] Does the **origin** on the machine match the one in the program exactly, including Z (top or bottom)?
+- [ ] Is the **right cutter** in? Do diameter, type and tool number match?
+- [ ] Is the **stick-out** long enough that the collet nut doesn't run into the material?
+- [ ] Does the **stock** have the entered dimensions, and is it clamped tight?
+- [ ] When cutting through, is there a **spoilboard** underneath so the cutter doesn't hit the table?
+- [ ] Does the **machine** in the NC output match your mill?
+- [ ] Are parts still held at the end, for example by **holding tabs**?
+
+### On the first run
+
+- **Test in the air first**, with clearance above the workpiece.
+- **Start slowly:** begin with reduced feed and only increase it when everything is right.
+- **Stay with it:** keep the emergency stop within reach, wear safety glasses, turn on extraction, never leave the
+  machine unattended.
+- **Cutting values are only starting values.** They depend on material, cutter and machine. If it sounds bad, stop.
+- **Laser:** wear laser safety glasses that match the laser and follow the manufacturer's instructions. Some materials
+  release toxic fumes when burned.
+- **Machines other than the Carvera Air:** read the G-code especially carefully and adjust the post processor if
+  something is wrong.
+
+## Pictures
+
+The milling strategies on an impeller and a turbocharger compressor wheel are shown in the
+[pictures above](#bilder). Only the cutting paths are visible; the values are chosen for display and are partly coarser
+than for real milling. The 3-axis impeller only shows the paths: with 3 axes it couldn't be milled completely, because
+the cutter can't reach under the blades.
+
+## Contributing
+
+The complete source code is here, with all test tools. You can build on it yourself or let an AI agent (Claude Code,
+Codex, Cursor …) work on it.
+
+Code, comments and the detailed documents are in German; the interface has an English dictionary
+(`src/ui/i18n-en.js`).
+
+| | 🧑 For people | 🤖 For AI agents |
+|---|---|---|
+| **Getting started** | this README | [AGENTS.md](AGENTS.md): project map, rules, commands |
+| **Features in detail** | [HANDBUCH.md](HANDBUCH.md) (manual) | [HANDBUCH.md](HANDBUCH.md), section “Aufbau (für Entwickler)” |
+| **Testing and new tests** | [tests/README.md](tests/README.md) | skills [`/frezari-pruefen`](.claude/skills/frezari-pruefen/SKILL.md), [`/frezari-ui-test`](.claude/skills/frezari-ui-test/SKILL.md) |
+| **Past decisions** | [MEMO.md](MEMO.md): work log, newest session on top | read before every larger change |
+
+```sh
+git clone https://github.com/MSproduktion/Frezari.git
+cd Frezari
+npm install             # once
+npm start               # start the program
+npm run test:schnell    # test what your change affects
+npm test                # test everything (40–60 min), before every pull request
+```
+
+With Claude Code, just start `claude` in the folder: [CLAUDE.md](CLAUDE.md) loads the rules from AGENTS.md, and the
+test skills are active right away.
+
+## Donate
+
+Frezari is free. If it helps you and you'd like to support further development, I'm happy about a voluntary donation
+via PayPal:
+
+**[Donate with PayPal](https://www.paypal.com/donate/?business=ms.produktion99%40gmail.com&currency_code=EUR)**
+or directly to `ms.produktion99@gmail.com`
+
+A donation does not entitle you to support or new features and changes nothing about the license or liability.
+
+## License
+
+Copyright (c) 2026 Matwej Schöck. Frezari is licensed under the [MIT License](LICENSE). Only the license text is
+legally binding; here is a short summary:
+
+| | |
+|---|---|
+| Use, including in a company | **yes** |
+| Modify and distribute, including selling | **yes** |
+| Mill parts with it and sell the parts | **yes** |
+| Condition | the copyright notice and license text stay with every copy |
+| Warranty, liability | **none** (see warning above) – you check every NC program yourself before running it |
+
+Frezari was created with AI (Claude by Anthropic). On start, third-party packages with their own licenses are loaded:
+[three.js](https://github.com/mrdoob/three.js) (MIT), [Electron](https://github.com/electron/electron) (MIT) and
+[occt-import-js](https://github.com/kovacsv/occt-import-js) (LGPL-2.1).
