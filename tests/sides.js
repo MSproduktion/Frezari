@@ -69,4 +69,34 @@ ok(narrow.pocket > 9.9 && narrow.r.warnings.some(w => w.includes('passt dort nic
   ok(first === MOVE.RAMP || first === MOVE.CUT, `erster Eingriff ins Material schräg oder seitlich (${['Eilgang', 'Schnitt', 'senkrecht', 'Rampe/Helix'][first]})`);
   ok(bad === 0, 'nie senkrecht ins volle Material');
 }
+// Nur innen, Rohteil über dem Modell, Flansch mit Schraubenlöchern neben dem Block (wie Kurbelgehäuse 08a, 24.11.2026):
+// Die Randzellen der zugefüllten Löcher (Zellmitte im Loch, Zelle am Rand) galten als Tasche – die Luft darüber bis zur
+// Rohteil-Oberseite wurde als „innen“ geräumt, mit langen Rampen außen am Block. Außen darf nichts abgetragen werden.
+{
+  const { MOVE, STRIDE } = await import('../src/core/toolpath.js');
+  const p = [], N = 48, ring = (cx, cy, r0, r1, z0, z1) => {   // Ring (Lochrand r0 … Außenrand r1) als Flanschstück
+    for (let k = 0; k < N; k++) {
+      const a0 = 2 * Math.PI * k / N, a1 = 2 * Math.PI * (k + 1) / N, P = (r, a, z) => [cx + r * Math.cos(a), cy + r * Math.sin(a), z];
+      p.push(...P(r0, a0, z1), ...P(r1, a0, z1), ...P(r1, a1, z1), ...P(r0, a0, z1), ...P(r1, a1, z1), ...P(r0, a1, z1));
+      p.push(...P(r0, a0, z0), ...P(r1, a1, z0), ...P(r1, a0, z0), ...P(r0, a0, z0), ...P(r0, a1, z0), ...P(r1, a1, z0));
+      p.push(...P(r0, a0, z0), ...P(r0, a0, z1), ...P(r0, a1, z1), ...P(r0, a0, z0), ...P(r0, a1, z1), ...P(r0, a1, z0));
+    }
+  };
+  box(p, 0, 0, 0, 40, 30, 7);
+  box(p, 0, 0, 7, 10, 30, 10); box(p, 30, 0, 7, 40, 30, 10); box(p, 10, 0, 7, 30, 10, 10); box(p, 10, 20, 7, 30, 30, 10);
+  for (const [cx, cy] of [[-6.13, 7.37], [-6.13, 22.63], [46.07, 7.41], [46.07, 22.59]]) ring(cx, cy, 2.75, 5.5, 0, 3);
+  const pos = new Float32Array(p);
+  const stock = { type: 'box', xmin: -14, ymin: -6, zmin: 0, xmax: 54, ymax: 36, zmax: 14 };
+  const grid = Grid.around(-14, -6, 54, 36, 0.1, 8);
+  const { center: Hc, cons: Hk } = rasterizeMesh(pos, grid);
+  const c4 = { grid, Hc, Hk, meshPos: pos, stock, modelBox: { xmin: -11.63, ymin: 0, zmin: 0, xmax: 51.57, ymax: 30, zmax: 10 }, machine: { rapidFeed: 3000 } };
+  const t = await run(c4, 'adaptive', true, false, { ignoreHoles: true, holeDia: 8, bottom: 7, stockRadial: 0.05, stockAxial: 0.05, rampAngle: 1 });
+  const m = t.r.moves; let outMoves = 0;
+  for (let o = 0; o < m.length; o += STRIDE) { const x = m[o + 1]; if (m[o] !== MOVE.RAPID && m[o + 3] < 13.9 && (x < -0.5 || x > 40.5)) outMoves++; }
+  const S0 = initialStock(grid, stock); let vOut = 0;
+  for (let k = 0; k < grid.n; k++) { const x = (k % grid.nx) * grid.h + grid.x0; if (x < -0.5 || x > 40.5) vOut += Math.max(0, S0[k] - t.r.Sout[k]) * grid.h * grid.h; }
+  console.log(`nur innen, Flansch mit Löchern: Tasche Z ${t.pocket.toFixed(2)}, Bahnpunkte außen ${outMoves}, außen abgetragen ${vOut.toFixed(1)} mm³`);
+  ok(t.pocket < 7.5, 'nur innen mit Flansch: Tasche geräumt');
+  ok(outMoves === 0 && vOut < 1, `nur innen mit Flansch: über den Schraubenlöchern außen nichts geräumt (${outMoves} Bahnpunkte, ${vOut.toFixed(1)} mm³)`);
+}
 process.exit(fails ? 1 : 0);

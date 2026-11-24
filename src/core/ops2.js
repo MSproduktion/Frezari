@@ -979,7 +979,7 @@ export async function opPocket(ctx, op, tool, Sin, cb) {
     cb.progress?.(li++ / levels.length, `Tasche Ebene ${li}/${levels.length}  Z=${z.toFixed(2)}`);
     const A = new Uint8Array(n); let cntA = 0;
     for (let k = 0; k < n; k++) { const a = CL[k] <= z + 1e-4 && (!cmask || cmask[k]) ? 1 : 0; A[k] = a; cntA += a; }
-    if (!side.all) cntA = filterRule(A, ctx.Hc, g, z, side);
+    if (!side.all) cntA = filterRule(A, ctx.Hc, g, z, side, CL);
     if (!cntA) continue;
     let reachSrc = A;
     if (lv.flat) { reachSrc = new Uint8Array(n); for (let k = 0; k < n; k++) if (A[k] && !(CL[k] <= lv.zNext + 1e-4)) reachSrc[k] = 1; }

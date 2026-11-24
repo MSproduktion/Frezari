@@ -137,17 +137,22 @@ export function sideBan(boundary, stockTop, Hc, grid) {
   return ban;
 }
 // filterSides nach sideRule (nichts zu tun, wenn auf dieser Höhe beide Seiten erlaubt sind)
-export function filterRule(A, Hc, grid, z, rule) {
+// CL (optional): Höhe der Werkzeugspitze je Zelle für diesen Fräser – entscheidet, welche Taschen für die Säule zählen.
+export function filterRule(A, Hc, grid, z, rule, CL = null) {
   const [i, o] = rule.at(z);
   if (!(i && !o)) return filterSides(A, Hc, grid, z, i, o);
   // nur innen: auch die Säule über einer Tasche zählt als innen (sonst bliebe über der Wandoberkante alles stehen und die
   // erste Ebene darunter trüge die ganze Höhe auf einmal ab). Säule = Zelle, die auf irgendeiner Höhe innen ist:
-  // Modellhöhe < Überlaufhöhe (niedrigste Höhe, ab der sie vom Rasterrand frei erreichbar ist).
+  // Höhe < Überlaufhöhe (niedrigste Höhe, ab der sie vom Rasterrand frei erreichbar ist).
+  // Mit CL zählt nur eine Tasche, in die dieser Fräser tiefer als bis zum Taschenrand hineinkommt. Am Modell (Hc) allein
+  // galten auch Raster-Gruben als Tasche, etwa einzelne Randzellen einer zugefüllten Bohrung (Mitte der Zelle im Loch,
+  // Zelle selbst am Rand): Über den Schraubenlöchern im Flansch neben dem Kurbelgehäuse wurde dann die Luft bis zur
+  // Rohteil-Oberseite als „innen“ geräumt, mit Rampen außen am Gehäuse, obwohl „Außen bearbeiten“ aus war (24.11.2026).
   const n = grid.n, B = new Uint8Array(n); B.set(A);
   filterSides(B, Hc, grid, z, true, false);
-  const sp = spillHeights(Hc, grid);
+  const H = CL && CL.length === n ? CL : Hc, sp = spillHeights(H, grid);
   let c = 0;
-  for (let k = 0; k < n; k++) { if (A[k] && !B[k] && !(Hc[k] < sp[k] - 1e-4 && !(Hc[k] > z + 1e-4))) A[k] = 0; c += A[k]; }
+  for (let k = 0; k < n; k++) { if (A[k] && !B[k] && !(H[k] < sp[k] - 1e-4 && !(H[k] > z + 1e-4))) A[k] = 0; c += A[k]; }
   return c;
 }
 // Überlaufhöhe je Zelle: kleinste Höhe, ab der ein Weg vom Rasterrand zur Zelle nirgends über das Modell führt

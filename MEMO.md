@@ -4,6 +4,26 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 
 ---
 
+## 24.11.2026 – Adaptiv „nur innen“ räumte außen (Rampen am Kurbelgehäuse 08a)
+
+Nutzer: Screenshot Kurbelgehäuse 08a (Projekt `Dokumente/Fräswerk projekte/12ccm-08a_…fwk`), Adaptiv mit „Außen
+bearbeiten“ aus, trotzdem lange magentafarbene Rampen außen an den Gehäuseseiten über den Flanschlaschen.
+
+- **Ursache (Programmfehler, nicht die Einstellungen):** `filterRule` (region.js), Zweig „nur innen“: Die Säule über einer
+  Tasche zählt als innen, entschieden am Modell `Hc` (Hc < Überlaufhöhe). Nach „Bohrungen ignorieren bis Ø8“ blieben am
+  Rand der Schraubenlöcher Ø5,5 in den Laschen 272 Rasterzellen als „Grube“ übrig: Zellmitte im Loch (Hc = leer),
+  vorsichtiges Raster Hk = Laschenhöhe → von `fillClosedHoles` nicht erfasst. Die Luft darüber bis zur Rohteil-Oberseite
+  galt so auf jeder Ebene als innen → Ausräumen dort, Einstiege als 1°-Zickzack-Rampen neben der Gehäusewand.
+- **Korrektur:** `filterRule(A, Hc, grid, z, rule, CL)` – die Säulen-Regel nutzt jetzt die Werkzeughöhenkarte (CL) des
+  Fräsers samt eigener Überlaufhöhe: Es zählt nur eine Tasche, in die dieser Fräser tiefer als bis zum Rand hineinkommt.
+  Raster-Gruben und zu enge Taschen fallen weg. Übergeben in ops.js (Adaptiv/Rest, 2×), ops2.js (3D-Tasche), finish.js.
+- Messung am Nutzerprojekt (gleiches Raster wie im Programm, Mitschnitt der Einrichtung, ohne Schlichten):
+  Rampen außen 412 408 → 0, Schnitte außen 15 426 → 0, außen abgetragen 40 791 → 0 mm³; innen 38 986 → 38 927 mm³,
+  Rest über dem Modell innen 2 526 → 2 530 mm³; Bahnpunkte 671 631 → 212 246.
+- Test: `tests/sides.js` neuer Block „nur innen, Flansch mit Löchern“ (Block mit Tasche, Rohteil 4 mm darüber, 4
+  Laschen-Ringe Ø5,5): alter Code 10 896 Bahnpunkte / 2 861 mm³ außen (FEHLER), neu 0 / 0.
+- Offen: Nutzer muss die Operation neu berechnen (gespeichertes Ergebnis ist noch das alte).
+
 ## 18.11.2026 (5) – NC-Fenster: alle Steuerungen geprüft
 Nutzer wörtlich: „kannst du diesen bereich noch extensiv prüfen auf fehler und einstellungen und alles einfach alles weil
 ich habe hier nur mit Markera Carvera Air gearbeitet“ (Bild: NC-Code erzeugen → Maschine wählen).

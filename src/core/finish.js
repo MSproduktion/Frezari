@@ -260,7 +260,7 @@ export function finishGeo(G, a, b) {
     // außen/innen am Modell entscheiden, nicht auf der Fräserhöhe: Bei negativem Bodenaufmaß liegt z unter dem Boden –
     // dort wäre der Boden selbst eine Mauer, alles dahinter gälte als „innen“ (Flansch neben einem Zylinder blieb so
     // bei „nur außen“ ganz ungeschlichtet)
-    if (!side.all) filterRule(A, Hc, g, fax < 0 ? z - fax : z, side);
+    if (!side.all) filterRule(A, Hc, g, fax < 0 ? z - fax : z, side, CLc);
     return A;
   }
   const allowedAt = (A, x, y) => { const k = cellAt(x, y); return k >= 0 && !!A[k]; };
