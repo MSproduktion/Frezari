@@ -9,13 +9,15 @@ Voreingestellt für die **Makera Carvera Air**, weitere Maschinen sind wählbar.
 ![Frezari mit berechneten Fräsbahnen](assets/screenshot.png)
 
 > [!WARNING]
-> **Nutzung auf eigene Gefahr. Ich übernehme keine Haftung und keine Gewährleistung**, soweit das Gesetz es erlaubt,
-> auch nicht für Schäden an Maschine, Fräser, Werkstück oder für Verletzungen. Fehler im Programm oder falsche
-> Einstellungen können genau das verursachen. Prüfe jedes Programm selbst, bevor du es an der Maschine startest.
+> **Haftungsausschluss:** Die Nutzung erfolgt auf eigenes Risiko. Es wird keine Haftung und keine Gewährleistung
+> übernommen, insbesondere nicht für Schäden an Maschine, Werkzeug oder Werkstück sowie für Personenschäden.
+> Programmfehler oder fehlerhafte Einstellungen können solche Schäden verursachen. Jedes NC-Programm ist vor dem Start
+> an der Maschine eigenverantwortlich zu prüfen.
 
 > [!CAUTION]
-> **Die 4-Achs-Bearbeitung ist noch nicht gründlich getestet.** Lass jedes 4-Achs-Programm zuerst mit Abstand in der
-> Luft laufen, fahre langsam und halte die Hand am Not-Halt.
+> **4-Achs-Bearbeitung im Teststadium:** Die 4-Achs-Funktionen sind noch nicht umfassend erprobt. Jedes 4-Achs-Programm
+> zunächst mit ausreichendem Sicherheitsabstand über dem Werkstück und mit reduziertem Vorschub testen. Den Not-Halt
+> dabei stets in Reichweite halten.
 
 [Installieren](#installieren-und-starten) · [Erstes Teil](#dein-erstes-teil-in-7-schritten) · [Worauf du achten musst](#worauf-du-achten-musst) · [Bilder](#bilder) · [Mitentwickeln](#mitentwickeln) · [Spenden](#spenden) · [Lizenz](#lizenz)
 
@@ -239,7 +241,7 @@ englische Lizenztext, hier eine kurze Erklärung:
 | Verändern und weitergeben, auch verkaufen | **ja** |
 | Damit Teile fräsen und die Teile verkaufen | **ja** |
 | Bedingung | Copyright-Hinweis und Lizenztext bleiben bei jeder Kopie dabei |
-| Gewährleistung, Haftung | **keine** (siehe Warnung oben) – du prüfst jedes NC-Programm vor dem Start selbst |
+| Gewährleistung, Haftung | **keine** (siehe Haftungsausschluss oben) |
 
 Frezari wurde mit KI erstellt (Claude von Anthropic). Beim Start werden fremde Pakete mit eigenen Lizenzen geladen:
 [three.js](https://github.com/mrdoob/three.js) (MIT), [Electron](https://github.com/electron/electron) (MIT) und
@@ -256,13 +258,14 @@ Free CAM program: it turns a 3D model into a milling program (G-code) for 3-axis
 Preset for the **Makera Carvera Air**, other machines can be selected.
 
 > [!WARNING]
-> **Use at your own risk. I accept no liability and give no warranty**, to the extent permitted by law, including for
-> damage to the machine, cutter or workpiece and for injuries. Bugs in the program or wrong settings can cause exactly
-> that. Check every program yourself before you run it on the machine.
+> **Disclaimer:** Use at your own risk. No liability is accepted and no warranty is given, in particular for damage
+> to the machine, tool or workpiece or for personal injury. Software bugs or incorrect settings can cause such damage.
+> Every NC program must be checked by the user before it is run on the machine.
 
 > [!CAUTION]
-> **4-axis machining has not yet been thoroughly tested.** Run every 4-axis program in the air first, with clearance
-> above the part, go slowly and keep your hand on the emergency stop.
+> **4-axis machining is experimental:** The 4-axis functions have not yet been thoroughly tested. Run every 4-axis
+> program first with sufficient clearance above the workpiece and at reduced feed. Keep the emergency stop within reach
+> at all times.
 
 [Install](#install-and-start) · [First part](#your-first-part-in-7-steps) · [Safety](#what-to-watch-out-for) · [Pictures](#pictures) · [Contributing](#contributing) · [Donate](#donate) · [License](#license)
 
@@ -467,7 +470,7 @@ legally binding; here is a short summary:
 | Modify and distribute, including selling | **yes** |
 | Mill parts with it and sell the parts | **yes** |
 | Condition | the copyright notice and license text stay with every copy |
-| Warranty, liability | **none** (see warning above) – you check every NC program yourself before running it |
+| Warranty, liability | **none** (see disclaimer above) |
 
 Frezari was created with AI (Claude by Anthropic). On start, third-party packages with their own licenses are loaded:
 [three.js](https://github.com/mrdoob/three.js) (MIT), [Electron](https://github.com/electron/electron) (MIT) and
