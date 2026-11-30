@@ -210,7 +210,36 @@ Modell nötig.
 
 ## Mehrere gleiche Teile (Kopien)
 
-Einrichtung → **Mehrere Teile (Kopien)** (05.11.2026): „Mehrere gleiche Teile“ an, **Anzahl in X** und **in Y**,
+Einrichtung → **Mehrere Teile (Kopien)**: „Mehrere gleiche Teile“ an, dann bei **Was wird kopiert** wählen:
+
+**Nur das Modell (alle Teile in einem Rohteil)** (Standard, seit 30.11.2026): Die Teile liegen nebeneinander in dem
+einen Rohteil, das Rohteil selbst wird nicht kopiert.
+- **Anzahl in X / in Y** und **Abstand zwischen den Teilen** X/Y: kürzester Abstand zwischen den **echten Umrissen**
+  zweier Teile von oben gesehen (nicht zwischen den umgebenden Rechtecken). Die Kopien liegen nach rechts (+X) und
+  hinten (+Y) vom ersten Teil.
+- **Jedes zweite Teil drehen** (30.11.2026): nein / in X (jede zweite Spalte um 180°) / in Y (jede zweite Reihe) /
+  schachbrettartig. Gedreht wird um die Mitte des Teils. Teile mit breitem und schmalem Ende rücken so Kopf an Fuß
+  zusammen und sparen Rohmaterial; das Feld zeigt zum Vergleich die Fläche „ohne Drehen“. Beispiel Pfeil (Kopf 30 mm,
+  Schaft 4 mm, Abstand 3 mm): Versatz 20 statt 33 mm. Code `src/core/arrange.js` (Umriss als Streifen-Profil, je
+  Streifen exakt zugeschnitten; schräg benachbarte Teile werden mitgeprüft).
+- **↔ Im Bild ziehen**: Pfeile am letzten Teil. In X oder Y ziehen – die Teile verteilen sich gleichmäßig zwischen dem
+  ersten Teil und dem Pfeil, die Statuszeile zeigt dabei den Abstand. Steht in einer Richtung erst ein Teil, zieht der
+  Pfeil ein zweites heraus. Das Quadrat zwischen den Pfeilen zieht in X und Y zugleich.
+- **Gleichmäßig verteilen**: Abstand so, dass die Teile das Rohteil gleichmäßig ausnutzen (rechts/hinten bleibt derselbe
+  Rand wie links/vorne beim ersten Teil). **Rohteil füllen**: so viele Teile, wie beim eingestellten Abstand passen,
+  dann gleichmäßig verteilt.
+- Frezari rechnet alle Bahnen über **alle Teile zusammen** (das Netz wird für den Rechner vervielfacht). So fräst keine
+  Bahn in ein Nachbarteil, und Simulation und Prüfung zeigen alle Teile. Gewählte Flächen, Bohrungen, Kanten (Fase,
+  Kontur ab Kante), Bereichsformen und Gravuren **am ersten Teil** gelten für alle Teile. Was außerhalb des ersten Teils
+  gezeichnet ist (z. B. eine Form um alle Teile), bleibt, wie es ist.
+- Hinweise: Teile ragen aus dem Rohteil; der kleinste Fräser passt nicht zwischen die Teile (dort bleibt Material
+  stehen); sehr viele Dreiecke.
+- Geht nur mit einer Aufspannung, nicht in der Negativ-Aufnahme und nicht bei 4-Achs.
+- Test `tests/ui-kopien-modell.cjs`. Code `app.js` (`modelCopyOffsets`, `repMesh`, `copyOpData`, `toggleCopyGizmo`,
+  `copiesFit`), `src/core/arrange.js` (Versatz aus dem Umriss, Drehen).
+
+**Modell mit Rohteil (je Teil ein Rohteil)** (05.11.2026): z. B. mehrere Rohteile nebeneinander gespannt.
+**Anzahl in X** und **in Y**,
 **Abstand zwischen den Teilen** X/Y (Lücke von Rohteilkante zu Rohteilkante). Versatz je Teil = Rohteilbreite + Abstand;
 die Kopien liegen nach rechts (+X) und hinten (+Y), der Nullpunkt bleibt am ersten Teil. Das 3D-Bild zeigt Modell,
 Rohteil und Bahnen jeder Kopie (geteilte Geometrie, folgt dem Ein-/Ausblenden). Im NC-Code alle Teile:

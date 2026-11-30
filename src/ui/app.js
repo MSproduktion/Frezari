@@ -29,6 +29,7 @@ import { anchorXY } from '../core/blank.js';
 import { lineIntersect } from '../core/snapgeo.js';
 import { measureEntities, entityInfo } from '../core/measure.js';
 import { makeSolid, solidContains } from '../core/stocksim.js';
+import { profiles, arrangePitch, gapForPitch, flipped } from '../core/arrange.js';
 import { supportMesh, supportAt, autoSupports } from '../core/supports.js';
 import { holderMesh, planarFace, holeAt, holeCenters } from '../core/holder.js';
 import { originGrid, offsetLabels, anchorSide, ANCHOR_NAMES, OFFSET_TIP, GRID_TIP } from './origin.js';
@@ -288,8 +289,9 @@ function restoreLight(d, side, nest) {
     const g = deriveSide(p.sides[0], sd.turn);
     f = Object.assign({ ops: a.ops, stock: sideStockFor(side, g.stock), model: { rot: g.rot, scale: d.model.scale } }, originOf(a));
   }
-  const geo = (o) => JSON.stringify([o.stock, o.accuracy, o.model && [o.model.rot, o.model.scale], o.supports || null, o.rotary || null]);
-  let geoChanged = geo({ stock: p.stock, accuracy: p.accuracy, model: p.model, supports: p.supports, rotary: p.rotary }) !== geo({ stock: f.stock, accuracy: d.accuracy, model: f.model, supports: d.supports, rotary: d.rotary });
+  const cg = (c) => c?.on && c.mode === 'model' ? [c.nx, c.ny, c.gapX, c.gapY, c.flip || 'none'] : null;   // nur das Modell kopiert: Geometrie
+  const geo = (o) => JSON.stringify([o.stock, o.accuracy, o.model && [o.model.rot, o.model.scale], o.supports || null, o.rotary || null, cg(o.copies)]);
+  let geoChanged = geo({ stock: p.stock, accuracy: p.accuracy, model: p.model, supports: p.supports, rotary: p.rotary, copies: p.copies }) !== geo({ stock: f.stock, accuracy: d.accuracy, model: f.model, supports: d.supports, rotary: d.rotary, copies: d.copies });
   const modeChanged = rotOn(p) !== !!d.rotary?.on;
   const orgChanged = JSON.stringify(originOf(p)) !== JSON.stringify(originOf(f));
   const modsDiff = JSON.stringify(p.mods || []) !== JSON.stringify(d.mods || []);
@@ -617,7 +619,7 @@ function drawHold() {
   viewer.setHold(r && r.pos.length ? r.pos : null);
 }
 // Körper an den Rechner (ohne neue Einrichtung: nur Bearbeitungen mit diesem Körper rechnen neu)
-function bodiesMsg() { return modsActive() ? mods().map(md => { const r = modMesh(md.id); return r && r.pos.length ? { id: md.id, key: r.key, pos: r.pos } : null; }).filter(Boolean) : []; }
+function bodiesMsg(offs = []) { return modsActive() ? mods().map(md => { const r = modMesh(md.id); return r && r.pos.length ? { id: md.id, key: offs.length > 1 ? r.key + '|' + JSON.stringify(offs) : r.key, pos: repMesh(r.pos, offs) } : null; }).filter(Boolean) : []; }
 function sendBodies() { if (S.worker && !rotOn(S.project)) S.worker.postMessage({ cmd: 'bodies', bodies: bodiesMsg() }); }
 // Modifikation geändert: Bearbeitungen (alle Seiten), die sie oder eine darauf aufbauende benutzen, neu rechnen
 function modsChanged(id) {
@@ -695,8 +697,9 @@ export function setupWorker() {
     from = sideFrom(p.side);
   } else if (!S.nestOn) S.worker.sideKeys[0] = sideKey(0);
   const sup = S.nestOn ? null : supportPosCur();
+  const cOffs = S.nestOn ? [] : modelCopyOffsets(p), mPos = repMesh(m.pos, cOffs);   // nur das Modell kopiert: alle Teile
   // Netz = Teil + Stützbolzen; Modifikationen als eigene Körper (je Bearbeitung wählbar)
-  S.worker.postMessage({ cmd: 'setup', id, side: S.nestOn ? 'nest' : p.sides ? p.side : 0, from, stockModel: S.nestOn ? null : sideModelStock(p.side || 0), ...base, pos: withSupports(m.pos, sup), partTris: m.pos.length / 9, bodies: S.nestOn ? [] : bodiesMsg(), stock: st, modelBox: modelBox(), h: hh });
+  S.worker.postMessage({ cmd: 'setup', id, side: S.nestOn ? 'nest' : p.sides ? p.side : 0, from, stockModel: S.nestOn ? null : sideModelStock(p.side || 0), ...base, pos: withSupports(mPos, sup && repMesh(sup, cOffs)), partTris: mPos.length / 9, bodies: S.nestOn ? [] : bodiesMsg(cOffs), stock: st, modelBox: boxWithCopies(modelBox(), cOffs), h: hh });
   refreshTree();
   return S.workerReady;
 }
@@ -1079,6 +1082,7 @@ async function nextInQueue() {
   if (op.type === 'drill' || op.type === 'thread' || op.type === 'bore') opPlain.holeData = selectedHoles(op).map(({ cx, cy, r, zmin, zmax, internal }) => ({ cx, cy, r, zmin, zmax, internal }));
   // nur Schlichten: vom Rohteil der Operationen davor – oder, wenn davor nicht geschruppt wird bzw. so gewählt,
   // von einem schon geschruppten Teil (Modell + Aufmaß)
+  copyOpData(opPlain);   // nur das Modell kopiert: Auswahl am ersten Teil für alle Teile
   if (op.rough === false) opPlain.assumeRoughed = op.finishStart === 'roughed' || (op.finishStart !== 'prev' && !roughedBefore(op));
   const ft = finishToolOf(op);
   if (op.finish && op.finishToolId && op.finishToolId !== op.toolId && !ft) toast(`${op.name}: Schlichtfräser nicht in der Bibliothek – es wird mit dem Schruppfräser geschlichtet.`, 'warn', 6000);
@@ -1367,32 +1371,196 @@ function sideStockFor(j, derived) {
   return c.src === 'model' ? Object.assign(base, { offX: a, offY: a, offTop: a, offBottom: 0 })
     : Object.assign(base, { offX: Math.max(0, +c.offX || 0), offY: Math.max(0, +c.offY || 0), offTop: Math.max(0, +c.offTop || 0), offBottom: Math.max(0, +c.offBottom || 0) });
 }
-// Mehrere gleiche Teile (Kopien im Raster): Anzahl in X und Y, Abstand zwischen den Rohteilen. Die Werkzeugwege werden
-// je Kopie um (Rohteilbreite + Abstand) versetzt; im Bild als Kopien sichtbar, im NC-Code alle Teile.
-export function copiesOn(p = S.project) { const c = p?.copies; return !!(c && c.on && !S.nestOn && !rotOn(p) && (Math.round(+c.nx) > 1 || Math.round(+c.ny) > 1)); }
+// Mehrere gleiche Teile (Kopien im Raster), zwei Arten (p.copies.mode):
+// - 'stock' (Modell mit Rohteil): je Teil ein eigenes Rohteil. Die Werkzeugwege werden je Kopie um (Rohteilbreite +
+//   Abstand) versetzt; im Bild als Kopien sichtbar, im NC-Code alle Teile. Alte Projekte ohne mode sind so.
+// - 'model' (nur das Modell, seit 30.11.2026): alle Teile liegen in EINEM Rohteil. Das Netz wird für den Rechner
+//   vervielfacht und alle Bahnen über alle Teile zusammen gerechnet – so kann keine Bahn ein Nachbarteil anfräsen,
+//   Simulation und Prüfung sehen alle Teile. Gewählte Flächen, Bohrungen, Kanten und Formen am ersten Teil gelten für alle.
+const copyN = (c) => [Math.max(1, Math.round(+c?.nx || 1)), Math.max(1, Math.round(+c?.ny || 1))];
+export const copyMode = (p = S.project) => p?.copies?.mode === 'model' ? 'model' : 'stock';
+export function copiesOn(p = S.project) { const c = p?.copies; return !!(c && c.on && copyMode(p) === 'stock' && !S.nestOn && !rotOn(p) && (Math.round(+c.nx) > 1 || Math.round(+c.ny) > 1)); }
 export function copyPitch(p = S.project) { const st = stockBox(), c = p.copies; return st ? [st.xmax - st.xmin + Math.max(0, +c.gapX || 0), st.ymax - st.ymin + Math.max(0, +c.gapY || 0)] : [0, 0]; }
+const gridOffsets = (c, px, py) => { const [nx, ny] = copyN(c), out = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) out.push([i * px, j * py]); return out; };
 export function copyOffsets(p = S.project) {
   if (!copiesOn(p)) return [];
-  const c = p.copies, [px, py] = copyPitch(p), out = [];
-  for (let j = 0; j < Math.max(1, Math.round(+c.ny)); j++) for (let i = 0; i < Math.max(1, Math.round(+c.nx)); i++) out.push([i * px, j * py]);
+  const [px, py] = copyPitch(p);
+  return gridOffsets(p.copies, px, py);
+}
+// nur das Modell kopieren: nicht bei 4-Achs, Negativ-Aufnahme und mehreren Aufspannungen
+export function modelCopiesAllowed(p = S.project) { return !!p?.model && !S.nestOn && !rotOn(p) && !p.sides; }
+export function modelCopiesOn(p = S.project) { const c = p?.copies; if (!c?.on || copyMode(p) !== 'model' || !modelCopiesAllowed(p)) return false; const [nx, ny] = copyN(c); return nx * ny > 1; }
+// Versatz aus dem echten Umriss von oben (src/core/arrange.js), wahlweise jedes zweite Teil um 180° gedreht (flip).
+// Profile je Netz zwischengespeichert, Versätze je Einstellung.
+const ARR = new WeakMap();
+function arrOf(pos) { let a = ARR.get(pos); if (!a) ARR.set(pos, a = { pr: profiles(pos), pitch: new Map() }); return a; }
+const copyCfg = (c, over = {}) => { const [nx, ny] = copyN(c); return Object.assign({ gapX: Math.max(0, +c.gapX || 0), gapY: Math.max(0, +c.gapY || 0), nx, ny, flip: c.flip || 'none' }, over); };
+export function modelCopyPitch(p = S.project, c = p.copies) {
+  const m = p.model; if (!m?.pos) return [0, 0];
+  const a = arrOf(m.pos), cfg = copyCfg(c), key = JSON.stringify(cfg);
+  if (!a.pitch.has(key)) { if (a.pitch.size > 64) a.pitch.clear(); a.pitch.set(key, arrangePitch(a.pr, cfg)); }
+  return a.pitch.get(key);
+}
+// Lage der Teile [dx, dy, gedreht (0/1)] – gedrehte Teile drehen um die Mitte ihres Rechtecks
+const modelGrid = (c, px, py) => { const [nx, ny] = copyN(c), out = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) out.push([i * px, j * py, flipped(c.flip || 'none', i, j) ? 1 : 0]); return out; };
+export function modelCopyOffsets(p = S.project) {
+  if (!modelCopiesOn(p)) return [];
+  const [px, py] = modelCopyPitch(p);
+  return modelGrid(p.copies, px, py);
+}
+const copyCenter = () => { const mb = modelBox(); return mb ? [(mb.xmin + mb.xmax) / 2, (mb.ymin + mb.ymax) / 2] : [0, 0]; };
+// Punkt (x, y) des ersten Teils → Lage im Teil o
+const copyXY = (x, y, o, C) => o[2] ? [2 * C[0] - x + o[0], 2 * C[1] - y + o[1]] : [x + o[0], y + o[1]];
+// Netz je Versatz einmal (Original zuerst – Dreieck t von Teil k hat die Nummer t + k·Dreiecke)
+function repMesh(pos, offs) {
+  if (!pos || offs.length < 2) return pos;
+  const n = pos.length, out = new Float32Array(n * offs.length), C = copyCenter();
+  offs.forEach(([dx, dy, r], k) => {
+    const b = k * n, ax = r ? 2 * C[0] + dx : dx, ay = r ? 2 * C[1] + dy : dy, sg = r ? -1 : 1;
+    for (let i = 0; i < n; i += 3) { out[b + i] = ax + sg * pos[i]; out[b + i + 1] = ay + sg * pos[i + 1]; out[b + i + 2] = pos[i + 2]; }
+  });
   return out;
 }
+function boxWithCopies(mb, offs) {
+  if (!mb || offs.length < 2) return mb;
+  return Object.assign({}, mb, { xmax: mb.xmax + Math.max(...offs.map(o => o[0])), ymax: mb.ymax + Math.max(...offs.map(o => o[1])) });
+}
+// Auswahl am ersten Teil (Flächen, Bohrungen, Kanten, Formen, Gravur) für alle Teile übernehmen. Was außerhalb des
+// ersten Teils liegt (z. B. eine Form um alle Teile), bleibt wie gezeichnet.
+function copyOpData(opPlain) {
+  const offs = modelCopyOffsets(); if (offs.length < 2) return;
+  const mb = modelBox(), c = S.project.copies, gx = Math.max(0, +c.gapX || 0) / 2, gy = Math.max(0, +c.gapY || 0) / 2;
+  const first = (x, y) => x < mb.xmax + gx && y < mb.ymax + gy;
+  const T = S.project.model.pos.length / 9, b = opPlain.boundary, C = copyCenter();
+  for (const k of ['faces', 'facesEx']) if (b?.[k]?.length) { const f = b[k]; b[k] = offs.flatMap((_, i) => f.map(t => t + i * T)); }
+  const rep = (arr, ctr, move) => (arr || []).flatMap(it => { const q = ctr(it); return q && first(q[0], q[1]) ? offs.map((o, i) => i ? move(structuredClone(it), o) : it) : [it]; });
+  const mid2 = (P, st) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (let i = 0; i + 1 < P.length; i += st) { x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); y0 = Math.min(y0, P[i + 1]); y1 = Math.max(y1, P[i + 1]); } return x0 <= x1 ? [(x0 + x1) / 2, (y0 + y1) / 2] : null; };
+  const moveFlat = (P, st, o) => { for (let i = 0; i + 1 < P.length; i += st) { const q = copyXY(P[i], P[i + 1], o, C); P[i] = q[0]; P[i + 1] = q[1]; } return P; };
+  const moveShp = (s, o) => {
+    if (s.type === 'rect') { const a = copyXY(s.x0, s.y0, o, C), e = copyXY(s.x1, s.y1, o, C); Object.assign(s, { x0: a[0], y0: a[1], x1: e[0], y1: e[1] }); }
+    else if (s.type === 'circle') { const a = copyXY(s.cx, s.cy, o, C); s.cx = a[0]; s.cy = a[1]; }
+    else if (s.pts) s.pts = s.pts.map(([x, y]) => copyXY(x, y, o, C));
+    return s;
+  };
+  if (b?.shapes?.length) b.shapes = rep(b.shapes, (s) => s.type === 'rect' ? [(s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2] : s.type === 'circle' ? [s.cx, s.cy] : s.pts?.length ? mid2(s.pts.flat(), 2) : null, moveShp);
+  if (opPlain.paths) opPlain.paths = rep(opPlain.paths, (pa) => mid2(pa.pts, 2), (pa, o) => { moveFlat(pa.pts, 2, o); return pa; });
+  if (opPlain.edgeChains) opPlain.edgeChains = rep(opPlain.edgeChains, (e) => mid2(e.Q, 3), (e, o) => { e.Q = moveFlat(Array.from(e.Q), 3, o); return e; });
+  if (opPlain.holeData) opPlain.holeData = rep(opPlain.holeData, (hh) => [hh.cx, hh.cy], (hh, o) => { const q = copyXY(hh.cx, hh.cy, o, C); return Object.assign(hh, { cx: q[0], cy: q[1] }); });
+  for (const k of ['edgePick', 'edgeSkip']) if (Array.isArray(opPlain[k]) && opPlain[k].length) opPlain[k] = rep(opPlain[k], (q) => q, (q, o) => [...copyXY(q[0], q[1], o, C), q[2]]);
+}
+// Kopien im Bild: bei „nur das Modell“ nur das Modell (die Bahnen gelten schon für alle Teile), sonst Modell, Rohteil, Bahnen
+function showCopies(offs = null) {
+  const mo = offs || modelCopyOffsets();
+  if (mo.length) viewer.setCopies(mo, ['model'], copyCenter()); else viewer.setCopies(copyOffsets());
+}
+// Signatur dessen, was der Rechner sieht (ändert sie sich, rechnen alle Operationen neu)
+const modelCopySig = () => JSON.stringify(modelCopyOffsets());
+function copiesSetupChanged() { for (const op of S.project.ops) op.ver++; stockChanged(); }
+// Pfeile im Bild: am letzten Teil ziehen – die Teile verteilen sich gleichmäßig zwischen dem ersten und dem Pfeil.
+// Steht in einer Richtung erst ein Teil, zieht der Pfeil ein zweites heraus.
+let copyGizmoCbs = null;
+function copyGizmoPos() {
+  const mb = modelBox(); if (!mb) return null;
+  const offs = modelCopyOffsets(), [dx, dy] = offs.length ? offs[offs.length - 1] : [0, 0];
+  return [(mb.xmin + mb.xmax) / 2 + dx, (mb.ymin + mb.ymax) / 2 + dy, mb.zmax];
+}
+// Zugstrecke → Anzahl und Versatz je Richtung (kleinster Versatz = Teile berühren sich gerade)
+function copyDrag(p, d) {
+  const c = p.copies, [nx, ny] = copyN(c), [px, py] = modelCopyPitch(p);
+  const minP = arrangePitch(arrOf(p.model.pos).pr, copyCfg(c, { gapX: 0, gapY: 0, nx: 2, ny: 2 }));
+  const axis = (n, pt, mn, dd) => n === 1 ? (dd > 2 ? { n: 2, p: Math.max(mn, dd), moved: true } : { n, p: pt, moved: false }) : { n, p: Math.max(mn, pt + dd / (n - 1)), moved: Math.abs(dd) > 1e-9 };
+  const ax = axis(nx, px, minP[0], d.x), ay = axis(ny, py, minP[1], d.y);
+  return { nx: ax.n, ny: ay.n, px: ax.p, py: ay.p, mx: ax.moved, my: ay.moved };
+}
+// Abstand (auf 0,1 mm), der zum gezogenen Versatz gehört
+function copyGapFor(p, ax, n, target, nOther) {
+  const c = p.copies, over = ax ? { ny: n, nx: nOther } : { nx: n, ny: nOther };
+  const g = gapForPitch(arrOf(p.model.pos).pr, copyCfg(c, over), ax, target);
+  return g == null ? 0 : Math.max(0, Math.round(g * 10) / 10);
+}
+export function toggleCopyGizmo(force) {
+  const on = force !== undefined ? force : !(viewer.gizmoActive && S.gizmoKind === 'copies');
+  if (!on || !S.project.model) { if (S.gizmoKind === 'copies' || force === false) { S.gizmoKind = null; viewer.setGizmo(null); } renderProps(); syncGizmoBtn(); return; }
+  const p = S.project;
+  copyGizmoCbs = {
+    onChange: (d) => {
+      const v = copyDrag(p, d), c2 = Object.assign({}, p.copies, { nx: v.nx, ny: v.ny });
+      showCopies(modelGrid(c2, v.px, v.py));
+      status(tr('Teile {0} × {1}, Versatz je Teil X {2} · Y {3} mm').replace('{0}', v.nx).replace('{1}', v.ny).replace('{2}', fmt(v.px)).replace('{3}', fmt(v.py)));
+    },
+    onEnd: (d) => {
+      const before = modelCopySig(), v = copyDrag(p, d), c = p.copies;
+      if (v.mx) c.gapX = copyGapFor(p, 0, v.nx, v.px, v.ny);
+      if (v.my) c.gapY = copyGapFor(p, 1, v.ny, v.py, v.nx);
+      c.nx = v.nx; c.ny = v.ny;
+      if (modelCopySig() !== before) copiesSetupChanged(); else { markDirty(); renderProps(); }
+      viewer.setGizmo(copyGizmoPos(), copyGizmoCbs, 'translate', { showZ: false });
+    },
+  };
+  S.gizmoKind = 'copies';
+  viewer.setGizmo(copyGizmoPos(), copyGizmoCbs, 'translate', { showZ: false });
+  renderProps(); syncGizmoBtn();
+}
+// Teile gleichmäßig im Rohteil verteilen (Rand wie beim ersten Teil); fill: so viele Teile wie bei diesem Abstand passen
+function copiesFit(p, fill) {
+  const c = p.copies, st = stockBox(), mb = modelBox(); if (!st || !mb) return;
+  const res = [], pr = arrOf(p.model.pos).pr;
+  for (const [ax, nk, gk, lo, hi, s0, s1] of [[0, 'nx', 'gapX', mb.xmin, mb.xmax, st.xmin, st.xmax], [1, 'ny', 'gapY', mb.ymin, mb.ymax, st.ymin, st.ymax]]) {
+    const w = hi - lo, room = (s1 - (lo - s0)) - lo;   // vom ersten Teil bis zum gleichen Rand auf der anderen Seite
+    let n = copyN(c)[ax];
+    if (fill) { const pt = arrangePitch(pr, copyCfg(c, { [nk]: 2 }))[ax]; n = pt > 0 ? Math.max(1, Math.min(50, Math.floor((room - w) / pt + 1e-9) + 1)) : n; }
+    if (n < 2) { c[nk] = n; continue; }
+    const g = gapForPitch(pr, copyCfg(c, { [nk]: n }), ax, (room - w) / (n - 1));
+    if (g == null) { res.push(tr('In {0} passen {1} Teile nicht ins Rohteil.').replace('{0}', ax ? 'Y' : 'X').replace('{1}', n)); continue; }
+    c[nk] = n; c[gk] = Math.floor(g * 100 + 1e-6) / 100;
+  }
+  if (res.length) toast(res.join(' '), 'warn', 6000);
+}
 function copiesGroup(p) {
-  const c = p.copies || { on: false, nx: 2, ny: 1, gapX: 5, gapY: 5, order: 'op' };
+  const c = p.copies || { on: false, mode: 'model', nx: 2, ny: 1, gapX: 5, gapY: 5, order: 'op' };
   const g = h('div', { class: 'grp', id: 'copies-grp' }, h('div', { class: 'gt' }, 'Mehrere Teile (Kopien)'));
-  const ch = (k, v) => { c[k] = k === 'nx' || k === 'ny' ? Math.max(1, Math.min(50, Math.round(v))) : v; p.copies = c; markDirty(); renderProps(); };
-  g.append(field({ key: 'on', label: 'Mehrere gleiche Teile', type: 'bool', tip: 'An: Die Werkzeugwege werden für mehrere gleiche Teile kopiert, die nebeneinander (X) und hintereinander (Y) liegen – z. B. mehrere Rohteile gespannt oder ein großes Stück für mehrere Teile. Im NC-Code werden alle Teile gefräst, vom Nullpunkt des ersten Teils aus.' }, c, ch));
+  const ch = (k, v) => {
+    const before = modelCopySig();
+    c[k] = k === 'nx' || k === 'ny' ? Math.max(1, Math.min(50, Math.round(v))) : v; p.copies = c;
+    if (modelCopySig() !== before) copiesSetupChanged(); else { markDirty(); renderProps(); }
+    if (viewer.gizmoActive && S.gizmoKind === 'copies') { if (modelCopiesAllowed(p) && c.on && copyMode(p) === 'model') viewer.setGizmo(copyGizmoPos(), copyGizmoCbs, 'translate', { showZ: false }); else toggleCopyGizmo(false); }
+  };
+  g.append(field({ key: 'on', label: 'Mehrere gleiche Teile', type: 'bool', tip: 'An: Das Teil wird mehrmals gefräst – nebeneinander (X) und hintereinander (Y). Entweder liegen alle Teile in einem Rohteil (nur das Modell wird kopiert) oder jedes Teil hat sein eigenes Rohteil (z. B. mehrere Rohteile gespannt). Im NC-Code werden alle Teile gefräst, vom Nullpunkt des ersten Teils aus.' }, c, ch));
   if (c.on) {
+    const model = copyMode(p) === 'model';
+    g.append(field({ key: 'mode', label: 'Was wird kopiert', type: 'sel', options: [['model', 'Nur das Modell (alle Teile in einem Rohteil)'], ['stock', 'Modell mit Rohteil (je Teil ein Rohteil)']], tip: '„Nur das Modell“: Die Teile liegen nebeneinander in dem einen Rohteil; die Bahnen werden für alle Teile zusammen gerechnet, Simulation und Prüfung zeigen alle Teile. „Modell mit Rohteil“: Jedes Teil hat sein eigenes Rohteil (z. B. mehrere Rohteile nebeneinander gespannt); die Bahnen des ersten Teils werden kopiert.' }, { mode: copyMode(p) }, (k, v) => ch(k, v)));
+    if (model && !modelCopiesAllowed(p)) g.append(h('div', { class: 'note warn' }, 'Nur das Modell kopieren geht nur mit einer Aufspannung, nicht in der Negativ-Aufnahme und nicht bei 4-Achs.'));
     g.append(field({ key: 'nx', label: 'Anzahl in X', type: 'num', step: 1, min: 1, tip: 'So viele Teile nebeneinander (nach rechts, +X).' }, c, ch));
     g.append(field({ key: 'ny', label: 'Anzahl in Y', type: 'num', step: 1, min: 1, tip: 'So viele Teile hintereinander (nach hinten, +Y).' }, c, ch));
-    g.append(field({ key: 'gapX', label: 'Abstand zwischen den Teilen X', type: 'num', unit: 'mm', step: 0.5, min: 0, tip: 'Lücke zwischen zwei Rohteilen in X (von Rohteilkante zu Rohteilkante).' }, c, ch));
-    g.append(field({ key: 'gapY', label: 'Abstand zwischen den Teilen Y', type: 'num', unit: 'mm', step: 0.5, min: 0, tip: 'Lücke zwischen zwei Rohteilen in Y (von Rohteilkante zu Rohteilkante).' }, c, ch));
-    g.append(field({ key: 'order', label: 'Reihenfolge', type: 'sel', options: [['op', 'Operation für Operation (alle Teile)'], ['part', 'Teil für Teil']], tip: '„Operation für Operation“: jede Operation erst an allen Teilen, dann die nächste – jeder Fräser wird nur einmal eingewechselt. „Teil für Teil“: ein Teil ganz fertig, dann das nächste (mehr Werkzeugwechsel).' }, c, ch));
-    const [px, py] = copyPitch(p), n = Math.max(1, Math.round(+c.nx)) * Math.max(1, Math.round(+c.ny)), st = stockBox();
-    if (st) g.append(h('div', { class: 'kv' }, h('span', {}, 'Teile'), h('span', {}, `${n} (${Math.round(+c.nx)} × ${Math.round(+c.ny)})`),
+    g.append(field({ key: 'gapX', label: 'Abstand zwischen den Teilen X', type: 'num', unit: 'mm', step: 0.5, min: 0, tip: model ? 'Kürzester Abstand zwischen den Umrissen zweier Teile in X (von oben gesehen). Damit der Fräser zwischen den Teilen durchkommt, mindestens so groß wie sein Durchmesser.' : 'Lücke zwischen zwei Rohteilen in X (von Rohteilkante zu Rohteilkante).' }, c, ch));
+    g.append(field({ key: 'gapY', label: 'Abstand zwischen den Teilen Y', type: 'num', unit: 'mm', step: 0.5, min: 0, tip: model ? 'Kürzester Abstand zwischen den Umrissen zweier Teile in Y (von oben gesehen). Damit der Fräser zwischen den Teilen durchkommt, mindestens so groß wie sein Durchmesser.' : 'Lücke zwischen zwei Rohteilen in Y (von Rohteilkante zu Rohteilkante).' }, c, ch));
+    if (model) g.append(field({ key: 'flip', label: 'Jedes zweite Teil drehen', type: 'sel', options: [['none', 'nein'], ['x', 'in X: jede zweite Spalte um 180°'], ['y', 'in Y: jede zweite Reihe um 180°'], ['xy', 'schachbrettartig um 180°']], tip: 'Jedes zweite Teil wird um 180° gedreht (um seine Mitte). Teile mit breitem und schmalem Ende rücken so Kopf an Fuß enger zusammen – das spart Rohmaterial. Der Abstand gilt immer zwischen den echten Umrissen.' }, { flip: c.flip || 'none' }, (k, v) => ch(k, v)));
+    if (model && modelCopiesAllowed(p)) {
+      const dragOn = viewer.gizmoActive && S.gizmoKind === 'copies';
+      const refit = (fill) => { const before = modelCopySig(); copiesFit(p, fill); p.copies = c; if (modelCopySig() !== before) copiesSetupChanged(); else renderProps(); if (dragOn) viewer.setGizmo(copyGizmoPos(), copyGizmoCbs, 'translate', { showZ: false }); };
+      g.append(h('div', { class: 'btnrow' },
+        h('button', { class: 'btn small' + (dragOn ? ' on' : ''), id: 'copies-drag', title: tr('Pfeile am letzten Teil: in X oder Y ziehen – die Teile verteilen sich gleichmäßig. Steht in einer Richtung erst ein Teil, zieht der Pfeil ein zweites heraus.'), onclick: () => toggleCopyGizmo() }, '↔ ' + tr('Im Bild ziehen')),
+        h('button', { class: 'btn small', id: 'copies-even', title: tr('Abstand so wählen, dass die Teile gleichmäßig im Rohteil verteilt sind (Rand wie beim ersten Teil).'), onclick: () => refit(false) }, tr('Gleichmäßig verteilen')),
+        h('button', { class: 'btn small', id: 'copies-fill', title: tr('So viele Teile, wie beim eingestellten Abstand ins Rohteil passen – gleichmäßig verteilt.'), onclick: () => refit(true) }, tr('Rohteil füllen'))));
+    }
+    if (!model) g.append(field({ key: 'order', label: 'Reihenfolge', type: 'sel', options: [['op', 'Operation für Operation (alle Teile)'], ['part', 'Teil für Teil']], tip: '„Operation für Operation“: jede Operation erst an allen Teilen, dann die nächste – jeder Fräser wird nur einmal eingewechselt. „Teil für Teil“: ein Teil ganz fertig, dann das nächste (mehr Werkzeugwechsel).' }, c, ch));
+    const [nx, ny] = copyN(c), n = nx * ny, st = stockBox(), mb = modelBox();
+    const [px, py] = model ? modelCopyPitch(p) : copyPitch(p);
+    const base = model ? mb : st;
+    if (base) g.append(h('div', { class: 'kv' }, h('span', {}, 'Teile'), h('span', {}, `${n} (${nx} × ${ny})`),
       h('span', {}, 'Versatz je Teil'), h('span', {}, `X ${fmt(px)} · Y ${fmt(py)} mm`),
-      h('span', {}, 'Fläche gesamt'), h('span', {}, `${fmt((st.xmax - st.xmin) + (Math.round(+c.nx) - 1) * px)} × ${fmt((st.ymax - st.ymin) + (Math.round(+c.ny) - 1) * py)} mm`)));
+      h('span', {}, model ? 'Fläche aller Teile' : 'Fläche gesamt'), h('span', {}, `${fmt((base.xmax - base.xmin) + (nx - 1) * px)} × ${fmt((base.ymax - base.ymin) + (ny - 1) * py)} mm`),
+      ...(model && (c.flip || 'none') !== 'none' ? (() => { const [qx, qy] = modelCopyPitch(p, Object.assign({}, c, { flip: 'none' })); return [h('span', {}, 'ohne Drehen'), h('span', { id: 'copies-noflip' }, `${fmt((base.xmax - base.xmin) + (nx - 1) * qx)} × ${fmt((base.ymax - base.ymin) + (ny - 1) * qy)} mm`)]; })() : [])));
     if (copiesOn(p)) g.append(h('div', { class: 'note' }, 'Simulation und Prüfung zeigen das erste Teil; die anderen sind gleich. Nullpunkt am ersten Teil antasten.'));
+    if (modelCopiesOn(p)) {
+      const all = boxWithCopies(mb, modelCopyOffsets(p));
+      if (st && (all.xmax > st.xmax + 1e-6 || all.ymax > st.ymax + 1e-6)) g.append(h('div', { class: 'note warn', id: 'copies-out' }, tr('Die Teile ragen aus dem Rohteil (bis X {0} · Y {1} mm über den Rand). Weniger Teile, kleinerer Abstand oder größeres Rohteil.').replace('{0}', fmt(Math.max(0, all.xmax - st.xmax))).replace('{1}', fmt(Math.max(0, all.ymax - st.ymax)))));
+      const ds = p.ops.filter(o => o.enabled !== false).map(o => getTool(o.toolId)?.diameter).filter(d => d > 0), dmin = ds.length ? Math.min(...ds) : 0;
+      const gmin = Math.min(nx > 1 ? Math.max(0, +c.gapX || 0) : Infinity, ny > 1 ? Math.max(0, +c.gapY || 0) : Infinity);
+      if (dmin && gmin < dmin) g.append(h('div', { class: 'note warn' }, tr('Der kleinste Fräser (Ø {0} mm) passt nicht zwischen die Teile ({1} mm) – dort bleibt Material stehen.').replace('{0}', fmt(dmin)).replace('{1}', fmt(gmin))));
+      if (p.model.pos.length / 9 * n > 4e6) g.append(h('div', { class: 'note warn' }, tr('Sehr viele Dreiecke ({0} Mio.) – das Rechnen dauert länger und braucht viel Speicher.').replace('{0}', fmt(p.model.pos.length / 9 * n / 1e6, 1))));
+      g.append(h('div', { class: 'note' }, 'Die Bahnen gelten für alle Teile zusammen; Simulation und Prüfung zeigen alle Teile. Gewählte Flächen, Bohrungen und Kanten am ersten Teil gelten für alle.'));
+    }
   }
   return g;
 }
@@ -1850,8 +2018,9 @@ function rotChanged() { for (const op of S.project.ops) op.ver++; S.fitNext = fa
 function stockGizmoPos() { const st = stockBox(); return st ? [(st.xmin + st.xmax) / 2, (st.ymin + st.ymax) / 2, st.zmax] : null; }
 // mode: 'translate' = Rohteil mit Pfeilen verschieben, 'rotate' = Rohteil mit dem Ring um Z drehen
 function toggleStockGizmo(force, mode = 'translate') {
-  const on = force !== undefined ? force : viewer.gizmoMode !== mode;
+  const on = force !== undefined ? force : (viewer.gizmoMode !== mode || S.gizmoKind === 'copies');
   if (!on) { viewer.setGizmo(null); renderProps(); syncGizmoBtn(); return; }
+  S.gizmoKind = 'stock';
   const cbs = mode === 'rotate' ? {
     onEnd: (d) => {
       if (Math.abs(d.rz) > 1e-6) setStockRotation((+S.project.stock.rot || 0) + Math.round(d.rz * 100) / 100);
@@ -1869,7 +2038,7 @@ function toggleStockGizmo(force, mode = 'translate') {
   viewer.setGizmo(stockGizmoPos(), cbs, mode);
   renderProps(); syncGizmoBtn();
 }
-function syncGizmoBtn() { $('#nav-rohteil')?.classList.toggle('on', !!viewer.gizmoMode); }
+function syncGizmoBtn() { $('#nav-rohteil')?.classList.toggle('on', !!viewer.gizmoMode && S.gizmoKind !== 'copies'); $('#copies-drag')?.classList.toggle('on', viewer.gizmoActive && S.gizmoKind === 'copies'); }
 // Knopf am Bildrand: Einrichtung öffnen, zur Lage-Gruppe springen, Pfeile einschalten (zweiter Klick: aus)
 function stockMoveFromView() {
   if (!S.project.model) return toast('Erst ein Modell laden.');
@@ -2450,7 +2619,7 @@ export function renderProps() {
   const keep = PROPS_SCROLL.key === key ? el.querySelector('.pbody')?.scrollTop || 0 : 0;
   el.innerHTML = '';
   renderPropsInner(el);
-  viewer.setCopies(copyOffsets());
+  showCopies();
   PROPS_SCROLL.key = `${S.sel.kind}:${S.sel.id || ''}:${S.sel.kind === 'op' ? S.tab : ''}:${S.nestOn ? 1 : 0}`;
   const b = el.querySelector('.pbody');
   if (b && keep && PROPS_SCROLL.key === key) b.scrollTop = keep;
@@ -4648,7 +4817,7 @@ async function init() {
     const dp = (a, b, path) => { if (JSON.stringify(a) === JSON.stringify(b)) return null; if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const r = dp(a[k], b[k], path + '.' + k); if (r) return r; } } return path + ' ' + JSON.stringify(a)?.slice(0, 40) + ' → ' + JSON.stringify(b)?.slice(0, 40); };
     const r = top.k === histKey(s) ? 'Modell' : dp(JSON.parse(top.k), JSON.parse(histKey(s)), '');
     if (!look) pushHistory(); return r;
-  }, loadHolePlate: () => { const pos = holePlate(); setModel({ name: 'Lochplatte.stl', orig: pos, origGroups: computeFaceGroups(pos), rot: [0, 0, 0], scale: 1, placeOnBed: true }); }, modelHoles, selectedHoles, addOp, computeOp, openAutoPlan, stockSnapPts, computeAll, verifyAll, loadDemo, selectNode, openFile, saveProject, stockChanged, setModel, opStatus, toggleMeasure, setStockRotation, MEAS, setModelRot, rotateModelWorld, axisMat, orientFace, faceNormal, deleteOp, duplicateOp, moveOp, moveOpTo, toggleOpEnabled, roughingWarning, getTool, opParts, get MEM() { return MEM; }, toolSig, createSide2, switchSide, originPoint, modelToWorld, originLabel, stockBox, createNest, enterNest, exitNest, deleteNest, nestChanged, exportNest, nestDepKey, addMod, deleteMod: (id) => deleteMod(id), CUTS, setCutSet, toolCut, modMesh, addSide, deleteSide: (i) => deleteSide(i), turnSide: (k) => turnSide(k), setTurn: (t) => setTurn(t), fromPrev: (k) => fromPrev(k), sideKey: (i) => sideKey(i), holdToggleAt, startHoldPick, savedToast, allOps: () => allOps() } };
+  }, loadHolePlate: () => { const pos = holePlate(); setModel({ name: 'Lochplatte.stl', orig: pos, origGroups: computeFaceGroups(pos), rot: [0, 0, 0], scale: 1, placeOnBed: true }); }, loadMesh: (arr, name = 'Teil.stl') => { const pos = new Float32Array(arr); setModel({ name, orig: pos, origGroups: computeFaceGroups(pos), rot: [0, 0, 0], scale: 1, placeOnBed: true }); }, modelHoles, selectedHoles, addOp, computeOp, openAutoPlan, stockSnapPts, computeAll, verifyAll, loadDemo, selectNode, openFile, saveProject, stockChanged, setModel, opStatus, toggleMeasure, setStockRotation, MEAS, setModelRot, rotateModelWorld, axisMat, orientFace, faceNormal, deleteOp, duplicateOp, moveOp, moveOpTo, toggleOpEnabled, roughingWarning, getTool, opParts, get MEM() { return MEM; }, toolSig, createSide2, switchSide, originPoint, modelToWorld, originLabel, stockBox, createNest, enterNest, exitNest, deleteNest, nestChanged, exportNest, nestDepKey, addMod, deleteMod: (id) => deleteMod(id), CUTS, setCutSet, toolCut, modMesh, addSide, deleteSide: (i) => deleteSide(i), turnSide: (k) => turnSide(k), setTurn: (t) => setTurn(t), fromPrev: (k) => fromPrev(k), sideKey: (i) => sideKey(i), holdToggleAt, startHoldPick, savedToast, allOps: () => allOps() } };
   simCtx = { S, getTool, opParts, selectedHoles, helpOn, stockBox, toast, status, verifyAll, verifyFresh, computeAll, fmtTime, fmt, h, progress, renderProps, opStatus, refreshTree, tr };
   sim = new SimPlayer(viewer, simCtx);
   try { const m = await window.fw?.storeGet('gemerkt'); if (m && m.last) MEM = Object.assign({ last: {}, byTool: {}, project: null }, m); } catch { /* ohne Gedächtnis */ }

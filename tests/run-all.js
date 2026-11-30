@@ -154,6 +154,7 @@ if (!process.argv.includes('--nur-kern')) {
   run('Oberfläche: Rohling fräsen – 3D-Ansicht (drehen, zoomen, aktualisieren)', electron, ['.'], { FW_TEST: 'tests/ui-rohling3d.cjs', FW_OUT: out, FW_NOASK: '1', FW_TEST_USERDATA: path.join(out, 'profil-rohling3d') });
   run('Oberfläche: Bereichsformen ändern (Ecken, Radius, Polygon-Punkte, Maße) und Rohteil je Aufspannung', electron, ['.'], { FW_TEST: 'tests/ui-formen.cjs', FW_OUT: out, FW_NOASK: '1', FW_TEST_USERDATA: path.join(out, 'profil-formen') });
   run('Oberfläche: Mehrere gleiche Teile (Kopien im Raster, NC alle Teile)', electron, ['.'], { FW_TEST: 'tests/ui-kopien.cjs', FW_OUT: out, FW_NOASK: '1', FW_TEST_USERDATA: path.join(out, 'profil-kopien') });
+  run('Oberfläche: Mehrere Teile in einem Rohteil (nur das Modell kopiert, Pfeile ziehen, verteilen)', electron, ['.'], { FW_TEST: 'tests/ui-kopien-modell.cjs', FW_OUT: out, FW_NOASK: '1', FW_TEST_USERDATA: path.join(out, 'profil-kopien-modell') });
   run('Oberfläche: Einrichtung – Abschnitte zum Aufklappen', electron, ['.'], { FW_TEST: 'tests/ui-einklappen.cjs', FW_OUT: out, FW_NOASK: '1', FW_TEST_USERDATA: path.join(out, 'profil-einklappen') });
   run('Oberfläche: Englisch', electron, ['.'], { FW_TEST: 'tests/ui-lang.cjs', FW_OUT: out, FW_NOASK: '1', FW_TEST_USERDATA: path.join(out, 'profil3') });
   run('Oberfläche: 4-Achs Gewinde (Knopf, Einstellungen, Übersicht, Berechnung, G-Code, Englisch)', electron, ['.'], { FW_TEST: 'tests/ui-rotgewinde.cjs', FW_OUT: out, FW_NOASK: '1', FW_TEST_USERDATA: path.join(out, 'profil-rotgewinde') });

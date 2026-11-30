@@ -160,6 +160,7 @@ Nach jeder bestandenen Gruppe merkt sich `tests/auswahl.js`, was sie benutzt hat
 | `ui-rohling3d.cjs` | Rohling fräsen – 3D-Ansicht (drehen, zoomen, aktualisieren) |
 | `ui-formen.cjs` | Bereichsformen ändern (Ecken, Radius, Polygon-Punkte, Maße) und Rohteil je Aufspannung |
 | `ui-kopien.cjs` | Mehrere gleiche Teile (Kopien im Raster, NC alle Teile) |
+| `ui-kopien-modell.cjs` | Mehrere Teile in einem Rohteil: nur das Modell kopiert, Pfeile ziehen, gleichmäßig verteilen, Rohteil füllen, Bahnen und Prüfung über alle Teile |
 | `ui-einklappen.cjs` | Einrichtung – Abschnitte zum Aufklappen |
 | `ui-lang.cjs` | Englisch |
 | `ui-rotgewinde.cjs` | 4-Achs Gewinde (Knopf, Einstellungen, Übersicht, Berechnung, G-Code, Englisch) |

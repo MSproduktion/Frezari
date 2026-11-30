@@ -4,6 +4,55 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 
 ---
 
+## 30.11.2026 (6) – Mehrere Teile: jedes zweite Teil um 180° drehen, Abstand am echten Umriss
+
+Nutzer (Bild: 4 schmale Teile mit Gabelkopf oben und Ring unten nebeneinander): „nicht effizient … Funktion, die die
+Orientierung vom Teil z. B. 180 Grad dreht, dann kann man die Teile kompakter aneinander bringen“.
+- `p.copies.flip`: 'none' | 'x' (jede zweite Spalte) | 'y' (jede zweite Reihe) | 'xy' (schachbrettartig); gedreht um die
+  Mitte des Modell-Rechtecks. Versätze sind jetzt `[dx, dy, gedreht]`; `repMesh`, `copyOpData` (Formen, Punkte, Kanten,
+  Bohrungen werden mitgedreht), Bild (`setCopies(…, center)`, Gruppe um π gedreht) folgen.
+- **Abstand jetzt am echten Umriss** (sonst bringt Drehen nichts – das Rechteck bleibt gleich): `src/core/arrange.js`.
+  Umriss in Streifen quer zur Richtung (bis 800 Streifen), je Streifen kleinste/größte Lage, jedes Dreieck exakt auf den
+  Streifen zugeschnitten (Sutherland–Hodgman). Nötiger Versatz = max über Streifenpaare (hi_L − lo_R + √(g² − d²)),
+  d = kleinster Querabstand der Streifen → eher etwas zu groß, nie zu klein. Paare (ungedreht/gedreht) in beiden
+  Reihenfolgen, schräge Nachbarn werden geprüft (Reihen notfalls weiter auseinander). Für rechteckige Teile identisch
+  mit vorher (Lochplatte 70/48 mm). Einschränkung: je Streifen gilt die Lücke innerhalb des Teils als voll – seitlich
+  offene Aussparungen werden nicht ineinandergeschoben.
+- Ziehen/Verteilen/Füllen arbeiten mit dem Versatz; der passende Abstand per Bisektion (`gapForPitch`). Beim Ziehen zeigt
+  die Statuszeile jetzt den Versatz je Teil (Abstand erst beim Loslassen ausgerechnet – spart Rechenzeit je Mausbewegung).
+- Feld zeigt „ohne Drehen“ zum Vergleich. Neue API `__fw.api.loadMesh(Dreiecke, Name)` für Tests.
+- Test `tests/ui-kopien-modell.cjs` +8 Prüfungen (Pfeil Kopf 30 mm, Schaft 4 mm: Versatz 33 → 20 mm, Fläche 129 → 90 mm,
+  Bild gedreht, Ausräumen lässt den gedrehten Kopf stehen, Prüfung ohne Verletzung, Verteilen mit Drehen).
+- Idee (nicht gebaut): jede zweite Spalte zusätzlich in Y versetzen (Teile mit zwei breiten Enden, wie beim Nutzer).
+
+## 30.11.2026 (5) – Mehrere Teile in einem Rohteil (nur das Modell kopieren, Pfeile ziehen)
+
+Nutzer (Bild: schmales Teil in großem Rohteil 150 × 200): „Funktion, mit der ich das 3D-Modell kopieren und entlang
+einer Achse herausziehen kann, damit sich die Teile gleichmäßig verteilen, wenn das Rohteil nicht mitkopiert werden
+soll … auch in der zweiten Achse, X und Y … bequem und übersichtlich“.
+- Neu: `p.copies.mode` = `'model'` (nur das Modell, alle Teile in einem Rohteil; Standard beim Einschalten) oder
+  `'stock'` (wie bisher: je Teil ein Rohteil, Bahnen kopiert). Alte Projekte ohne `mode` bleiben `'stock'`.
+- **Warum Netz vervielfachen statt Bahnen kopieren:** Bahnen eines Teils in einem großen Rohteil räumen auch dort aus,
+  wo die Nachbarteile stehen – kopiert würden sie die Nachbarn zerfräsen. Deshalb bekommt der Rechner das Netz
+  n-mal (`repMesh`, Original zuerst, Dreieck t von Teil k = t + k·T), `partTris` und `modelBox` über alle Teile; alle
+  Operationen, Simulation und Prüfung sehen alle Teile (bewährt: so macht es auch Fusion mit gemusterten Körpern).
+- Auswahl am ersten Teil gilt für alle (`copyOpData` vor `postMessage('compute')`): Flächen (Dreiecksnummern + k·T),
+  Bohrungen (`holeData`), Kontur-ab-Kante (`edgeChains`), Fase (`edgePick`/`edgeSkip`), Bereichsformen, Gravurpfade.
+  Regel: nur was im Feld des ersten Teils liegt (bis halbe Lücke über das Teil hinaus), sonst unverändert.
+- Bedienung: Anzahl X/Y, Abstand (Modellkante zu Modellkante), Knöpfe „↔ Im Bild ziehen“ (TransformControls am letzten
+  Teil, ohne Z-Pfeil; ziehen → Abstand = Strecke/(n−1); bei n = 1 zieht der Pfeil ein zweites Teil heraus; Vorschau
+  mit Abstand in der Statuszeile), „Gleichmäßig verteilen“ (Rand rechts/hinten wie links/vorne), „Rohteil füllen“.
+  Hinweise: ragt aus dem Rohteil, kleinster Fräser passt nicht zwischen die Teile, sehr viele Dreiecke (> 4 Mio.).
+- Änderung der Teile/Abstände → alle Operationen `ver++` + neue Einrichtung (`copiesSetupChanged`); Rückgängig erkennt
+  die Geometrieänderung (`geo()` enthält die Kopien bei mode 'model').
+- `S.gizmoKind` ('stock'/'copies') trennt die Rohteil-Pfeile von den Kopie-Pfeilen (gleiche TransformControls).
+- Nicht bei mehreren Aufspannungen, Negativ-Aufnahme, 4-Achs (Hinweis im Feld). **Offen:** mehrere Aufspannungen mit
+  Kopien im Rohteil (die Kopien müssten mit `sideMapper` in jede Lage abgebildet werden).
+- Test neu `tests/ui-kopien-modell.cjs` (29 Prüfungen: Lochplatte in Rohteil 200 × 150, 2 × 2 Teile: Bohrungen an
+  allen 4 Teilen, Ausräumen lässt das 4. Teil stehen – vorher 7772 Schnitte in dessen Feld, danach 0 –, Prüfung ohne
+  Verletzung, Pfeile, Rückgängig, Verteilen 70/60 mm, Füllen 3 × 3, Speichern/Laden, Umschalten).
+  `tests/ui-kopien.cjs` wählt jetzt ausdrücklich „Modell mit Rohteil“ und rechnet danach neu.
+
 ## 30.11.2026 (4) – GitHub-Tests: Grafik geht jetzt, 7 Gruppen noch rot (langsamer Rechner, andere Schrift)
 
 Lauf 46467674053 (nach SwiftShader-Lösung): WebGL läuft, aber 7 von vielen Oberflächengruppen rot. Ursachen:
@@ -20,6 +69,10 @@ Lauf 46467674053 (nach SwiftShader-Lösung): WebGL läuft, aber 7 von vielen Obe
 - Offen/vielleicht: Auf Linux-Systemen mit DejaVu als Standardschrift (z. B. Ubuntu ohne Noto) ist die Werkzeugleiste
   bei 1440 px evtl. etwas zu breit (rollt dann seitlich, nichts geht verloren). Schrift mitliefern wäre eine Lösung.
 - npm test lokal: 2156 OK, 0 FEHLER. Hochgeladen.
+- Lauf 46504749927 danach: nur noch 2 Gruppen rot (Werkzeugleiste bei 1440 px, Fase + Bedienung), obwohl Noto Sans
+  aktiv war. Gemessen: lokal braucht die Leiste 1162,7 px von 1164 px – nur 1,3 px Luft, jede Schriftabweichung (andere
+  Noto-Version, Windows/macOS) schiebt sie über den Rand. Lösung: bei ≤ 1500 px Beschriftung 10 px statt 10,5 px
+  (`letter-spacing: -0.01em`) → 1134 px, 30 px Luft. Optisch kaum Unterschied.
 
 ## 30.11.2026 (3) – Kontur übersichtlicher: außen/innen, Bohrungen ignorieren, Kantenliste nur einmal
 

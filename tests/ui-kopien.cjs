@@ -32,6 +32,10 @@ module.exports = async (win, app) => {
     await js("__fw.api.selectNode({ kind: 'setup' })"); await wait(400);
     await check("!!document.getElementById('copies-grp') && !" + fld('Anzahl in X'), 'Einrichtung: „Mehrere Teile (Kopien)“, aus');
     await js(`(() => { const c = ${fld('Mehrere gleiche Teile')}.querySelector('input'); c.checked = true; c.dispatchEvent(new Event('change')); })()`); await wait(400);
+    await check(`${fld('Was wird kopiert')}.querySelector('select').value === 'model'`, 'neu: Standard „Nur das Modell“');
+    await js(`(() => { const s = ${fld('Was wird kopiert')}.querySelector('select'); s.value = 'stock'; s.dispatchEvent(new Event('change')); })()`); await wait(400);   // hier: je Teil ein Rohteil
+    await check("__fw.S.project.ops.every(o => __fw.api.opStatus(o) !== 'fertig')", '„Nur das Modell“ an und wieder aus: Bahnen neu rechnen (Einrichtung geändert)');
+    await js('__fw.api.computeAll()'); await wait(300); await idle(); await js("__fw.api.selectNode({ kind: 'setup' })"); await wait(400);
     await setNum('Anzahl in X', 3); await wait(300);
     await setNum('Anzahl in Y', 2); await wait(300);
     await setNum('Abstand zwischen den Teilen X', 4); await wait(300);

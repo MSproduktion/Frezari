@@ -445,7 +445,7 @@ body.os-darwin.customframe #toolbar { padding-left: 80px; }
 .tbscroll::-webkit-scrollbar { display: none; }
 .tbright { flex-shrink: 0; }
 @media (max-width: 1580px) { .tbbtn { min-width: 44px; padding: 3px 1px; } .tbgroup { padding: 0 3px; } }
-@media (max-width: 1500px) { .tbbtn { min-width: 39px; } .tbgroup { padding: 0 1px; } .tbscroll { gap: 1px; } .logo { padding-right: 4px; } .logo .lg-t small { max-width: 84px; } }
+@media (max-width: 1500px) { .tbbtn { min-width: 39px; font-size: 10px; letter-spacing: -0.01em; } .tbgroup { padding: 0 1px; } .tbscroll { gap: 1px; } .logo { padding-right: 4px; } .logo .lg-t small { max-width: 84px; } }
 
 /* Rohling fräsen */
 .blbar { display: flex; justify-content: flex-end; padding: 8px 10px 0; }

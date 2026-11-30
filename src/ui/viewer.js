@@ -94,17 +94,21 @@ export class Viewer {
   }
   // Mehrere gleiche Teile: Kopien von Modell, Rohteil und Werkzeugwegen an den Versätzen [[dx, dy], …] (ohne [0, 0])
   // anzeigen. Die Kopien teilen Geometrie und Material mit dem Original (kein Speicher, folgen Ein-/Ausblenden).
-  setCopies(offsets) { this._copyOff = (offsets || []).filter(([x, y]) => x || y); this._copySig = null; this.render(); }
+  // kinds: welche Gruppen kopiert werden (Standard Modell, Rohteil, Bahnen; „nur das Modell kopiert“: nur 'model')
+  // Versatz [dx, dy, gedreht]: gedrehte Kopien drehen um 180° um center (Mitte des Modells)
+  setCopies(offsets, kinds = ['model', 'stock', 'paths'], center = [0, 0]) { this._copyOff = (offsets || []).filter(([x, y, r]) => x || y || r); this._copyKinds = kinds; this._copyCtr = center; this._copySig = null; this.render(); }
   _syncCopies() {
-    const off = this._copyOff || [], src = [this.groups.model, this.groups.stock, this.groups.paths];
-    let sig = off.length ? off.join(';') : '';
+    const off = this._copyOff || [], src = (this._copyKinds || ['model', 'stock', 'paths']).map(k => this.groups[k]).filter(Boolean);
+    let sig = off.length ? off.join(';') + (this._copyKinds || []).join(',') + (this._copyCtr || []).join(',') : '';
     if (off.length) for (const g of src) { sig += '|' + g.visible; g.traverse(o => { if (o !== g) sig += ',' + o.id + (o.visible ? '' : '-'); }); }
     if (sig === this._copySig) return;
     this._copySig = sig;
     if (!this._copyGrp) { this._copyGrp = new THREE.Group(); this.scene.add(this._copyGrp); }
     this._copyGrp.clear();   // nur entfernen – Geometrie und Material gehören dem Original
-    for (const [dx, dy] of off) {
+    const C = this._copyCtr || [0, 0];
+    for (const [dx, dy, r] of off) {
       const g = new THREE.Group(); g.position.set(dx, dy, 0);
+      if (r) { g.rotation.z = Math.PI; g.position.set(dx + 2 * C[0], dy + 2 * C[1], 0); }
       for (const s of src) { if (!s.visible) continue; const c = s.clone(true); c.visible = true; g.add(c); }
       this._copyGrp.add(g);
     }
@@ -904,7 +908,8 @@ export class Viewer {
   }
 
   // ---------------- Rohteil im Bild verschieben (Pfeile) oder Modell darin drehen (Ring um Z) ----------------
-  setGizmo(pos, cbs, mode = 'translate') {
+  // opts.showZ = false: nur X/Y-Pfeile (Kopien ziehen)
+  setGizmo(pos, cbs, mode = 'translate', opts = {}) {
     if (!this.tc) {
       this.tc = new TransformControls(this.camera, this.renderer.domElement);
       this.tc.setSize(0.8);
@@ -936,7 +941,7 @@ export class Viewer {
     this._gz = cbs;
     const rot = mode === 'rotate';
     this.tc.setMode(rot ? 'rotate' : 'translate');
-    this.tc.showX = !rot; this.tc.showY = !rot;
+    this.tc.showX = !rot; this.tc.showY = !rot; this.tc.showZ = rot || opts.showZ !== false;
     this.tc.setRotationSnap(rot ? Math.PI / 36 : null);   // 5°-Schritte
     this.tc.setSpace(rot ? 'local' : 'world');
     if (pos) { this.tcObj.position.set(pos[0], pos[1], pos[2]); this.tcObj.rotation.set(0, 0, 0); this.tc.attach(this.tcObj); }
