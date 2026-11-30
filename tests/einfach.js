@@ -93,6 +93,18 @@ const left = (c, S, z) => { let n = 0; for (let k = 0; k < c.grid.n; k++) if (S[
   const lv = await run(hc, 'profile', T3, Sh, { side: 'inner', stepdown: 1.5, cutOrder: 'level' });
   const dp = await run(hc, 'profile', T3, Sh, { side: 'inner', stepdown: 1.5, cutOrder: 'depth' });
   ok(dp.st.lifts < lv.st.lifts && dp.st.gouge === 0, `Kontur für Kontur: ${dp.st.lifts} statt ${lv.st.lifts} Rückzüge (Ebene für Ebene)`);
+  // Außen/innen und „Bohrungen ignorieren“ (Reiter Bereich): Lochplatte mit Ø5 (zweimal) und Ø6,8
+  const near = (m, cx, cy) => { let n = 0; for (let o = 0; o < m.length; o += STRIDE) if (m[o] === MOVE.CUT && Math.hypot(m[o + 1] - cx, m[o + 2] - cy) < 4) n++; return n; };
+  const outside = (m) => { let n = 0; for (let o = 0; o < m.length; o += STRIDE) if (m[o] === MOVE.CUT && (m[o + 1] < 0 || m[o + 1] > 60 || m[o + 2] < 0 || m[o + 2] > 40)) n++; return n; };
+  const ih6 = await run(hc, 'profile', T3, Sh, { side: 'inner', stepdown: 3, ignoreHoles: true, holeDia: 6 });
+  ok(near(ih6.res.moves, 12, 10) === 0 && near(ih6.res.moves, 12, 30) === 0 && near(ih6.res.moves, 30, 20) > 10 && ih6.st.gouge === 0,
+    `Kontur innen, Bohrungen bis Ø6 ignoriert: Ø5 ausgelassen, Ø6,8 umfahren (${near(ih6.res.moves, 30, 20)} Punkte)`);
+  const ih8 = await run(hc, 'profile', T3, Sh, { side: 'all', stepdown: 3, ignoreHoles: true, holeDia: 8 });
+  ok(near(ih8.res.moves, 12, 10) + near(ih8.res.moves, 12, 30) + near(ih8.res.moves, 30, 20) === 0 && outside(ih8.res.moves) > 10, 'außen + innen, Bohrungen bis Ø8 ignoriert: nur die Außenkontur');
+  const ih0 = await run(hc, 'profile', T3, Sh, { side: 'inner', stepdown: 3 });
+  ok(near(ih0.res.moves, 12, 10) > 10 && near(ih0.res.moves, 30, 20) > 10, 'ohne „Bohrungen ignorieren“: alle Bohrungen umfahren');
+  const none = await run(hc, 'profile', T3, Sh, { side: 'none', stepdown: 3 });
+  ok(!none.res.moves.some((v, o) => o % STRIDE === 0 && v === MOVE.CUT), 'außen und innen aus: keine Schnitte');
   // Spirale entlang der Kontur: durchgehend hinunter (je Runde eine Zustellung), flach nur unten – gleiches Ergebnis
   const hx = await run(hc, 'profile', T3, Sh, { side: 'inner', stepdown: 1.5, entry: 'helix' });
   const flatLen = (m) => { let L = 0; for (let o = STRIDE; o < m.length; o += STRIDE) if (m[o] === MOVE.CUT && Math.abs(m[o + 3] - m[o - 2]) < 1e-6) L += Math.hypot(m[o + 1] - m[o - 4], m[o + 2] - m[o - 3]); return L; };

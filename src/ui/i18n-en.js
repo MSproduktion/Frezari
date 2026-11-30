@@ -2124,4 +2124,13 @@ export default {
   "Jetzt nach Updates suchen": "Check for updates now",
   "Fragt GitHub, ob es eine neuere Version von Frezari gibt.": "Asks GitHub whether a newer version of Frezari exists.",
   "Nach Updates suchen": "Check for updates",
+  // Kontur: Außen/Innen, Bohrungen ignorieren, Kantenliste nur im Reiter Bereich (30.11.2026)
+  "Gewählte Kanten – rechts eine eigene Tiefe eintragen oder leer lassen (dann gilt „Tiefe ab Kante“ aus dem Reiter „Höhen“: {0} mm).": "Selected edges – enter an own depth on the right or leave it empty (then “Depth below edge” from the “Heights” tab applies: {0} mm).",
+  "{0} Kante(n) gewählt, davon {1} mit eigener Tiefe. Kanten wählen und eigene Tiefen: Reiter „Bereich“.": "{0} edge(s) selected, {1} of them with their own depth. Select edges and set own depths: “Area” tab.",
+  "Noch keine Kante gewählt – im Reiter „Bereich“ „Kanten im Bild wählen“.": "No edge selected yet – in the “Area” tab use “Select edges in view”.",
+  "Kontur rund um das Teil (Außenkontur), z. B. zum Ausschneiden oder für eine saubere Außenwand.": "Contour around the part (outer contour), e.g. to cut it out or for a clean outer wall.",
+  "Konturen in Taschen und Bohrungen des Teils. Der Fräser muss hineinpassen – kleinere Bohrungen werden von selbst ausgelassen.": "Contours in pockets and holes of the part. The cutter must fit inside – smaller holes are skipped automatically.",
+  "Außen und innen aus: Es wird keine Kontur gefräst.": "Outside and inside off: no contour is milled.",
+  "An: Bohrungen und kleine runde oder eckige Löcher bis zum eingestellten Durchmesser bekommen keine Kontur – z. B. weil sie später gebohrt werden. Größere Taschen werden weiter umfahren.": "On: holes and small round or square openings up to the set diameter get no contour – e.g. because they will be drilled later. Larger pockets are still followed.",
+  "Löcher bis zu diesem Durchmesser (bei eckigen: größte Seitenlänge) werden ausgelassen.": "Holes up to this diameter (square ones: longest side) are skipped.",
 };

@@ -1364,10 +1364,19 @@ In jeder Operation (alle Fräsarten, auch Bohren und Gewinde), Reiter **Bereich*
   entlang – **außen an der Form**, **innen in der Form** oder **auf der Linie** –, egal wo das Modell liegt (z. B.
   Ausschneiden, Nut, Loch neben dem Teil). Die erste gezeichnete Form schaltet automatisch darauf um. Stellen, an denen
   der Fräser ins Modell oder in eine rote Form schneiden würde, fallen weg (Hinweis). Haltestege wie gewohnt.
+* **Kontur an den Wänden des Modells: außen, innen, Bohrungen ignorieren** (30.11.2026): direkt unter „Kontur folgt“
+  zwei Haken wie beim Ausräumen – **Außen bearbeiten** (Außenkontur rund um das Teil) und **Innen bearbeiten** (Taschen
+  und Bohrungen); beide an = alle Wände, beide aus = keine Kontur (Warnung). Mit „Innen“ erscheint **Bohrungen
+  ignorieren bis Ø**: Löcher bis zu diesem Durchmesser (eckige: größte Seitenlänge) bekommen keine Kontur, z. B. weil
+  sie später gebohrt werden. Gespeichert wie bisher in `side` (`outer`/`inner`/`all`, neu `none`) plus `ignoreHoles`/
+  `holeDia`. Diese Auswahl steht nur noch im Reiter „Bereich“ (früher zusätzlich als „Welche Wände“ im Reiter „Bahnen“).
+  Code `app.js` (`renderProfileSides`), `ops2.js` (`opProfile`, Auswahl der Konturen); Tests `tests/einfach.js`,
+  `tests/ui-kontur-kante.cjs`.
 * **Kontur ab Kante**: „Kontur folgt: **angeklickten Kanten**“ → „◩ Kanten im Bild wählen“ und die Oberkante einer
   Bohrung, eines Zapfens, einer geraden oder geschwungenen Linie anklicken (gold = wird gefräst, nochmal = ab).
-  „Tiefe ab Kante“ gilt für alle Kanten; jede Kante kann in der Liste eine eigene Tiefe bekommen (leer = Vorgabe), ✕
-  entfernt sie. Der Fräser fährt an der Wand unter der Kante, von der Kante so tief wie eingestellt (in Schichten).
+  Die Liste der gewählten Kanten steht **nur im Reiter „Bereich“** (seit 30.11.2026, vorher in drei Reitern): jede Kante
+  kann dort eine eigene Tiefe bekommen (leer = Vorgabe), ✕ entfernt sie. Die gemeinsame **„Tiefe ab Kante“** steht im
+  Reiter „Höhen“ (mit Anzahl der Kanten und eigener Tiefen). Der Fräser fährt an der Wand unter der Kante, von der Kante so tief wie eingestellt (in Schichten).
   Kanten, die an einer Ecke zusammenstoßen, werden in einem Zug um die Ecke gefräst; eine einzelne Linie endet genau
   an ihrem Ende. Im Reiter „Höhen“ zeigt ein goldener Streifen je Tiefe, bis wohin gefräst wird. Die Kanten sind
   dabei der Bereich: gezeichnete Formen, gewählte Flächen und „Fräser darf“ gelten nicht und werden nicht angezeigt.

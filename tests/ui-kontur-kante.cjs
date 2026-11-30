@@ -17,7 +17,7 @@ module.exports = async (win, app) => {
   try {
     win.setContentSize(1440, 900); await wait(1500);
     await js('__fw.api.loadHolePlate()'); await wait(1500); await idle();
-    await js(`(() => { __fw.api.addOp('profile'); const o = ${op}, t = __fw.S.library.find(t => t.type === 'flat' && Math.abs(t.diameter - 3.175) < 0.01); o.toolId = t.id; o.stepdown = 2; o.ver++; __fw.S.tab = 'passes'; __fw.api.selectNode({ kind: 'op', id: o.id }); })()`); await wait(400);
+    await js(`(() => { __fw.api.addOp('profile'); const o = ${op}, t = __fw.S.library.find(t => t.type === 'flat' && Math.abs(t.diameter - 3.175) < 0.01); o.toolId = t.id; o.stepdown = 2; o.ver++; __fw.S.tab = 'area'; __fw.api.selectNode({ kind: 'op', id: o.id }); })()`); await wait(400);
     await js(`(() => { const s = ${fld('Kontur folgt')}.querySelector('select'); s.value = 'edges'; s.dispatchEvent(new Event('change')); })()`); await wait(400);
     ok(await js(`${op}.contourFrom === 'edges' && !!document.getElementById('pedge-pick') && !${fld('Welche Wände')}`), 'Kontur folgt „angeklickten Kanten“: Knopf zum Wählen, „Welche Wände“ ausgeblendet');
     ok(await js(`/Noch keine Kante/.test(document.querySelector('#props .pbody').textContent)`), 'Hinweis: noch keine Kante');
@@ -37,11 +37,18 @@ module.exports = async (win, app) => {
     await js(`__fw.viewer.modeCb.onEdge(${idx.boss})`); await wait(200);
     // Bohrung: eigene Tiefe 4 mm; Standard 3 mm
     await js(`(() => { const i = ${fld('Bohrung Ø5')}.querySelector('input'); i.value = '4'; i.dispatchEvent(new Event('change')); })()`); await wait(200);
-    await js(`(() => { const i = ${fld('Tiefe ab Kante')}.querySelector('input'); i.value = '3'; i.dispatchEvent(new Event('change')); })()`); await wait(300);
-    ok(await js(`${op}.edgeDepth === 3 && ${op}.edgeSel.some(s => s.depth === 4) && ${op}.edgeSel.some(s => s.depth == null)`), 'Tiefe ab Kante 3 mm, Bohrung eigene 4 mm');
+    ok(!(await js(`!!${fld('Tiefe ab Kante')}`)), 'Reiter Bereich: nur die Kantenliste, die gemeinsame Tiefe steht im Reiter Höhen');
     await shot('kk1_kanten_gewaehlt');
     await js("document.getElementById('pedge-pick').click()"); await wait(300);
     ok(await js("!__fw.S.pickMode && !__fw.viewer._edges"), 'Fertig: Kantenansicht aus');
+    // gemeinsame Tiefe im Reiter Höhen; dort keine zweite Kantenliste
+    await js(`__fw.S.tab = 'heights'; __fw.api.selectNode({ kind: 'op', id: ${op}.id })`); await wait(400);
+    ok(await js(`!${fld('Zapfen Ø8')} && !${fld('Bohrung Ø5')} && document.querySelector('#props .pbody').textContent.includes('2 Kante(n) gewählt, davon 1 mit eigener Tiefe')`), 'Reiter Höhen: keine Kantenliste, nur Anzahl (2 Kanten, 1 mit eigener Tiefe)');
+    await js(`(() => { const i = ${fld('Tiefe ab Kante')}.querySelector('input'); i.value = '3'; i.dispatchEvent(new Event('change')); })()`); await wait(300);
+    ok(await js(`${op}.edgeDepth === 3 && ${op}.edgeSel.some(s => s.depth === 4) && ${op}.edgeSel.some(s => s.depth == null)`), 'Tiefe ab Kante 3 mm, Bohrung eigene 4 mm');
+    // Reiter Bahnen: weder „Kontur folgt“ noch Kanten (stehen nur im Reiter Bereich)
+    await js(`__fw.S.tab = 'passes'; __fw.api.selectNode({ kind: 'op', id: ${op}.id })`); await wait(400);
+    ok(await js(`!${fld('Kontur folgt')} && !${fld('Zapfen Ø8')} && !!${fld('Zustelltiefe')}`), 'Reiter Bahnen: keine doppelte Auswahl „Kontur folgt“ und keine Kantenliste');
     // Reiter Bereich: nur Kontur folgt, Kanten, Körper – keine Formen/Flächen/„Fräser darf“
     await js(`__fw.S.tab = 'area'; __fw.api.selectNode({ kind: 'op', id: ${op}.id })`); await wait(400);
     ok(await js(`!!document.getElementById('pedge-pick') && !document.getElementById('area-faces') && !${fld('Fräser darf')} && /Kanten sind der Bereich/.test(document.querySelector('#props .pbody').textContent)`), 'Reiter Bereich: Kantenwahl, keine Formen/Flächen/„Fräser darf“');
@@ -74,7 +81,7 @@ module.exports = async (win, app) => {
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
     ok(saved.ops[0].edgeSel.length === 2 && saved.ops[0].contourFrom === 'edges', 'gespeichert: zwei Kanten');
     await js(`window.fw.openPath(${JSON.stringify(file)}).then(f => __fw.api.openFile(f))`); await wait(2500); await idle();
-    await js(`__fw.S.tab = 'passes'; __fw.api.selectNode({ kind: 'op', id: ${op}.id })`); await wait(400);
+    await js(`__fw.S.tab = 'area'; __fw.api.selectNode({ kind: 'op', id: ${op}.id })`); await wait(400);
     ok(await js(`${op}.edgeSel.length === 2 && !!${fld('Zapfen Ø8')} && !/nicht mehr am Modell/.test(document.querySelector('#props .pbody').textContent)`), 'geladen: Kanten wiedergefunden');
     // Rohteil ignorieren: Sicherheitshöhe ab der Kontur (höchste Kante = Zapfen oben)
     await js(`__fw.S.tab = 'heights'; __fw.api.selectNode({ kind: 'op', id: ${op}.id })`); await wait(400);
@@ -86,9 +93,29 @@ module.exports = async (win, app) => {
       for (let i = 0; i < M.length; i += 5) { if (M[i] === 0) rp.push(M[i + 3]); }
       return { mid: Math.max(...rp.slice(1, -1)), first: rp[0], zb, top: st.zmax }; })()`);
     ok(q.mid <= q.zb + 5 + 0.01 && q.first > q.top, `Wege dazwischen höchstens Kante + 5 (${q.mid.toFixed(2)} ≤ ${(q.zb + 5).toFixed(2)}), Anfang über dem Rohteil (${q.first.toFixed(2)})`);
+    await js(`__fw.S.tab = 'area'; __fw.api.selectNode({ kind: 'op', id: ${op}.id })`); await wait(400);
     await shot('kk4_liste');
     await js(`${fld('Zapfen Ø8')}.querySelector('label button').click()`); await wait(300);
     ok(await js(`${op}.edgeSel.length === 1 && !${fld('Zapfen Ø8')} && __fw.api.opStatus(${op}) !== 'fertig'`), '✕ entfernt den Zapfen, Bahn veraltet');
+    // Kontur an den Wänden des Modells: Haken außen/innen und „Bohrungen ignorieren“ im Reiter Bereich
+    await js(`(() => { const s = ${fld('Kontur folgt')}.querySelector('select'); s.value = 'model'; s.dispatchEvent(new Event('change')); })()`); await wait(400);
+    const cb = (l) => `${fld(l)}?.querySelector('input[type=checkbox]')`;
+    ok(await js(`!!${cb('Außen bearbeiten')} && ${cb('Außen bearbeiten')}.checked && !${cb('Innen bearbeiten')}.checked && !${fld('Bohrungen ignorieren')}`), 'Wände des Modells: Haken „Außen bearbeiten“ (an) und „Innen bearbeiten“ (aus), „Bohrungen ignorieren“ erst mit innen');
+    await js(`(() => { const c = ${cb('Innen bearbeiten')}; c.checked = true; c.dispatchEvent(new Event('change')); })()`); await wait(300);
+    ok(await js(`${op}.side === 'all' && !!${fld('Bohrungen ignorieren')} && !${fld('bis Ø')}`), 'außen + innen = alle Wände, „Bohrungen ignorieren“ erscheint');
+    await js(`(() => { const c = ${cb('Bohrungen ignorieren')}; c.checked = true; c.dispatchEvent(new Event('change')); })()`); await wait(300);
+    await js(`(() => { const i = ${fld('bis Ø')}.querySelector('input'); i.value = '6'; i.dispatchEvent(new Event('change')); })()`); await wait(300);
+    ok(await js(`${op}.ignoreHoles === true && ${op}.holeDia === 6`), 'Bohrungen bis Ø6 ignorieren gespeichert');
+    await js(`(() => { const c = ${cb('Außen bearbeiten')}; c.checked = false; c.dispatchEvent(new Event('change')); })()`); await wait(300);
+    ok(await js(`${op}.side === 'inner'`), 'nur innen');
+    await js(`(() => { const o = ${op}; o.boundary.faces = []; o.ver++; })()`);   // Fläche von oben (Kantenmodus) nicht mehr als Bereich
+    await js('__fw.api.computeAll()'); await idle();
+    const ib = await js(`(() => { const M = __fw.S.results.get(${op}.id)?.moves || [], w = (q) => __fw.api.modelToWorld(q), a = w([12, 10, 10]), b = w([30, 20, 10]); let na = 0, nb = 0, n = 0;
+      for (let i = 0; i < M.length; i += 5) if (M[i] === 1) { n++; if (Math.hypot(M[i + 1] - a[0], M[i + 2] - a[1]) < 4) na++; if (Math.hypot(M[i + 1] - b[0], M[i + 2] - b[1]) < 4) nb++; } return { n, na, nb, st: __fw.api.opStatus(${op}) }; })()`);
+    ok(ib.na === 0 && ib.nb > 10 && ib.st === 'fertig', `berechnet: Bohrung Ø5 ausgelassen, Ø6,8 umfahren (${JSON.stringify(ib)})`);
+    await js(`(() => { const c = ${cb('Innen bearbeiten')}; c.checked = false; c.dispatchEvent(new Event('change')); })()`); await wait(300);
+    ok(await js(`${op}.side === 'none' && /Außen und innen aus/.test(document.querySelector('#props .pbody').textContent)`), 'beide aus: Warnung „keine Kontur“');
+    await shot('kk6_aussen_innen');
     console.log(fails ? `${fails} FEHLER` : 'Kontur ab Kante (Oberfläche): bestanden.');
   } catch (e) { console.error('Abbruch:', e); fails++; }
   app.exit(fails ? 1 : 0);

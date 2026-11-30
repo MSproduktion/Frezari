@@ -626,6 +626,13 @@ export function opProfile(ctx, op, tool, Sin, cb) {
     const W = loops.map(L => { const p = new Float64Array(L.pts.length); for (let i = 0; i < p.length; i += 2) { p[i] = g.x0 + L.pts[i] * h; p[i + 1] = g.y0 + L.pts[i + 1] * h; } return { p, closed: L.closed, area: polyArea(p) }; });
     const sel = W.filter((L, i) => {
       if (edgeMode) { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (let q = 0; q < L.p.length; q += 2) { b[0] = Math.min(b[0], L.p[q]); b[1] = Math.min(b[1], L.p[q + 1]); b[2] = Math.max(b[2], L.p[q]); b[3] = Math.max(b[3], L.p[q + 1]); } return nearBox(b); }
+      if (op.side === 'none') return false;   // außen und innen aus
+      // Bohrungen ignorieren (nur innen): Loch = Fräsermittelbahn + 2 × (Radius + Aufmaß); eckig: größte Seitenlänge
+      if (op.ignoreHoles && op.side !== 'outer' && L.closed && L.area > 0) {
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (let q = 0; q < L.p.length; q += 2) { x0 = Math.min(x0, L.p[q]); x1 = Math.max(x1, L.p[q]); y0 = Math.min(y0, L.p[q + 1]); y1 = Math.max(y1, L.p[q + 1]); }
+        if (Math.max(x1 - x0, y1 - y0) + 2 * (R + radial) <= (+op.holeDia || 0) + 1e-6) return false;
+      }
       if (!L.closed || Math.abs(L.area) < (R * R)) return op.side === 'all';
       const outerish = L.area < 0;
       if (op.side === 'inner') return !outerish;

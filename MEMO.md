@@ -4,6 +4,23 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 
 ---
 
+## 30.11.2026 (3) – Kontur übersichtlicher: außen/innen, Bohrungen ignorieren, Kantenliste nur einmal
+
+Nutzer (Bild Drohnenrahmen, Kontur ab Kante mit ~25 Kanten): „unübersichtlich … mir fehlt ein Haken für Innen- und
+Außenbearbeitung, Löcher ignorieren … wenn ich die Kanten manuell anklicke, erscheinen sie in mehreren Fenstern“.
+- Ursache Mehrfachanzeige: Gruppe `special: 'profileEdges'` stand in drei Reitern (Bereich über renderBoundary, Höhen
+  „Tiefe ab Kante“, Bahnen „Kanten“). Jetzt: Liste (mit eigener Tiefe je Kante, ✕) nur im Reiter Bereich; Reiter
+  Höhen nur die gemeinsame „Tiefe ab Kante“ + Anzahl (neu `profileDepth`/`renderProfileDepth`); Bahnen ohne Liste.
+- „Kontur folgt“, „Fräser fährt“, „Welche Wände“ standen zusätzlich im Reiter Bahnen (Gruppe Zustellung) → dort
+  entfernt, nur noch im Reiter Bereich.
+- Neu im Reiter Bereich bei „Wänden des 3D-Modells“: Haken „Außen bearbeiten“/„Innen bearbeiten“ (→ `op.side`
+  outer/inner/all, neu `none`) und mit innen „Bohrungen ignorieren bis Ø“ (`ignoreHoles`/`holeDia`, Felder gab es schon
+  in defaultOp; Kern: Innenschleife auslassen, wenn größte Ausdehnung der Mittelbahn + 2·(R + Aufmaß) ≤ Ø).
+  Haltestege bei `none` ausgeblendet.
+- Tests: einfach.js (Lochplatte: bis Ø6 → Ø5 aus, Ø6,8 gefahren; außen+innen bis Ø8 → nur Außenkontur; ohne → alle;
+  none → keine Schnitte), ui-kontur-kante.cjs angepasst und erweitert (Höhen ohne Liste, Bahnen ohne „Kontur folgt“,
+  Haken, Berechnung). Beide grün. Voller `npm test`: 2156 OK, 0 FEHLER, „Alle Tests bestanden“. Hochgeladen (Nutzerwunsch).
+
 ## 30.11.2026 (2) – GitHub-Tests rot: keine Grafik auf dem Testrechner
 
 Nutzer zeigte Actions-Lauf #1 „Failure“. Ursache (Log): alle 46 Oberflächen-Gruppen brechen sofort ab mit

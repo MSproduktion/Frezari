@@ -3428,7 +3428,7 @@ function renderOp(el, op) {
     if (g.special === 'rotRegionSel') { renderRotRegionSel(grp, op); body.append(grp); continue; }
     if (g.special === 'rotHoles') { renderRotHoles(grp, op); body.append(grp); continue; }
     if (g.special === 'chamferPick') { renderChamferPick(grp, op); body.append(grp); continue; }
-    if (g.special === 'profileEdges') { renderProfileEdges(grp, op); body.append(grp); continue; }
+    if (g.special === 'profileDepth') { renderProfileDepth(grp, op); body.append(grp); continue; }
     if (g.action === 'suggestFinish') gt.append(h('button', { class: 'btn small', style: 'text-transform:none;letter-spacing:0', title: 'Werte aus Werkstoff und Schlichtfräser berechnen', onclick: () => { setFinishCutting(op, true); bumpOp(op); renderProps(); toast(cutDoneMsg(), 'ok'); } }, 'Vorschlagen'));
     if (g.action === 'suggest') gt.append(h('button', { class: 'btn small', style: 'text-transform:none;letter-spacing:0', title: 'Werte aus Werkstoff und Fräser berechnen', onclick: () => {
       const t = getTool(op.toolId); if (!t) return;
@@ -4101,7 +4101,7 @@ function edgeName(e) {
 }
 function renderProfileEdges(grp, op) {
   const on = S.pickMode === 'pedges' && PEDGE.opId === op.id, sel = op.edgeSel || [], L = profileEdgeList();
-  grp.append(field({ key: 'edgeDepth', label: 'Tiefe ab Kante', type: 'num', unit: 'mm', step: 0.1, min: 0.01, img: 'bottom', tip: 'So tief wird unter jeder gewählten Kante gefräst (gemessen von der Kante). Gilt für alle Kanten ohne eigene Tiefe.' }, op, (k, v) => { op.edgeDepth = v; bumpOp(op); renderProps(); }));
+  if (sel.length) grp.append(h('div', { class: 'note' }, tr('Gewählte Kanten – rechts eine eigene Tiefe eintragen oder leer lassen (dann gilt „Tiefe ab Kante“ aus dem Reiter „Höhen“: {0} mm).').replace('{0}', fmt(+op.edgeDepth || 0, 2))));
   if (!sel.length) grp.append(h('div', { class: 'note warn' }, tr('Noch keine Kante gewählt – „Kanten im Bild wählen“ und die Oberkante einer Bohrung, Linie oder Rundung anklicken.')));
   sel.forEach((s) => {
     const e = profileEdgeOf(s, L);
@@ -4118,6 +4118,32 @@ function renderProfileEdges(grp, op) {
   if (sel.length) row.append(h('button', { class: 'btn small danger', title: tr('Alle gewählten Kanten verwerfen'), onclick: () => { op.edgeSel = []; bumpOp(op); if (on) pedgeStates(op); renderProps(); } }, tr('Auswahl löschen')));
   grp.append(row);
 }
+// Reiter Höhen bei „Kontur folgt angeklickten Kanten“: nur die gemeinsame Tiefe (die Kantenliste steht im Reiter Bereich)
+function renderProfileDepth(grp, op) {
+  grp.append(field({ key: 'edgeDepth', label: 'Tiefe ab Kante', type: 'num', unit: 'mm', step: 0.1, min: 0.01, img: 'bottom', tip: 'So tief wird unter jeder gewählten Kante gefräst (gemessen von der Kante). Gilt für alle Kanten ohne eigene Tiefe.' }, op, (k, v) => { op.edgeDepth = v; bumpOp(op); renderProps(); }));
+  const n = (op.edgeSel || []).length, own = (op.edgeSel || []).filter(s => s.depth != null).length;
+  grp.append(h('div', { class: 'note' }, n ? tr('{0} Kante(n) gewählt, davon {1} mit eigener Tiefe. Kanten wählen und eigene Tiefen: Reiter „Bereich“.').replace('{0}', n).replace('{1}', own)
+    : tr('Noch keine Kante gewählt – im Reiter „Bereich“ „Kanten im Bild wählen“.')));
+}
+// Kontur an den Wänden des 3D-Modells: außen und innen getrennt (wie beim Ausräumen) und kleine Bohrungen auslassen.
+// Gespeichert wie bisher in op.side (outer, inner, all; beide aus = none).
+function renderProfileSides(grp, op) {
+  const sd = op.side || 'outer';
+  const sv = { outer: sd === 'outer' || sd === 'all', inner: sd === 'inner' || sd === 'all', ignoreHoles: !!op.ignoreHoles, holeDia: op.holeDia ?? 10 };
+  const ch = (k, v) => {
+    sv[k] = v;
+    if (k === 'outer' || k === 'inner') op.side = sv.outer && sv.inner ? 'all' : sv.outer ? 'outer' : sv.inner ? 'inner' : 'none';
+    else op[k] = v;
+    bumpOp(op); renderProps();
+  };
+  grp.append(field({ key: 'outer', label: 'Außen bearbeiten', type: 'bool', img: 'sides', tip: 'Kontur rund um das Teil (Außenkontur), z. B. zum Ausschneiden oder für eine saubere Außenwand.' }, sv, ch),
+    field({ key: 'inner', label: 'Innen bearbeiten', type: 'bool', img: 'sides', tip: 'Konturen in Taschen und Bohrungen des Teils. Der Fräser muss hineinpassen – kleinere Bohrungen werden von selbst ausgelassen.' }, sv, ch));
+  if (!sv.outer && !sv.inner) grp.append(h('div', { class: 'note warn' }, 'Außen und innen aus: Es wird keine Kontur gefräst.'));
+  if (sv.inner) {
+    grp.append(field({ key: 'ignoreHoles', label: 'Bohrungen ignorieren', type: 'bool', img: 'ignoreHoles', tip: 'An: Bohrungen und kleine runde oder eckige Löcher bis zum eingestellten Durchmesser bekommen keine Kontur – z. B. weil sie später gebohrt werden. Größere Taschen werden weiter umfahren.' }, sv, ch));
+    if (sv.ignoreHoles) grp.append(field({ key: 'holeDia', label: 'bis Ø', type: 'num', unit: 'mm', step: 0.5, min: 0.5, img: 'ignoreHoles', tip: 'Löcher bis zu diesem Durchmesser (bei eckigen: größte Seitenlänge) werden ausgelassen.' }, sv, ch));
+  }
+}
 function renderBoundary(grp, op) {
   const b = op.boundary;
   if (!b.facesEx) b.facesEx = [];
@@ -4132,6 +4158,7 @@ function renderBoundary(grp, op) {
     const pv = { contourFrom: op.contourFrom || 'model', shapeSide: op.shapeSide || 'outside' };
     grp.append(field(PROFILE_FROM, pv, chP));
     if (pv.contourFrom === 'shape') grp.append(field(PROFILE_SIDE, pv, chP));
+    if (pv.contourFrom === 'model') renderProfileSides(grp, op);
     if (pv.contourFrom === 'edges') renderProfileEdges(grp, op);
     grp.append(h('div', { class: 'note' }, pv.contourFrom === 'shape'
       ? 'Kontur: Der Fräser fährt an den orangen Formen (＋) entlang – egal, wo das Modell liegt. Rote Formen (−) und das Modell selbst werden nicht angefräst.'
