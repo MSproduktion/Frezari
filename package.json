@@ -7,6 +7,10 @@
   "main": "electron/main.cjs",
   "type": "module",
   "license": "MIT",
+  "homepage": "https://github.com/MSproduktion/Frezari#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/MSproduktion/Frezari.git" },
+  "bugs": { "url": "https://github.com/MSproduktion/Frezari/issues" },
+  "updateRepo": "MSproduktion/Frezari",
   "scripts": {
     "start": "electron .",
     "test": "node --expose-internals tests/run-all.js",

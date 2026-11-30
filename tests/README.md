@@ -138,6 +138,8 @@ Nach jeder bestandenen Gruppe merkt sich `tests/auswahl.js`, was sie benutzt hat
 | `ui-veraltet.cjs` | Einrichtung ändern → Operationen veraltet (Rohteil, Werkstoff, Modell; Nullpunkt nicht) |
 | `ui-pick.cjs` | Nullpunkt antippen (Kreismitte an Rand, Wand, Bohrung; Schnittpunkt zweier Kanten) |
 | `ui-backlash.cjs` | Umkehrspiel im NC-Fenster |
+| `ui-fehler-melden.cjs` | Fehler melden (GitHub-Formular vorausgefüllt, ohne Ordnerpfade) und Abschottung: Sandbox, CSP, Links, Navigation, Dateizugriff (mit `FW_TEST_STRICT=1`) |
+| `ui-update.cjs` | Nach neuen Versionen suchen: Frage beim Start, Hinweis mit Versionshinweisen (nur Text), Herunterladen öffnet nur das Paket aus dem Release, überspringen, einmal am Tag, keine Verbindung (Quelle `FW_UPDATE_FEED`, Paket gespielt mit `FW_TEST_PACKAGED`) |
 | `ui-helix.cjs` | Helix-Bohrung und Einrichteblatt |
 | `ui-gravur.cjs` | 2D-Import, Gravieren, Laser, Werkzeugleiste passt |
 | `ui-nest.cjs` | Negativ-Aufnahme (anlegen, Adaptiv, Wechsel, Speichern/Laden) |

@@ -51,6 +51,19 @@ Arbeite erst fertig, wenn die betroffenen Tests grün sind. Vor dem Committen l�
 - Wenn du `kern/src/lib.rs` änderst, `node kern/bauen.mjs` ausführen. Das braucht Rust mit dem Ziel `wasm32-unknown-unknown`.
   Danach wird `src/core/kern.wasm` mit eingecheckt.
 
+### Sicherheit des Programms
+
+Projekte und Modelle können von Fremden stammen. Die Abschottung (Abschnitt „Abschottung gegen fremde Dateien“ im
+HANDBUCH, geprüft von `tests/ui-fehler-melden.cjs`) bleibt bestehen:
+
+- Neue IPC-Befehle in `electron/main.cjs` nur über `handle()`/`on()` (prüfen den Absender), nie direkt `ipcMain`.
+- Dateien nur über Dialoge oder freigegebene Pfade (`isAllowed`) schreiben; keine Befehle, die beliebige Pfade
+  lesen, schreiben oder Programme starten. Links nur über `safeExternal` (nur `https://`).
+- Kein `sandbox: false`, kein `unsafe-inline`/`unsafe-eval`/`data:` in `script-src`, kein `innerHTML` mit Text
+  aus Projekten, Modellen oder Dateinamen (dafür `h()` mit Textknoten).
+- Frezari sendet nichts von allein ins Internet. „Fehler melden“ öffnet nur den Browser; kein Zugangsschlüssel im Code.
+  Einzige Ausnahme: die Update-Suche (`fw:updateCheck`), nur nach Zustimmung und nur die Anfrage an die GitHub-API.
+
 ### Oberfläche und Texte
 
 - Code, Kommentare und Oberflächentexte sind deutsch. **Jeder neue sichtbare Text bekommt einen Eintrag in

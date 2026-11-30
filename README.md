@@ -19,7 +19,7 @@ Voreingestellt für die **Makera Carvera Air**, weitere Maschinen sind wählbar.
 > zunächst mit ausreichendem Sicherheitsabstand über dem Werkstück und mit reduziertem Vorschub testen. Den Not-Halt
 > dabei stets in Reichweite halten.
 
-[Installieren](#installieren-und-starten) · [Erstes Teil](#dein-erstes-teil-in-7-schritten) · [Worauf du achten musst](#worauf-du-achten-musst) · [Bilder](#bilder) · [Mitentwickeln](#mitentwickeln) · [Spenden](#spenden) · [Lizenz](#lizenz)
+[Installieren](#installieren-und-starten) · [Erstes Teil](#dein-erstes-teil-in-7-schritten) · [Worauf du achten musst](#worauf-du-achten-musst) · [Bilder](#bilder) · [Mitentwickeln](#mitentwickeln) · [Fehler melden](#fehler-melden) · [Spenden](#spenden) · [Lizenz](#lizenz)
 
 ## Installieren und starten
 
@@ -199,7 +199,8 @@ Nur zum Zeigen der Bahnen: Mit 3 Achsen ließe er sich nicht ganz fräsen, weil 
 ## Mitentwickeln
 
 Der Quellcode liegt komplett hier, mit allen Prüfwerkzeugen. Du kannst selbst weiterbauen oder einen KI-Agenten
-(Claude Code, Codex, Cursor …) daran arbeiten lassen.
+(Claude Code, Codex, Cursor …) daran arbeiten lassen. Wie Beiträge ablaufen, steht in [CONTRIBUTING.md](CONTRIBUTING.md).
+Jeder Pull Request wird auf GitHub automatisch mit `npm test` geprüft.
 
 | | 🧑 Für Menschen | 🤖 Für KI-Agenten |
 |---|---|---|
@@ -219,6 +220,16 @@ npm test                # alles prüfen (40–60 min), vor jedem Pull Request
 
 Mit Claude Code reicht es, im Ordner `claude` zu starten: [CLAUDE.md](CLAUDE.md) lädt die Regeln aus AGENTS.md, die
 Prüf-Skills sind sofort aktiv.
+
+## Fehler melden
+
+Im Programm: **Hilfe (?) → Fehler melden**. Frezari öffnet deinen Browser mit einem vorausgefüllten Formular hier auf
+GitHub (Version, System, Maschine, letzte Fehlermeldungen). Du ergänzt die Beschreibung und schickst sie selbst ab, mit
+deinem kostenlosen GitHub-Konto. Frezari sendet nichts von allein. Projekt, Modell, G-Code und Ordnerpfade werden nie
+mitgeschickt.
+
+- Alle Meldungen: [Issues](https://github.com/MSproduktion/Frezari/issues)
+- **Sicherheitslücken nie öffentlich**, sondern vertraulich melden: [SECURITY.md](SECURITY.md)
 
 ## Spenden
 
@@ -267,7 +278,7 @@ Preset for the **Makera Carvera Air**, other machines can be selected.
 > program first with sufficient clearance above the workpiece and at reduced feed. Keep the emergency stop within reach
 > at all times.
 
-[Install](#install-and-start) · [First part](#your-first-part-in-7-steps) · [Safety](#what-to-watch-out-for) · [Pictures](#pictures) · [Contributing](#contributing) · [Donate](#donate) · [License](#license)
+[Install](#install-and-start) · [First part](#your-first-part-in-7-steps) · [Safety](#what-to-watch-out-for) · [Pictures](#pictures) · [Contributing](#contributing) · [Report a bug](#report-a-bug) · [Donate](#donate) · [License](#license)
 
 ## Install and start
 
@@ -425,7 +436,8 @@ the cutter can't reach under the blades.
 ## Contributing
 
 The complete source code is here, with all test tools. You can build on it yourself or let an AI agent (Claude Code,
-Codex, Cursor …) work on it.
+Codex, Cursor …) work on it. How contributions work is described in [CONTRIBUTING.md](CONTRIBUTING.md). Every pull
+request is checked automatically on GitHub with `npm test`.
 
 Code, comments and the detailed documents are in German; the interface has an English dictionary
 (`src/ui/i18n-en.js`).
@@ -448,6 +460,15 @@ npm test                # test everything (40–60 min), before every pull reque
 
 With Claude Code, just start `claude` in the folder: [CLAUDE.md](CLAUDE.md) loads the rules from AGENTS.md, and the
 test skills are active right away.
+
+## Report a bug
+
+In the program: **Help (?) → Report a bug**. Frezari opens your browser with a pre-filled form here on GitHub
+(version, system, machine, recent error messages). You add the description and submit it yourself with your free
+GitHub account. Frezari never sends anything by itself. Project, model, G-code and folder paths are never included.
+
+- All reports: [Issues](https://github.com/MSproduktion/Frezari/issues)
+- **Never report security vulnerabilities publicly**, report them privately: [SECURITY.md](SECURITY.md)
 
 ## Donate
 

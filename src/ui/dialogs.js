@@ -10,6 +10,8 @@ import { SETTINGS, DEFAULT_SETTINGS, saveSettings, resetSettings } from './setti
 import { STRIDE } from '../core/toolpath.js';
 import { rotOn } from './rotary-ui.js';
 import { startTour } from './tour.js';
+import { openBugReport } from './bugreport.js';
+import { manualUpdateCheck } from './update.js';
 
 export function modal(title, body, foot, { width = 980, onClose } = {}) {
   const m = $('#modal'), box = $('#modalbox');
@@ -630,6 +632,9 @@ export function openSettings(startTab = 'general') {
         row('Fensterrahmen des Systems', (() => { const e = h('input', { type: 'checkbox' }); e.checked = !!SETTINGS.nativeFrame; e.onchange = () => { SETTINGS.nativeFrame = e.checked; saveSettings(); render(); }; return e; })(),
           'Aus: einheitliche Titelleiste von Frezari. An: Titelleiste des Betriebssystems.'),
         (!!SETTINGS.nativeFrame === !!window.fw?.frame?.custom) ? h('div', { class: 'btnrow' }, h('span', { class: 'tsub', style: 'align-self:center' }, 'Wird nach einem Neustart wirksam.'), h('button', { class: 'btn small', onclick: () => window.fw.relaunch?.() }, 'Jetzt neu starten')) : null,
+        row('Beim Start nach neuen Versionen suchen', (() => { const e = h('input', { type: 'checkbox', id: 'set-update' }); e.checked = SETTINGS.updateCheck === true; e.onchange = () => { SETTINGS.updateCheck = e.checked; SETTINGS.updateNext = 0; saveSettings(); }; return e; })(),
+          'Einmal am Tag fragt Frezari GitHub nach der neuesten Versionsnummer – sonst wird nichts gesendet. Heruntergeladen wird nur, wenn du es im Hinweis anklickst.'),
+        h('div', { class: 'btnrow' }, h('button', { class: 'btn small', id: 'set-update-now', onclick: () => manualUpdateCheck() }, 'Jetzt nach Updates suchen')),
         h('div', { class: 'note' }, 'Frezari merkt sich automatisch, in welchem Ordner du zuletzt Projekte, Modelle, NC-Dateien und Fräser geöffnet oder gespeichert hast, und startet die Dialoge dort.'),
         h('div', { class: 'btnrow' }, h('button', { class: 'btn', onclick: () => window.fw.openDataFolder?.() }, 'Datenordner öffnen'),
           h('button', { class: 'btn danger', onclick: () => { if (confirm('Alle Einstellungen auf Standard zurücksetzen?')) { resetSettings(); render(); } } }, 'Einstellungen zurücksetzen')));
@@ -774,6 +779,9 @@ export function openAbout() {
   const body = h('div', { class: 'mb', style: 'display:block;padding:14px 18px;overflow-y:auto;max-height:70vh;line-height:1.55' });
   body.innerHTML = isEn() ? HELP_EN() : HELP_DE();
   modal('Hilfe', body, h('div', { class: 'mf' },
+    h('button', { class: 'btn', id: 'help-bug', title: tr('Fehler öffentlich auf GitHub melden, damit alle daran mitarbeiten können.'), onclick: () => openBugReport() }, 'Fehler melden'),
+    h('button', { class: 'btn', id: 'help-update', title: tr('Fragt GitHub, ob es eine neuere Version von Frezari gibt.'), onclick: () => manualUpdateCheck() }, 'Nach Updates suchen'),
+    h('span', { style: 'flex:1' }),
     h('button', { class: 'btn', id: 'help-tour', title: tr('Zeigt Schritt für Schritt, welcher Bereich des Programms wofür ist (wie beim ersten Start).'), onclick: () => { $('#modal').hidden = true; startTour(); } }, 'Rundgang starten'),
     h('button', { class: 'btn primary', onclick: () => { $('#modal').hidden = true; } }, 'Schließen')), { width: 760 });
 }

@@ -29,4 +29,10 @@ contextBridge.exposeInMainWorld('fw', {
   winCtl: (cmd) => ipcRenderer.send('fw:win', cmd),
   onWinState: (cb) => ipcRenderer.on('fw:winState', (e, st) => cb(st)),
   relaunch: () => ipcRenderer.send('fw:relaunch'),
+  appInfo: () => ipcRenderer.invoke('fw:appInfo'),
+  // Fehler melden: kind = 'bug' (mit Feldern), 'security' oder 'list'; öffnet GitHub im Browser
+  report: (kind, fields) => ipcRenderer.invoke('fw:report', kind, fields),
+  // Nach neuen Versionen suchen (GitHub-Releases); what = 'file' (Paket für dieses System) oder 'page' (Release-Seite)
+  updateCheck: () => ipcRenderer.invoke('fw:updateCheck'),
+  updateOpen: (what) => ipcRenderer.invoke('fw:updateOpen', what),
 });

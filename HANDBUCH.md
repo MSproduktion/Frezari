@@ -232,6 +232,69 @@ ist; `tests/ui-help.cjs` prüft alle Fenster in der Oberfläche.
 Auswahlfelder mit langen Einträgen stehen über die volle Breite (Beschriftung darüber), damit weder der gewählte
 Text noch die aufgeklappte Liste abgeschnitten wird; `tests/ui-help.cjs` misst jede Auswahlliste in allen Fenstern.
 
+## Fehler melden (seit 19.11.2026)
+
+Hilfe (?) → **Fehler melden** öffnet ein Fenster:
+
+- **Kurzer Titel** und Haken **Technische Angaben mitsenden**. Die Angaben stehen sichtbar darunter:
+  Frezari-Version, Betriebssystem, gewählte Maschine und die letzten Fehlermeldungen dieser Sitzung
+  (Programmfehler und rote Meldungen, höchstens 8).
+- **Auf GitHub melden** öffnet den Browser mit dem Formular `.github/ISSUE_TEMPLATE/fehler-melden.yml`, die Felder
+  sind vorausgefüllt. Abgeschickt wird erst dort, mit dem eigenen GitHub-Konto. Frezari enthält keinen
+  Zugangsschlüssel und schickt nichts selbst.
+- **Nie mitgeschickt:** Projekt, Modell, G-Code, Ordnerpfade. Pfade wie `/home/name/…` oder `C:\Users\name\…` werden
+  zu `/home/…` bzw. `C:\Users\…` gekürzt (in der Oberfläche und noch einmal im Hauptprozess).
+- **Angaben kopieren** legt den Text in die Zwischenablage, **Bekannte Fehler ansehen** öffnet die Issue-Liste.
+- **Vertraulich melden** (gelber Kasten) öffnet die private Sicherheitsmeldung von GitHub, siehe `SECURITY.md`.
+
+Die Adresse des Repos steht nur in `package.json` („bugs“). Die Feld-ids im Formular (`version`, `system`,
+`maschine`, `meldungen`) müssen zu `fw:report` in `electron/main.cjs` passen. Test: `tests/ui-fehler-melden.cjs`.
+
+## Nach neuen Versionen suchen (seit 24.11.2026)
+
+Wie bei SolidCraft oder PrusaSlicer: Frezari meldet neue Versionen, lädt und installiert aber nichts selbst.
+
+- **Beim ersten Start des fertigen Pakets** (nicht beim Start aus dem Quellcode) fragt eine Meldung unten:
+  „Soll Frezari beim Start nach neuen Versionen suchen?“ – **Ja** / **Nein**. Ohne Antwort kommt die Frage beim
+  nächsten Start wieder; bis dahin geht nichts ins Internet. Änderbar unter Einstellungen → Allgemein.
+- **An**: höchstens einmal am Tag fragt Frezari `api.github.com` nach den Releases des Repos aus `package.json`
+  („updateRepo“). Gesendet wird nur diese Anfrage (kein Projekt, keine Nutzerdaten). Ohne Anmeldung erlaubt GitHub
+  60 Anfragen je Stunde und Internetanschluss; ist das erreicht, wird es später erneut versucht.
+- **Neue Version**: Fenster mit Versionsnummer, „Was ist neu“ (Release-Text, nur als Text angezeigt) und den Knöpfen
+  **Herunterladen** (öffnet das Paket für dieses System im Browser: Windows-ZIP, Mac Apple-Chip/Intel, Linux), **Release-Seite**,
+  **Später**, **Diese Version überspringen** (erst die nächste neuere wird wieder gemeldet).
+- **Hilfe → Nach Updates suchen** und **Einstellungen → Allgemein → Jetzt nach Updates suchen** sehen sofort nach und
+  melden auch „ist die neueste Version“ oder „keine Verbindung“.
+- Projekte, Fräser und Einstellungen liegen im Datenordner und bleiben beim Ersetzen des Programmordners erhalten.
+
+Regeln für Releases, damit es funktioniert:
+- Das Repo aus „updateRepo“ muss **öffentlich** sein (ein privates Repo antwortet ohne Anmeldung mit 404 → „Die
+  Download-Seite ist nicht öffentlich erreichbar“). Ein Zugangsschlüssel kommt nie ins Programm.
+- Tag = Versionsnummer wie `v1.1.0`, größer als `version` in `package.json` des alten Pakets. Entwürfe zählen nie,
+  Vorabversionen (pre-release) schon.
+- Paketnamen enthalten das System wie bisher: `…Windows…`, `…macOS…Apple…`/`…macOS…Intel…`, `…Linux…x64…`.
+- Geöffnet werden nur Adressen unter `https://github.com/<updateRepo>/` aus der zuletzt gefundenen Version
+  (`fw:updateOpen`), nie eine Adresse aus der Oberfläche.
+
+Test: `tests/ui-update.cjs` (Quelle `FW_UPDATE_FEED` statt GitHub, fertiges Paket gespielt mit `FW_TEST_PACKAGED`).
+
+## Abschottung gegen fremde Dateien (seit 19.11.2026)
+
+Projekte und Modelle können von Fremden kommen (z. B. an einer Fehlermeldung angehängt). Nach der
+[Electron-Sicherheits-Checkliste](https://www.electronjs.org/docs/latest/tutorial/security):
+
+| Maßnahme | Wo |
+|---|---|
+| Sandbox, Context Isolation, keine Node-Funktionen im Fenster | `webPreferences` in `electron/main.cjs` |
+| Strenge CSP: keine Inline- und keine `data:`-Skripte, keine Frames/Objekte | `index.html` |
+| Eigene Postprozessoren über `app://frezari/@posts/…` statt `data:` (Ausbruch aus dem Ordner gesperrt) | Protokoll `app` in `main.cjs` |
+| Navigation weg von `app://frezari` gesperrt; Links nur `https://`, und die im Browser | `will-navigate`, `setWindowOpenHandler` |
+| Jeder IPC-Befehl prüft den Absender (nur die eigene Seite) | `handle()`/`on()` in `main.cjs` |
+| `writeFile`/`openPath`/`addRecent` nur für selbst gewählte Pfade (Dialog, Startdatei, „zuletzt geöffnet“); `readFile` nur in Tests; Einstellungs-Namen ohne `../` | `isAllowed()`, `storeKey()` |
+
+In Tests ist die Pfadfreigabe offen (sie laden Beispielteile direkt); `FW_TEST_STRICT=1` prüft sie wie im echten
+Betrieb. Test: `tests/ui-fehler-melden.cjs`.
+
 ## Einstellungen merken
 
 Beim **Speichern eines Projekts** merkt sich Frezari je Operationsart (Adaptiv, Tasche, Kontur …) den Fräser und alle
@@ -1497,7 +1560,8 @@ alle Posts, zurückgelesen (G-Code mit dem eigenen Leser, Klartext mit einem kle
 alle Punkte auf 0,01 mm; dazu Dezimalpunkt, Drehzahlgrenze, G54 … G59.
 **Eigene Maschine** ohne Programmieren: NC-Code → „+ Eigene Maschine“, Befehle für Programmanfang, Werkzeugwechsel,
 Spindel, Kühlung und Programmende eintragen (Platzhalter `{T}`, `{S}`, `{NAME}`, `{SEC}`); rechts erscheint sofort ein
-Beispielprogramm. Für Fortgeschrittene: `.js`-Postprozessor in den Postprozessor-Ordner legen
+Beispielprogramm. Für Fortgeschrittene: `.js`-Postprozessor in den Postprozessor-Ordner legen (Achtung: das ist
+Programmcode und läuft mit den Rechten von Frezari – nur Dateien aus vertrauenswürdiger Quelle)
 (Aufbau wie in `src/core/posts.js`).
 
 ## Tests
@@ -1590,4 +1654,6 @@ Rohteil nach den Operationen davor (wird veraltet, wenn sich eine davon ändert)
 | `src/ui/` | Oberfläche (three.js) |
 | `src/ui/i18n.js`, `i18n-en.js` | Sprache: Deutsch im Code, englisches Wörterbuch (`{0}` = Platzhalter) |
 | `src/ui/settings.js` | Programmeinstellungen |
+| `src/ui/bugreport.js` | Fehler melden: Fenster, letzte Fehlermeldungen (ohne Pfade); die GitHub-Adresse baut `fw:report` in `electron/main.cjs` |
+| `src/ui/update.js` | Nach neuen Versionen suchen: Frage, Hinweis, Knöpfe; die Anfrage an GitHub macht `fw:updateCheck` in `electron/main.cjs` |
 | `src/ui/diagrams.js`, `tooldraw.js` | Erklärzeichnungen zu Werten und Fräsermaßen |

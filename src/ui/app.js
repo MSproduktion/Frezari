@@ -40,6 +40,8 @@ import { findRadialHoles, manualHole, fixHoleOpening, sameHoleLine } from '../co
 import { chipThin } from '../core/rotadaptive.js';
 import { rotOn, toPartFrame, RotSimPlayer } from './rotary-ui.js';
 import { readSketch, sketchImportDialog, sketchPathsFor } from './sketch-ui.js';
+import { watchErrors, logError } from './bugreport.js';
+import { startupUpdateCheck, manualUpdateCheck } from './update.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
@@ -147,6 +149,7 @@ function newProject() {
 // Meldung oben rechts im Bild. Lange Texte erst zweizeilig, „mehr“ klappt sie ganz auf (dann bleibt sie stehen, bis
 // sie mit × geschlossen wird); solange die Maus darauf ist, verschwindet sie nicht.
 export function toast(msg, kind = '', ms = 4000, action = null) {
+  if (/\berr\b/.test(kind)) logError(typeof msg === 'string' ? msg : msg?.textContent);   // für „Fehler melden“
   const tt = h('div', { class: 'tt' }, msg);
   const close = h('button', { class: 'tb', title: 'Schließen', onclick: () => t.remove() }, '×');
   const more = h('button', { class: 'tb', hidden: true, title: 'Ganze Meldung lesen', onclick: () => { const open = !t.classList.contains('open'); t.classList.toggle('open', open); t.classList.toggle('short', !open); more.textContent = tr(open ? 'weniger' : 'mehr'); if (open) clearTimeout(timer); else arm(); } }, tr('mehr'));
@@ -4593,6 +4596,7 @@ function buildViewControls() {
 // ---------------------------------------------------------------------------
 // Start
 async function init() {
+  watchErrors();
   await loadSettings();
   initI18n(SETTINGS.lang);
   window.fw?.setLang?.(SETTINGS.lang === 'en' ? 'en' : 'de');
@@ -4610,7 +4614,7 @@ async function init() {
     applyPathHighlight();
     if (S.worker && S.workerSize !== SETTINGS.maxWorkers) setupWorker();
   });
-  window.__fw = { S, viewer, get viewcube() { return viewCube; }, SETTINGS, get sim() { return sim; }, api: { undo, redo, HIST, startTour, tourApi, histState, histCheck: (look) => {
+  window.__fw = { S, viewer, get viewcube() { return viewCube; }, SETTINGS, get sim() { return sim; }, api: { undo, redo, HIST, startTour, tourApi, startupUpdateCheck, manualUpdateCheck, histState, histCheck: (look) => {
     // (Test) Stand weicht vom letzten Eintrag ab? Dann erste abweichende Stelle nennen und den Stand nachtragen
     const top = HIST.stack[HIST.idx]; if (!top || HIST.lock || !S.project) return null;
     const s = histState(); if (top.model === histModel() && (top.s === s || top.k === histKey(s))) return null;
@@ -4632,7 +4636,7 @@ async function init() {
   const userPosts = await window.fw?.userPosts?.() || [];
   for (const up of userPosts) {
     try {
-      const mod = await import(/* @vite-ignore */ 'data:text/javascript;charset=utf-8,' + encodeURIComponent(up.code));
+      const mod = await import(/* @vite-ignore */ up.url);   // app://frezari/@posts/… (Hauptprozess liefert die Datei aus dem Postprozessor-Ordner)
       const pdef = mod.default || mod.post;
       if (pdef && pdef.id) S.posts.push(Object.assign({ user: true }, pdef));
     } catch (err) { console.warn('Post', up.name, err); toast(`Eigener Postprozessor ${up.name} fehlerhaft: ${err.message}`, 'err', 8000); }
@@ -4679,10 +4683,12 @@ async function init() {
     if (e.key === 'Escape' && MEAS.on) toggleMeasure(false);
   });
   const sf = await window.fw?.startFile?.();
+  let first = false;
   if (sf) await openFile(sf);
   // erster Start nach der Installation: zuerst die Sprache, dann der Rundgang, welcher Bereich wofür ist. Andere Sprache =
   // Oberfläche neu laden; danach gilt der erste Start weiter (Hauptprozess), die Frage aber als beantwortet.
   else if (await window.fw?.firstRun?.()) {
+    first = true;
     if (!SETTINGS.langAsked) {
       const l = await askLanguage(), changed = l !== SETTINGS.lang;
       SETTINGS.lang = l; SETTINGS.langAsked = true;
@@ -4691,6 +4697,8 @@ async function init() {
     }
     startTour();
   }
+  // nach neuen Versionen suchen (fragt beim ersten Mal; nicht während des ersten Starts mit Rundgang)
+  if (!first) startupUpdateCheck();
 }
 init();
 

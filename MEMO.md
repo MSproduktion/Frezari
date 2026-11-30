@@ -4,6 +4,57 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 
 ---
 
+## 30.11.2026 – Repo öffentlich gemacht
+
+Nutzer: „veröffentliche das cam prog auf Github“. Hinweis gegeben: 112 alte Commits tragen die private Mailadresse
+als Autor; angeboten: Geschichte bereinigen / neues Repo. **Nutzer wählte ausdrücklich „einfach öffentlich“.**
+- Vorher geprüft: Mailadresse steht in keiner Datei (nur in Commit-Metadaten), keine Zugangsschlüssel in der ganzen
+  Geschichte. Mit hochgeladen: „Fehler melden“ + Abschottung, Update-Suche, .github (Vorlagen, Tests-Workflow,
+  Dependabot), CONTRIBUTING, SECURITY. Kurz nachgeprüft: ui-update 24/24, ui-fehler-melden 33/33 (mit
+  FW_TEST_STRICT=1 wie in run-all – ohne die Variable scheitern 4 Prüfungen absichtlich), ui-smoke 7/7; voller
+  `npm test` vom 24.11. 2143 OK (Code seitdem unverändert).
+- Danach: Sichtbarkeit public, Labels „fehler“/„idee“, private Sicherheitsmeldungen eingeschaltet. Update-Suche
+  (updateRepo MSproduktion/Frezari) ist damit erreichbar; die Pakete 1.0.0 haben sie noch nicht → erst mit 1.1.0.
+
+## 28.11.2026 – Warnhinweise professioneller formuliert
+
+Nutzer: Warnkasten (Haftung) und 4-Achs-Hinweis „ein bisschen professioneller formulieren und überall korrigieren“.
+- Neu: „Haftungsausschluss: Die Nutzung erfolgt auf eigenes Risiko. Es wird keine Haftung und keine
+  Gewährleistung übernommen …“ („soweit gesetzlich zulässig“ auf Wunsch des Nutzers wieder entfernt) und „4-Achs-Bearbeitung im Teststadium: … noch nicht umfassend erprobt …
+  Sicherheitsabstand, reduzierter Vorschub, Not-Halt in Reichweite“ (sachlich, ohne „ich“/„du“).
+- Geändert: README (DE + EN, Warnkästen oben + Lizenztabelle), HANDBUCH 4-Achs-Abschnitt. Release-Text v1.0.0
+  geändert. **Hochgeladen 28.11.:** Commit bc0b539 (nur die Warntexte, aus dem HEAD-Stand gebaut; die übrigen
+  offenen Änderungen bleiben lokal), gepusht, Release-Text v1.0.0 auf GitHub aktualisiert. AGENTS.md Zeile 47 bleibt (Entwicklerregel).
+  In der Oberfläche selbst gibt es diese Texte nicht. LIESMICH in den Paketen: beim nächsten Paketbau mit übernehmen.
+
+## 24.11.2026 (2) – Update-Suche (wie SolidCraft), noch nicht hochgeladen
+
+Nutzer: „Wie wird es bei SolidCraft gemacht? … erstmal analysieren und recherchieren, dass alles direkt funktioniert –
+ich kann es schwer testen.“
+
+- **SolidCraft (ausgewertet aus der installierten AppImage 0.47.0 und `~/.local/share/solidcraft/app.ron`):** fragt
+  `https://api.github.com/repos/tangency-labs/solidcraft/releases/latest` (Repo öffentlich), höchstens einmal am Tag
+  (`update.last_check/next_check`, `rate_limited_until`, `remind_after`, `skipped`), erkennt die Installationsart
+  (AppImage, Flatpak, Snap, deb, rpm, msi, portable zip, dmg, „managed“) und tauscht nur die AppImage selbst aus; sonst
+  Download/Release-Seite öffnen. Schalter `SOLIDCRAFT_UPDATE_CHECK`, eigene Quelle `SOLIDCRAFT_UPDATE_FEED`.
+- **Für Frezari gewählt: nur Hinweis + Download im Browser** (kein Selbst-Austausch): Mac-Paket ist nur ad-hoc
+  signiert (electron-updater/Squirrel.Mac braucht Apple-Signatur), Windows/Linux sind ZIP/tar-Ordner (laufende .exe
+  lässt sich unter Windows nicht ersetzen), nichts davon hier am echten Gerät testbar. Der Hinweis ist überall gleich
+  sicher und hier vollständig prüfbar.
+- Geprüft: private Repos antworten ohne Anmeldung mit 404 (MSproduktion/Frezari → 404). `releases/latest` liefert
+  laut GitHub keine Vorabversionen → Frezari liest `releases?per_page=10` und nimmt die höchste Nicht-Entwurf-Version.
+  Ohne Anmeldung 60 Anfragen/Stunde (Header x-ratelimit-*). Echte Anfrage aus Electron (`net.fetch`) geprüft:
+  privates Repo → „missing“, öffentliches Repo gelesen und ausgewertet.
+- Umsetzung: `main.cjs` `checkUpdate()` (+ `fw:updateCheck`, `fw:updateOpen` öffnet nur Adressen unter
+  `https://github.com/<updateRepo>/` aus der zuletzt gefundenen Version), `package.json` `updateRepo`, `appInfo` mit
+  `packaged`/`updates`; `src/ui/update.js` (Frage als Meldung, Hinweisfenster, Überspringen, einmal am Tag),
+  Einstellungen → Allgemein (Schalter + „Jetzt nach Updates suchen“), Hilfe „Nach Updates suchen“, Englisch,
+  HANDBUCH-Abschnitt, AGENTS-Regel (Ausnahme vom „nichts ins Internet“). Test `tests/ui-update.cjs` 24/24 OK,
+  `npm test` 2143 OK, 0 FEHLER. Nicht committet (liegt mit „Fehler melden“ zusammen ungepusht).
+- **Offen / Entscheidung Nutzer:** Repo öffentlich machen oder eigenes öffentliches Download-Repo (dann nur
+  `updateRepo` ändern). Wirkt erst ab dem nächsten Paket (v1.0.0 beim Freund hat die Funktion noch nicht);
+  Release-Tag muss größer als die Paketversion sein (`package.json` version dann z. B. 1.1.0).
+
 ## 24.11.2026 – Adaptiv „nur innen“ räumte außen (Rampen am Kurbelgehäuse 08a)
 
 Nutzer: Screenshot Kurbelgehäuse 08a (Projekt `Dokumente/Fräswerk projekte/12ccm-08a_…fwk`), Adaptiv mit „Außen
@@ -22,7 +73,83 @@ bearbeiten“ aus, trotzdem lange magentafarbene Rampen außen an den Gehäusese
   Rest über dem Modell innen 2 526 → 2 530 mm³; Bahnpunkte 671 631 → 212 246.
 - Test: `tests/sides.js` neuer Block „nur innen, Flansch mit Löchern“ (Block mit Tasche, Rohteil 4 mm darüber, 4
   Laschen-Ringe Ø5,5): alter Code 10 896 Bahnpunkte / 2 861 mm³ außen (FEHLER), neu 0 / 0.
-- Offen: Nutzer muss die Operation neu berechnen (gespeichertes Ergebnis ist noch das alte).
+- Tests: `npm test` 2119 OK, 0 FEHLER. Commit cf8d53b (nur die Korrektur + dieser Abschnitt) auf GitHub main gepusht.
+- Offen: Nutzer muss die Operation neu berechnen (gespeichertes Ergebnis ist noch das alte). Release-Pakete v1.0.0
+  enthalten die Korrektur noch nicht (neu bauen nur auf Wunsch).
+
+## 21.11.2026 – README zweisprachig (Deutsch oben, Englisch unten), gestrafft
+
+Nutzer: „Dupliziere alles und mach unten alles nochmal auf Englisch … wiederholungen oder unnötige absätze … ausführlich
+aber nicht so lange gezogen“. GitHub hat keinen Sprachumschalter; üblich sind Sprachlinks oben.
+
+- Oben „**Deutsch** · [English](#english-version)“, ab `# English version` die vollständige Übersetzung mit eigenen
+  Sprunglinks und Rücklink `[Deutsch](#frezari)`. Knopfnamen im Englischen wie in `src/ui/i18n-en.js`
+  (Import model, Plan automatically, Verify result, Blank, Report a bug …).
+- Gestrafft: kurzer englischer Absatz oben entfällt; Haftungsausschluss nur noch einmal ausführlich (Warnung oben),
+  in Spenden/Lizenz nur Verweis; 4-Achs-Warnung nicht doppelt; Datenordner/Sprache/Beispielteil unter „Beim ersten
+  Start“ zusammengefasst (galt für alle, stand vorher unter „Quellcode“); CONTRIBUTING und PR-Prüfung nach
+  „Mitentwickeln“; Bedienungstabelle und Testzeilen der Tabelle zusammengelegt.
+- Bilder nur einmal (deutscher Teil); der englische Abschnitt „Pictures“ erklärt sie und verlinkt nach oben.
+- DE 260 Zeilen (vorher 293), EN 235. Kein Test liest das README.
+- **Online (Nutzer: „ich habe gemeint auf der github seite“):** Commit a5ccb3c auf main gepusht, aber eine Fassung
+  **ohne** „Fehler melden“/„Report a bug“ und ohne CONTRIBUTING-Satz, weil diese Teile noch nicht hochgeladen sind
+  (nur der Index wurde gesetzt, die Arbeitsdatei behält alles → `git diff README.md` zeigt genau diese Teile).
+  Release-Notizen v1.0.0 zweisprachig (Englisch unter `---`), About-Text des Repos DE / EN.
+
+---
+
+## 19.11.2026 (2) – „Fehler melden“ über GitHub · Abschottung gegen fremde Dateien
+
+Nutzer: „report a bug … das die bugs bei github landen damit die comunity das weiterentwickeln kann so das ich nicht
+involviert bin cyber sicherheitstechnisch“, danach „mach das und durchdenk nochmal alles wie das richtig wäre“.
+
+**Entscheidung (bewährt, wie VS Code „Report Issue“):** Frezari öffnet nur den Browser mit einem vorausgefüllten
+GitHub-Formular; der Nutzer schickt selbst mit seinem Konto ab. Kein Token im Programm (wäre auslesbar → Spam/Missbrauch),
+kein eigener Server (müsste der Nutzer betreiben). Prefill über Feld-`id` laut GitHub-Doku („the `id` is the canonical
+identifier for the field in URL query parameter prefills“).
+
+- `src/ui/bugreport.js` (neu): Fenster aus Hilfe → „Fehler melden“; letzte 8 Fehlermeldungen (window error,
+  unhandledrejection, rote Toasts) ohne Ordnerpfade; „Auf GitHub melden“, „Angaben kopieren“, „Bekannte Fehler
+  ansehen“, „Vertraulich melden“ (Security Advisory). DE + EN.
+- `electron/main.cjs`: `fw:report` baut die Adresse selbst (Repo aus package.json „bugs“, Felder gekürzt, Pfade
+  nochmals entfernt, < 7500 Zeichen), `fw:appInfo`.
+- **Abschottung (Electron-Sicherheits-Checkliste)**, gefunden beim Durchdenken – wichtig, sobald Fremde `.fwk`-Dateien
+  an Issues hängen:
+  - vorher: jeder Link ging ungeprüft an `shell.openExternal` (auch file:/andere Protokolle) → jetzt nur https.
+  - vorher: `data:` in `script-src` der CSP (nur für eigene Postprozessoren) → entfernt; Posts laden über
+    `app://frezari/@posts/…` (Ausbruch aus dem Ordner gesperrt). CSP zusätzlich `object-src/frame-src/base-uri/form-action 'none'`.
+  - `sandbox: true` (war false), Navigation weg von app://frezari gesperrt.
+  - jeder IPC-Befehl prüft den Absender (`handle()`/`on()`), `writeFile`/`openPath`/`addRecent` nur für selbst
+    gewählte Pfade, `readFile` nur in Tests, Einstellungs-Namen ohne `../`.
+- GitHub-Dateien: `.github/ISSUE_TEMPLATE/` (fehler-melden.yml, idee.yml, config.yml ohne leere Issues),
+  `.github/workflows/tests.yml` (npm test bei jedem PR/Push, nur Leserechte, `pull_request`, Aktionen per SHA gepinnt:
+  checkout v7.0.1, setup-node v7.1.0, upload-artifact v7.0.2; Ubuntu-24.04-userns-Freigabe für Electron),
+  `dependabot.yml`, `pull_request_template.md`, `SECURITY.md`, `CONTRIBUTING.md`; package.json homepage/repository/bugs.
+- Doku: README „Fehler melden“, HANDBUCH (2 Abschnitte + Dateitabelle), AGENTS.md „Sicherheit des Programms“, tests/README.
+- Test `tests/ui-fehler-melden.cjs` (mit `FW_TEST_STRICT=1`, in run-all): 37 OK.
+
+**Stand:** `npm test` vollständig bestanden (2117 OK, 0 FEHLER, exit 0) – mit Sandbox und neuer CSP läuft alles.
+Noch nicht committet/gepusht, Pakete noch nicht neu gebaut.
+- Release-Text v1.0.0: Dateinamen in der Tabelle waren nur Text (Code), nicht anklickbar → jetzt Download-Links
+  (`releases/download/v1.0.0/…`, nicht `latest`, weil Vorabversionen dort nicht zählen) + Hinweis auf „Assets“. Auf GitHub ersetzt.
+
+**Offen – GitHub-Einstellungen (Klicks des Nutzers, erst nach dem Veröffentlichen sinnvoll):** Repo öffentlich
+(vorher Turbolader-Bild klären), Private vulnerability reporting + Dependabot alerts an, Ruleset für `main`
+(PR + Test „test“ nötig, kein Force-Push), Actions: Freigabe für externe Mitwirkende, Labels `fehler`/`idee`,
+Betreuer eintragen. Der GitHub-Lauf der Tests ist noch nie gelaufen (Repo privat, nicht gepusht) – Dauer auf
+4-Kern-Rechnern geschätzt 2–3 h (Limit 330 min gesetzt).
+
+## 19.11.2026 – Logotyp (Symbol + Name) · altes OpenCam-Repo gelöscht
+
+- Auf Wunsch: sauberer Logotyp nur aus App-Symbol (`assets/icon.svg`, unverändert) und dem Namen „Frezari“.
+  Liegt auf Nutzerwunsch NICHT im Projekt, sondern in `/media/ms/1.81tb/Video Archiv/2 Takt Motor/Frezari Logotyp/`:
+  - `frezari-logotyp.svg` – dunkle Schrift (#111317) für helle Hintergründe
+  - `frezari-logotyp-weiss.svg` – weiße Schrift für dunkle Hintergründe
+  - je als PNG mit durchsichtigem Hintergrund in 512, 1024 und 2048 px Breite
+- Schrift: Fira Sans Bold (freie OFL-Lizenz), in Pfade umgewandelt → die SVG braucht keine installierte Schrift.
+  Versalhöhe = halbe Symbolhöhe, mittig zum Symbol, Abstand 0,3 × Symbolhöhe, Kerning über HarfBuzz.
+  Gebaut mit fontTools/uharfbuzz/cairosvg (per `uv`, nur im Scratchpad, nicht im Projekt).
+- Altes Repo `MSproduktion/OpenCam` auf GitHub gelöscht (Nutzerwunsch). Übrig: nur `MSproduktion/Frezari` (privat).
 
 ## 18.11.2026 (5) – NC-Fenster: alle Steuerungen geprüft
 Nutzer wörtlich: „kannst du diesen bereich noch extensiv prüfen auf fehler und einstellungen und alles einfach alles weil

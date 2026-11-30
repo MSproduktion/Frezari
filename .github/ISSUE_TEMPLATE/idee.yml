@@ -1,0 +1,16 @@
+name: Idee / Feature request
+description: Vorschlag für eine neue Funktion oder Verbesserung. / Suggest a new feature or improvement.
+labels: ["idee"]
+body:
+  - type: textarea
+    id: idee
+    attributes:
+      label: Was wünschst du dir? / What would you like?
+      description: Welches Problem soll es lösen? / Which problem should it solve?
+    validations:
+      required: true
+  - type: textarea
+    id: wie
+    attributes:
+      label: Wie könnte es aussehen? / How could it work?
+      description: Gibt es das in einem anderen Programm? / Does another program do this?

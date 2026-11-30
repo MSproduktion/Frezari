@@ -1,0 +1,67 @@
+# Formular „Fehler melden“. Frezari füllt die Felder mit id version, system, maschine und meldungen über die
+# Adresse vor (Hilfe → Fehler melden). Die ids nicht umbenennen, sonst bleiben die Felder leer.
+name: Fehler melden / Bug report
+description: Etwas funktioniert nicht wie erwartet. / Something does not work as expected.
+labels: ["fehler"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke für die Meldung! Bitte vorher kurz unter [Issues](https://github.com/MSproduktion/Frezari/issues) schauen, ob es den Fehler schon gibt.
+        Thanks for reporting! Please check the existing [issues](https://github.com/MSproduktion/Frezari/issues) first.
+
+        **Sicherheitslücken bitte nicht hier melden**, sondern vertraulich über „Security → Report a vulnerability“.
+        **Do not report security vulnerabilities here**; use “Security → Report a vulnerability”.
+  - type: textarea
+    id: was
+    attributes:
+      label: Was ist passiert? / What happened?
+      description: Was hast du gemacht, was ist passiert, was hast du erwartet? / What did you do, what happened, what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Schritte zum Nachstellen / Steps to reproduce
+      placeholder: |
+        1. Modell laden …
+        2. Operation „Adaptiv“ anlegen …
+        3. …
+  - type: dropdown
+    id: maschine-gefahren
+    attributes:
+      label: Betrifft es G-Code, der an der Maschine lief? / Does it affect G-code that ran on a machine?
+      options:
+        - Nein, nur im Programm / No, only in the program
+        - Ja, an der Maschine / Yes, on the machine
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Frezari-Version / Frezari version
+      placeholder: Frezari 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Betriebssystem / Operating system
+      placeholder: Windows 11 x64 / macOS 15 arm64 / Linux x64
+  - type: input
+    id: maschine
+    attributes:
+      label: Maschine (NC-Code) / Machine (NC code)
+      placeholder: Makera Carvera Air
+  - type: textarea
+    id: meldungen
+    attributes:
+      label: Fehlermeldungen / Error messages
+      description: Von Frezari eingetragen (ohne Ordnerpfade). / Filled in by Frezari (without folder paths).
+      render: text
+  - type: markdown
+    attributes:
+      value: |
+        **Dateien** (Projekt `.fwk`, Modell, G-Code, Bildschirmfoto) kannst du unten ins Textfeld ziehen –
+        aber nur, was du öffentlich zeigen darfst. / You can drag **files** into a text field above –
+        but only what you may share publicly.

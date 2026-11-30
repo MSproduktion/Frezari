@@ -3,7 +3,9 @@ const { app, BrowserWindow, ipcMain, dialog, protocol, net, shell } = require('e
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
+const os = require('node:os');
 const usb = require('./usb.cjs');
+const PKG = require('../package.json');
 
 const ROOT = path.join(__dirname, '..');
 const TEST = process.env.FW_TEST ? path.resolve(process.env.FW_TEST) : null;
@@ -35,6 +37,92 @@ const langs = new Map();      // Sprache der Oberfläche je Fenster (für den Sc
 const closeOk = new Set();    // Fenster, die nach dem Speichern ohne Rückfrage schließen dürfen
 function userDir(...p) { const d = path.join(app.getPath('userData'), ...p); return d; }
 
+// ---------------------------------------------------------------------------
+// Sicherheit (Electron-Sicherheits-Checkliste): Projekte und Modelle können von Fremden stammen (z. B. an einer
+// Fehlermeldung auf GitHub angehängt). Falls darin je Schadcode die Oberfläche erreicht, darf er nicht weiter kommen:
+// - nur die eigene Seite app://frezari darf Befehle an den Hauptprozess schicken,
+// - das Fenster darf nirgendwo anders hin navigieren, Links gehen nur als https:// in den Browser,
+// - Dateien schreiben nur dorthin, wo der Nutzer selbst gespeichert oder geöffnet hat.
+const APP_ORIGIN = 'app://frezari';
+function trusted(e) {
+  try { const f = e.senderFrame; return !!f && f === e.sender.mainFrame && String(f.url).startsWith(APP_ORIGIN + '/'); } catch { return false; }
+}
+function handle(ch, fn) { ipcMain.handle(ch, (e, ...a) => { if (!trusted(e)) throw new Error('Nicht erlaubt'); return fn(e, ...a); }); }
+function on(ch, fn) { ipcMain.on(ch, (e, ...a) => { if (!trusted(e)) { e.returnValue = null; return; } fn(e, ...a); }); }
+function safeExternal(url) {
+  let u; try { u = new URL(url); } catch { return false; }
+  if (u.protocol !== 'https:') return false;
+  if (TEST) { (global.__fwOpened ||= []).push(u.toString()); return true; }   // Tests: nichts öffnen, nur merken
+  shell.openExternal(u.toString());
+  return true;
+}
+// Dateien, die der Nutzer in dieser Sitzung selbst gewählt hat (Öffnen/Speichern-Dialog, Startdatei, zuletzt geöffnet)
+const allowedPaths = new Set();
+const allow = (p) => { if (typeof p === 'string' && p) allowedPaths.add(path.resolve(p)); return p; };
+// Ordnerpfade aus Texten entfernen, die an GitHub gehen (verraten sonst den Benutzernamen)
+function scrubPaths(s) {
+  let r = String(s ?? '');
+  const home = os.homedir();
+  if (home) r = r.split(home).join('~').split(home.replace(/\\/g, '/')).join('~');
+  return r.replace(/([\\/](?:home|Users|users)[\\/])[^\\/\s'"`)]+/g, '$1…')
+    .replace(/([A-Za-z]:\\(?:Users|Benutzer|Documents and Settings)\\)[^\\\r\n'"`)]+/gi, '$1…');   // Windows-Namen dürfen Leerzeichen haben
+}
+// Projektseite auf GitHub (aus package.json „bugs“), z. B. https://github.com/MSproduktion/Frezari
+const REPO_URL = String(PKG.bugs?.url || '').replace(/\/issues\/?$/, '');
+
+// ---------------------------------------------------------------------------
+// Nach neuen Versionen suchen (wie SolidCraft, PrusaSlicer): fragt die öffentliche GitHub-API nach den Releases von
+// package.json „updateRepo“. Gesendet wird nur die Anfrage selbst (kein Projekt, keine Nutzerdaten). Frezari lädt und
+// installiert nichts selbst – die Oberfläche zeigt einen Hinweis, der Knopf öffnet den Download im Browser.
+const UPDATE_REPO = /^[\w.-]+\/[\w.-]+$/.test(String(PKG.updateRepo || '')) ? PKG.updateRepo : '';
+// Versionsnummer zerlegen: „v1.2.3-beta.1“ → [1, 2, 3] + Vorab-Kennung (die Vorabversion ist älter als die fertige)
+function parseVer(v) {
+  const m = /^v?(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?$/.exec(String(v || '').trim());
+  return m ? { n: [+m[1], +m[2], +(m[3] || 0)], pre: m[4] || '' } : null;
+}
+function newerVer(a, b) {   // a neuer als b?
+  const x = parseVer(a), y = parseVer(b); if (!x || !y) return false;
+  for (let i = 0; i < 3; i++) if (x.n[i] !== y.n[i]) return x.n[i] > y.n[i];
+  if (!x.pre !== !y.pre) return !x.pre;
+  return x.pre.localeCompare(y.pre, 'en', { numeric: true }) > 0;
+}
+// Paket für dieses System (Namen wie im Release: Frezari-Windows-x64.zip, Frezari-macOS-Apple-Chip.zip …)
+function assetFor(assets) {
+  const want = process.platform === 'win32' ? /windows/i : process.platform === 'darwin' ? (process.arch === 'arm64' ? /macos.*(apple|arm64)/i : /macos.*(intel|x64)/i)
+    : process.platform === 'linux' && process.arch === 'x64' ? /linux.*x64/i : null;
+  return want ? (assets || []).find(a => want.test(String(a?.name || ''))) || null : null;
+}
+let lastUpdate = null;   // letzte gefundene neue Version: nur diese Adressen darf die Oberfläche öffnen lassen
+async function checkUpdate() {
+  if (!UPDATE_REPO) return { status: 'off' };
+  // Tests: eigene Quelle statt GitHub (Datei mit derselben Antwort wie die API)
+  const tf = TEST ? String(process.env.FW_UPDATE_FEED || '') : '';
+  const feed = tf ? (tf.startsWith('https://') ? tf : pathToFileURL(tf).toString())
+    : `https://api.github.com/repos/${UPDATE_REPO}/releases?per_page=10`;
+  let r;
+  try {
+    r = await net.fetch(feed, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Frezari-Updatecheck', 'X-GitHub-Api-Version': '2022-11-28' },
+      signal: AbortSignal.timeout(15000) });
+  } catch { return { status: 'offline' }; }
+  // ohne Anmeldung erlaubt GitHub 60 Anfragen je Stunde und Internetanschluss
+  if (r.status === 403 || r.status === 429) return { status: 'limit', retry: Math.max(+r.headers.get('x-ratelimit-reset') || 0, Date.now() / 1000 + 3600) };
+  if (r.status === 404) return { status: 'missing' };   // Repo privat oder umbenannt
+  if (!r.ok) return { status: 'error', code: r.status };
+  let list; try { list = await r.json(); } catch { return { status: 'error' }; }
+  const base = `https://github.com/${UPDATE_REPO}/`;
+  const ok = (u) => typeof u === 'string' && u.startsWith(base);
+  // neueste veröffentlichte Version (Entwürfe nie; Vorabversionen zählen, solange es nur solche gibt)
+  const rel = (Array.isArray(list) ? list : []).filter(x => x && !x.draft && parseVer(x.tag_name) && ok(x.html_url))
+    .sort((a, b) => (newerVer(a.tag_name, b.tag_name) ? -1 : newerVer(b.tag_name, a.tag_name) ? 1 : 0))[0];
+  const current = app.getVersion();
+  if (!rel || !newerVer(rel.tag_name, current)) { lastUpdate = null; return { status: 'current', current, latest: rel ? String(rel.tag_name).replace(/^v/, '') : null }; }
+  const a = assetFor(rel.assets);
+  lastUpdate = { page: rel.html_url, file: a && ok(a.browser_download_url) ? a.browser_download_url : null };
+  return { status: 'new', current, latest: String(rel.tag_name).replace(/^v/, ''), name: String(rel.name || '').slice(0, 120),
+    notes: String(rel.body || '').slice(0, 4000), date: String(rel.published_at || '').slice(0, 10),
+    file: a ? String(a.name).slice(0, 120) : null, size: a ? +a.size || 0 : 0 };
+}
+
 // Eigene Titelleiste (einheitlich mit der Werkzeugleiste), außer der Nutzer wählt den Systemrahmen
 function frameInfo() {
   let st = {};
@@ -51,7 +139,7 @@ function createWindow() {
     title: 'Frezari', backgroundColor: '#1b1e24',
     icon: path.join(ROOT, 'assets', 'icon.png'),
     autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: false, offscreen: !!TEST },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, offscreen: !!TEST },
   });
   if (TEST) {
     win.webContents.on('console-message', (e) => { const lv = e.level, m = e.message; if (lv === 'error' || lv === 'warning' || process.env.FW_LOG) console.log('[renderer ' + lv + ']', m); });
@@ -71,7 +159,9 @@ function createWindow() {
   for (const ev of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) win.on(ev, sendState);
   win.webContents.on('did-finish-load', sendState);
   win.loadURL('app://frezari/index.html');
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  // Links (target=_blank, window.open) nie im Programm öffnen; https:// geht in den Browser, alles andere wird verworfen
+  win.webContents.setWindowOpenHandler(({ url }) => { safeExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (!String(url).startsWith(APP_ORIGIN + '/')) e.preventDefault(); });
   if (process.env.FW_DEVTOOLS) win.webContents.openDevTools({ mode: 'detach' });
   // Schließen mit ungespeicherten Änderungen: Speichern / Nicht speichern / Abbrechen (wie Office, LibreOffice)
   const wcId = win.webContents.id;
@@ -93,9 +183,16 @@ function createWindow() {
 app.whenReady().then(() => {
   protocol.handle('app', (req) => {
     const u = new URL(req.url);
+    if (u.host !== 'frezari') return new Response('verboten', { status: 403 });
     let p = decodeURIComponent(u.pathname);
+    // eigene Postprozessoren aus dem Datenordner (statt data:-Adressen, die die CSP sonst für Skripte erlauben müsste)
+    if (p.startsWith('/@posts/')) {
+      const dir = userDir('posts'), file = path.normalize(path.join(dir, p.slice(8)));
+      if (!file.startsWith(dir + path.sep) || !/\.m?js$/i.test(file)) return new Response('verboten', { status: 403 });
+      return new Response(fs.readFileSync(file), { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' } });
+    }
     const file = path.normalize(path.join(ROOT, p));
-    if (!file.startsWith(ROOT)) return new Response('verboten', { status: 403 });
+    if (!file.startsWith(ROOT + path.sep)) return new Response('verboten', { status: 403 });
     return net.fetch(pathToFileURL(file).toString());
   });
   fs.mkdirSync(userDir('posts'), { recursive: true });
@@ -107,8 +204,16 @@ app.whenReady().then(() => {
   const rememberDir = (kind, file) => { const m = readMeta(); m.dirs = m.dirs || {}; m.dirs[kind || 'any'] = path.dirname(file); m.dirs.any = path.dirname(file); writeMeta(m); };
   const addRecent = (file) => { const m = readMeta(); m.recent = [file, ...(m.recent || []).filter(f => f !== file)].slice(0, 30); writeMeta(m); };
   const startDir = (kind) => { const m = readMeta(); const d = (m.dirs || {})[kind] || (m.dirs || {}).any; return d && fs.existsSync(d) ? d : app.getPath('documents'); };
-  const readFileObj = (p) => { const data = fs.readFileSync(p); return { path: p, name: path.basename(p), data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) }; };
-  ipcMain.handle('fw:open', async (e, opts) => {
+  const readFileObj = (p) => { allow(p); const data = fs.readFileSync(p); return { path: p, name: path.basename(p), data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) }; };
+  // Pfad freigegeben? (in dieser Sitzung gewählt oder in „zuletzt geöffnet“; Tests dürfen überall hin)
+  const isAllowed = (p) => {
+    if (typeof p !== 'string' || !p) return false;
+    if (TEST && !process.env.FW_TEST_STRICT) return true;   // FW_TEST_STRICT: Freigabe wie im echten Betrieb prüfen
+    const r = path.resolve(p);
+    return allowedPaths.has(r) || (readMeta().recent || []).some(f => path.resolve(f) === r);
+  };
+  const storeKey = (k) => { if (typeof k !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(k)) throw new Error('Ungültiger Name'); return k; };
+  handle('fw:open', async (e, opts) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const r = await dialog.showOpenDialog(win, { title: opts.title, properties: ['openFile'], filters: opts.filters, defaultPath: startDir(opts.kind) });
     if (r.canceled || !r.filePaths.length) return null;
@@ -119,22 +224,24 @@ app.whenReady().then(() => {
   });
   // Vorschlags-Dateiname aus dem Projektnamen: Zeichen, die Windows in Dateinamen verbietet (\ / : * ? " < > |), ersetzen
   const defPath = (opts) => opts.defaultPath && !path.isAbsolute(opts.defaultPath) ? path.join(startDir(opts.kind), String(opts.defaultPath).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/[. ]+$/, '') || 'unbenannt') : opts.defaultPath;
-  ipcMain.handle('fw:save', async (e, opts) => {
+  handle('fw:save', async (e, opts) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const def = defPath(opts);
     const r = await dialog.showSaveDialog(win, { title: opts.title, defaultPath: def, filters: opts.filters });
     if (r.canceled || !r.filePath) return null;
+    allow(r.filePath);
     fs.writeFileSync(r.filePath, typeof opts.data === 'string' ? opts.data : Buffer.from(opts.data));
     rememberDir(opts.kind, r.filePath);
     if (/\.fwk$/i.test(r.filePath)) addRecent(r.filePath);
     return r.filePath;
   });
   // nur den Speicherort wählen (das Programm schreibt danach selbst, z. B. je nach gewählter Endung)
-  ipcMain.handle('fw:savePath', async (e, opts) => {
+  handle('fw:savePath', async (e, opts) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const def = defPath(opts);
     const r = await dialog.showSaveDialog(win, { title: opts.title, defaultPath: def, filters: opts.filters });
     if (r.canceled || !r.filePath) return null;
+    allow(r.filePath);
     rememberDir(opts.kind, r.filePath);
     return r.filePath;
   });
@@ -142,58 +249,86 @@ app.whenReady().then(() => {
   const usbSeen = new Map();
   // Tests (FW_TEST): FW_FAKE_USB = Ordner, der als Stick „TESTSTICK“ gilt; Auswerfen tut dann nichts (FW_FAKE_USB_BUSY: belegt)
   const fakeUsb = TEST && process.env.FW_FAKE_USB ? process.env.FW_FAKE_USB : null;
-  ipcMain.handle('fw:usbOf', async (e, p) => {
+  handle('fw:usbOf', async (e, p) => {
     const u = fakeUsb && typeof p === 'string' && p.startsWith(fakeUsb) ? { mount: fakeUsb, label: 'TESTSTICK', fake: true } : await usb.usbOf(p);
     if (u) usbSeen.set(u.mount, u);
     return u ? { mount: u.mount, label: u.label } : null;
   });
-  ipcMain.handle('fw:usbEject', async (e, mount) => {
+  handle('fw:usbEject', async (e, mount) => {
     const u = usbSeen.get(mount); if (!u) return { ok: false, msg: 'Kein USB-Stick.' };
     const r = u.fake ? (process.env.FW_FAKE_USB_BUSY ? { ok: false, msg: 'Der Stick wird noch benutzt (z. B. im Dateimanager geöffnet). Dort schließen und noch einmal versuchen.' } : { ok: true }) : await usb.eject(u);
     if (r.ok) usbSeen.delete(mount);
     return r;
   });
-  ipcMain.handle('fw:recent', async () => (readMeta().recent || []).filter(f => fs.existsSync(f)).map(f => ({ path: f, name: path.basename(f), dir: path.dirname(f), time: fs.statSync(f).mtimeMs })));
-  ipcMain.handle('fw:openPath', async (e, p) => { if (!fs.existsSync(p)) return null; if (/\.fwk$/i.test(p)) addRecent(p); return readFileObj(p); });
-  ipcMain.handle('fw:addRecent', async (e, p) => { addRecent(p); return true; });
-  ipcMain.handle('fw:writeFile', async (e, p, data) => { fs.writeFileSync(p, typeof data === 'string' ? data : Buffer.from(data)); return true; });
-  ipcMain.handle('fw:readFile', async (e, p) => { const d = fs.readFileSync(p); return d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength); });
-  ipcMain.handle('fw:firstRun', () => FIRST_RUN);
-  ipcMain.handle('fw:store:get', async (e, key) => {
-    const f = userDir(key + '.json');
+  handle('fw:recent', async () => (readMeta().recent || []).filter(f => fs.existsSync(f)).map(f => ({ path: f, name: path.basename(f), dir: path.dirname(f), time: fs.statSync(f).mtimeMs })));
+  handle('fw:openPath', async (e, p) => { if (!isAllowed(p) || !fs.existsSync(p)) return null; if (/\.fwk$/i.test(p)) addRecent(p); return readFileObj(p); });
+  handle('fw:addRecent', async (e, p) => { if (!isAllowed(p)) return false; addRecent(p); return true; });
+  handle('fw:writeFile', async (e, p, data) => {
+    if (!isAllowed(p)) throw new Error('Speichern nur an einem selbst gewählten Ort.');
+    fs.writeFileSync(p, typeof data === 'string' ? data : Buffer.from(data)); return true;
+  });
+  // beliebige Datei lesen: nur für die Oberflächentests
+  handle('fw:readFile', async (e, p) => { if (!TEST || process.env.FW_TEST_STRICT) throw new Error('Nicht erlaubt'); const d = fs.readFileSync(p); return d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength); });
+  handle('fw:firstRun', () => FIRST_RUN);
+  handle('fw:store:get', async (e, key) => {
+    const f = userDir(storeKey(key) + '.json');
     try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; }
   });
-  ipcMain.handle('fw:store:set', async (e, key, val) => { fs.writeFileSync(userDir(key + '.json'), JSON.stringify(val, null, 1)); return true; });
-  ipcMain.handle('fw:userPosts', async () => {
+  handle('fw:store:set', async (e, key, val) => { fs.writeFileSync(userDir(storeKey(key) + '.json'), JSON.stringify(val, null, 1)); return true; });
+  handle('fw:userPosts', async () => {
     const d = userDir('posts');
-    return fs.readdirSync(d).filter(f => f.endsWith('.js') || f.endsWith('.mjs')).map(f => ({ name: f, url: pathToFileURL(path.join(d, f)).toString(), code: fs.readFileSync(path.join(d, f), 'utf8') }));
+    return fs.readdirSync(d).filter(f => f.endsWith('.js') || f.endsWith('.mjs')).map(f => ({ name: f, url: APP_ORIGIN + '/@posts/' + encodeURIComponent(f), code: fs.readFileSync(path.join(d, f), 'utf8') }));
   });
-  ipcMain.handle('fw:openPostsFolder', async () => { shell.openPath(userDir('posts')); return userDir('posts'); });
-  ipcMain.handle('fw:openDataFolder', async () => { shell.openPath(userDir()); return userDir(); });
-  ipcMain.handle('fw:startFile', async () => {
+  handle('fw:openPostsFolder', async () => { shell.openPath(userDir('posts')); return userDir('posts'); });
+  handle('fw:openDataFolder', async () => { shell.openPath(userDir()); return userDir(); });
+  handle('fw:startFile', async () => {
     const a = process.argv.slice(app.isPackaged ? 1 : 2).find(x => /\.(fwk|stl|obj|step|stp|iges|igs)$/i.test(x));
     if (!a || !fs.existsSync(a)) return null;
-    const d = fs.readFileSync(a);
-    return { path: a, name: path.basename(a), data: d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) };
+    return readFileObj(a);
   });
-  ipcMain.on('fw:dirty', (e, d) => dirty.set(e.sender.id, d));
-  ipcMain.on('fw:lang', (e, l) => langs.set(e.sender.id, l));
-  ipcMain.on('fw:closeNow', (e) => { const w = BrowserWindow.fromWebContents(e.sender); if (!w) return; closeOk.add(e.sender.id); w.close(); });
-  ipcMain.on('fw:frameInfo', (e) => { e.returnValue = frameInfo(); });
-  ipcMain.on('fw:win', (e, cmd) => {
+  // Fehler melden: Version und System für das Formular
+  handle('fw:appInfo', () => ({ version: app.getVersion(), platform: process.platform, arch: process.arch, osRelease: os.release(),
+    electron: process.versions.electron, chrome: process.versions.chrome, repo: REPO_URL, packaged: app.isPackaged || (!!TEST && !!process.env.FW_TEST_PACKAGED), updates: !!UPDATE_REPO }));
+  // Nach neuen Versionen suchen; öffnen nur die Adressen der zuletzt gefundenen Version (Paket oder Release-Seite)
+  handle('fw:updateCheck', () => checkUpdate());
+  handle('fw:updateOpen', (e, what) => {
+    const u = lastUpdate && (what === 'file' ? lastUpdate.file || lastUpdate.page : lastUpdate.page);
+    return { ok: !!u && safeExternal(u) };
+  });
+  // Fehler melden / Sicherheitslücke melden: Der Hauptprozess baut die GitHub-Adresse selbst; die Oberfläche liefert nur
+  // Text für die Felder (gekürzt, ohne Ordnerpfade). Abgeschickt wird erst vom Nutzer im Browser mit seinem GitHub-Konto.
+  handle('fw:report', (e, kind, fields) => {
+    if (!REPO_URL.startsWith('https://github.com/')) return { ok: false };
+    if (kind === 'security') return { ok: safeExternal(REPO_URL + '/security/advisories/new') };
+    if (kind === 'list') return { ok: safeExternal(REPO_URL + '/issues') };
+    if (kind !== 'bug') return { ok: false };
+    const f = fields && typeof fields === 'object' ? fields : {};
+    const q = new URLSearchParams({ template: 'fehler-melden.yml' });
+    const put = (k, max) => { const v = scrubPaths(f[k]).trim().slice(0, max); if (v) q.set(k, v); };
+    put('title', 120); put('version', 200); put('system', 300); put('maschine', 200); put('meldungen', 3000);
+    let url = REPO_URL + '/issues/new?' + q.toString();
+    // GitHub lehnt zu lange Adressen ab (414): dann die Fehlermeldungen kürzen
+    while (url.length > 7500 && q.get('meldungen')) { q.set('meldungen', q.get('meldungen').slice(0, Math.floor(q.get('meldungen').length * 0.7)) + ' …'); url = REPO_URL + '/issues/new?' + q.toString(); }
+    return { ok: safeExternal(url), url };
+  });
+  on('fw:dirty', (e, d) => dirty.set(e.sender.id, d));
+  on('fw:lang', (e, l) => langs.set(e.sender.id, l));
+  on('fw:closeNow', (e) => { const w = BrowserWindow.fromWebContents(e.sender); if (!w) return; closeOk.add(e.sender.id); w.close(); });
+  on('fw:frameInfo', (e) => { e.returnValue = frameInfo(); });
+  on('fw:win', (e, cmd) => {
     const w = BrowserWindow.fromWebContents(e.sender); if (!w) return;
     if (cmd === 'min') w.minimize();
     else if (cmd === 'max') { if (w.isFullScreen()) w.setFullScreen(false); else if (w.isMaximized()) w.unmaximize(); else w.maximize(); }
     else if (cmd === 'close') w.close();
   });
   // Neustart (z. B. nach Wechsel des Fensterrahmens); fragt vorher bei ungespeicherten Änderungen
-  ipcMain.on('fw:relaunch', (e) => {
+  on('fw:relaunch', (e) => {
     const w = BrowserWindow.fromWebContents(e.sender); if (!w) return;
     let quitting = false;
     w.once('closed', () => { if (quitting) return; quitting = true; app.relaunch(); app.exit(0); });
     w.close();
   });
-  ipcMain.on('fw:setTitle', (e, t) => { const w = BrowserWindow.fromWebContents(e.sender); if (w) w.setTitle(t); });
+  on('fw:setTitle', (e, t) => { const w = BrowserWindow.fromWebContents(e.sender); if (w) w.setTitle(t); });
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
