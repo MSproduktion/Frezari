@@ -10,6 +10,13 @@ const PKG = require('../package.json');
 const ROOT = path.join(__dirname, '..');
 const TEST = process.env.FW_TEST ? path.resolve(process.env.FW_TEST) : null;
 if (TEST) { app.setPath('userData', process.env.FW_TEST_USERDATA || path.join(require('node:os').tmpdir(), 'frezari-test')); }
+// Testrechner ohne Grafikkarte (GitHub Actions): Chromium sperrt dort die Mesa-Software-Grafik („WebGL2 blocklisted“),
+// die 3D-Ansicht startet nicht. Nur im Testmodus und nur mit FW_SOFTWARE_GL: WebGL über SwiftShader (Software) rechnen.
+if (TEST && process.env.FW_SOFTWARE_GL) {
+  app.commandLine.appendSwitch('use-angle', 'swiftshader');
+  app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+  app.commandLine.appendSwitch('ignore-gpu-blocklist');
+}
 // Linux: Fenster-Kennung (Wayland app_id / X11 WM_CLASS) = „frezari“, passend zu frezari.desktop –
 // sonst zeigt das Dock ein Ersatzsymbol.
 // Datenordner (Einstellungen, Fräser, gemerkte Ordner) heißt „Frezari“. Beim ersten Start nach dem Umbenennen wird

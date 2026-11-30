@@ -4,6 +4,17 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 
 ---
 
+## 30.11.2026 (2) – GitHub-Tests rot: keine Grafik auf dem Testrechner
+
+Nutzer zeigte Actions-Lauf #1 „Failure“. Ursache (Log): alle 46 Oberflächen-Gruppen brechen sofort ab mit
+„WebGL2 blocklisted“ / „Error creating WebGL context“ → `__fw is not defined`. GitHub-Rechner haben keine
+Grafikkarte, Chromium sperrt dort die Mesa-Software-Grafik. Rechenkern-Gruppen waren alle grün.
+- Lösung: `main.cjs` – nur mit `FW_TEST` **und** `FW_SOFTWARE_GL`: `use-angle=swiftshader`,
+  `enable-unsafe-swiftshader`, `ignore-gpu-blocklist`. Workflow setzt `FW_SOFTWARE_GL=1`. Das fertige Programm und
+  normale Tests sind unberührt. Lokal geprüft: ohne Variable NVIDIA, mit Variable „SwiftShader driver“, `__fw` da.
+  Voller `npm test` mit FW_SOFTWARE_GL=1 lokal: 2143 OK, 0 FEHLER, „Alle Tests bestanden“.
+- Dependabot hat 2 PRs geöffnet (three 0.187.0, electron 45.5.0) – nicht übernommen, erst nach eigener Prüfung.
+
 ## 30.11.2026 – Repo öffentlich gemacht
 
 Nutzer: „veröffentliche das cam prog auf Github“. Hinweis gegeben: 112 alte Commits tragen die private Mailadresse
