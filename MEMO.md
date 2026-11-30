@@ -4,6 +4,23 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 
 ---
 
+## 30.11.2026 (4) – GitHub-Tests: Grafik geht jetzt, 7 Gruppen noch rot (langsamer Rechner, andere Schrift)
+
+Lauf 46467674053 (nach SwiftShader-Lösung): WebGL läuft, aber 7 von vielen Oberflächengruppen rot. Ursachen:
+- **Zeitüberschreitung** (Rauchtest, Bedienung, Englisch): GitHub-Rechner 4 Kerne + Software-Grafik, viel langsamer.
+  → alle `idle()`-Wartezeiten in tests/ui-*.cjs mit `FW_TEST_SLOW` multipliziert (ohne Variable ×1, also lokal gleich);
+  Workflow setzt `FW_TEST_SLOW: '4'`.
+- **Feste Wartezeiten zu kurz** (echte Wettläufe im Test, nicht im Programm):
+  - ui-kern „Simulation durchspulen“: `seek()` arbeitet in Häppchen über mehrere Bilder (60000 Bewegungen je Bild) –
+    `wait(300)` reichte dort nicht. Jetzt warten bis `!sim._cont && sim.seg >= timeline.length`.
+  - ui-sides „Ausgangs-Rohteil Seite 2“ (NaN %): `S.startStock` kommt erst mit `setupDone` vom Worker – jetzt darauf warten.
+- **Breiten-Prüfungen** (Werkzeugleiste bei 1440 px, Reiternamen ungekürzt, Auswahllisten): Ubuntu nimmt für `system-ui`
+  DejaVu Sans (breiter) statt Noto Sans wie Pop!OS. → Workflow installiert `fonts-noto-core` und stellt per fontconfig
+  sans-serif/system-ui auf Noto Sans.
+- Offen/vielleicht: Auf Linux-Systemen mit DejaVu als Standardschrift (z. B. Ubuntu ohne Noto) ist die Werkzeugleiste
+  bei 1440 px evtl. etwas zu breit (rollt dann seitlich, nichts geht verloren). Schrift mitliefern wäre eine Lösung.
+- npm test lokal: 2156 OK, 0 FEHLER. Hochgeladen.
+
 ## 30.11.2026 (3) – Kontur übersichtlicher: außen/innen, Bohrungen ignorieren, Kantenliste nur einmal
 
 Nutzer (Bild Drohnenrahmen, Kontur ab Kante mit ~25 Kanten): „unübersichtlich … mir fehlt ein Haken für Innen- und

@@ -10,7 +10,7 @@ module.exports = async (win, app) => {
   const js = (code) => wc.executeJavaScript(code, true);
   const wait = (ms) => new Promise(r => setTimeout(r, ms));
   const shot = async (name) => { await wait(400); const img = await wc.capturePage(); fs.writeFileSync(path.join(OUT, name + '.png'), img.toPNG()); console.log('Bild', name); };
-  const idle = async (max = 300000) => { const t = Date.now(); while (Date.now() - t < max) { if (await js('!__fw.S.computing && !__fw.S.queue.length && !!__fw.S.gridInfo && !!__fw.S.rotInfo === !!__fw.S.project.rotary?.on')) return; await wait(300); } throw new Error('Zeitüberschreitung'); };
+  const idle = async (max = 300000) => { max *= +process.env.FW_TEST_SLOW || 1; const t = Date.now(); while (Date.now() - t < max) { if (await js('!__fw.S.computing && !__fw.S.queue.length && !!__fw.S.gridInfo && !!__fw.S.rotInfo === !!__fw.S.project.rotary?.on')) return; await wait(300); } throw new Error('Zeitüberschreitung'); };
   let fails = 0;
   const check = async (cond, msg) => { const ok = await js(cond); console.log((ok ? 'OK    ' : 'FEHLER ') + msg); if (!ok) fails++; return ok; };
   const setFld = (label, val, grp = '#props') => js(`(() => { const f = [...document.querySelectorAll('${grp} .fld')].find(x => x.querySelector('label')?.textContent === ${JSON.stringify(label)}); if (!f) return false; const i = f.querySelector('input,select'); if (i.type === 'checkbox') i.checked = ${JSON.stringify(val)}; else i.value = ${JSON.stringify(val)}; i.dispatchEvent(new Event('change')); return true; })()`);

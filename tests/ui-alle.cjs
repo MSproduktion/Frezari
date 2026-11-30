@@ -10,7 +10,7 @@ module.exports = async (win, app) => {
   const wc = win.webContents;
   const js = (code) => wc.executeJavaScript(code, true);
   const wait = (ms) => new Promise(r => setTimeout(r, ms));
-  const idle = async (max = 900000) => { const t = Date.now(); while (Date.now() - t < max) { if (await js('!__fw.S.computing && !__fw.S.queue.length && !__fw.S.verifyJob && !!__fw.S.gridInfo')) return; await wait(300); } throw new Error('Zeitüberschreitung'); };
+  const idle = async (max = 900000) => { max *= +process.env.FW_TEST_SLOW || 1; const t = Date.now(); while (Date.now() - t < max) { if (await js('!__fw.S.computing && !__fw.S.queue.length && !__fw.S.verifyJob && !!__fw.S.gridInfo')) return; await wait(300); } throw new Error('Zeitüberschreitung'); };
   let fails = 0;
   const check = async (cond, msg) => { const ok = await js(cond); console.log((ok ? 'OK    ' : 'FEHLER ') + msg); if (!ok) fails++; };
   // alle Arten anlegen (Fräser wählt Frezari selbst), Platte ganz durch: Kontur bis Rohteil-Unterseite

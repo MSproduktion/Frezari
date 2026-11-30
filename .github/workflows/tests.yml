@@ -31,10 +31,24 @@ jobs:
       - run: npm ci
       # Ubuntu 24.04 sperrt Benutzer-Namensräume, die Electrons Sandbox braucht (bekannte Einstellung für CI)
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      # ohne Grafikkarte: 3D-Ansicht der Oberflächentests über SwiftShader (Software-WebGL, nur im Testmodus)
+      # gleiche Schrift wie auf dem Entwicklungsrechner (Noto Sans), sonst sind Texte breiter und die Breiten-Prüfungen schlagen an
+      - name: Schrift Noto Sans
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends fonts-noto-core
+          mkdir -p ~/.config/fontconfig
+          printf '%s\n' '<?xml version="1.0"?>' '<!DOCTYPE fontconfig SYSTEM "fonts.dtd">' '<fontconfig>' \
+            '<alias><family>sans-serif</family><prefer><family>Noto Sans</family></prefer></alias>' \
+            '<alias><family>system-ui</family><prefer><family>Noto Sans</family></prefer></alias>' \
+            '</fontconfig>' > ~/.config/fontconfig/fonts.conf
+          fc-cache -f >/dev/null
+          fc-match sans-serif
+      # ohne Grafikkarte: 3D-Ansicht der Oberflächentests über SwiftShader (Software-WebGL, nur im Testmodus);
+      # der Rechner dort ist deutlich langsamer → Wartezeiten der Oberflächentests ×4
       - run: xvfb-run -a npm test
         env:
           FW_SOFTWARE_GL: '1'
+          FW_TEST_SLOW: '4'
       - name: Bilder der Oberflächentests
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

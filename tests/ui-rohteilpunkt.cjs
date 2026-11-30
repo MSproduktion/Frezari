@@ -9,7 +9,7 @@ module.exports = async (win, app) => {
   const js = (code) => wc.executeJavaScript(code, true);
   const wait = (ms) => new Promise(r => setTimeout(r, ms));
   const shot = async (name) => { await wait(300); fs.writeFileSync(path.join(OUT, name + '.png'), (await wc.capturePage()).toPNG()); console.log('Bild', name); };
-  const idle = async (max = 120000) => { const t = Date.now(); while (Date.now() - t < max) { if (await js('!__fw.S.computing && !__fw.S.queue.length && !!__fw.S.gridInfo')) return; await wait(250); } throw new Error('Zeitüberschreitung'); };
+  const idle = async (max = 120000) => { max *= +process.env.FW_TEST_SLOW || 1; const t = Date.now(); while (Date.now() - t < max) { if (await js('!__fw.S.computing && !__fw.S.queue.length && !!__fw.S.gridInfo')) return; await wait(250); } throw new Error('Zeitüberschreitung'); };
   let fails = 0;
   const check = async (cond, msg) => { const ok = await js(cond); console.log((ok ? 'OK    ' : 'FEHLER ') + msg); if (!ok) fails++; return ok; };
   // Punkt rel (0 … 1 im Rohteil-Quader) auf dem Bildschirm, leicht daneben „zeigen“, einrasten lassen, anklicken

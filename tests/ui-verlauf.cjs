@@ -9,7 +9,7 @@ module.exports = async (win, app) => {
   const wc = win.webContents;
   const js = (code) => wc.executeJavaScript(code, true);
   const wait = (ms) => new Promise(r => setTimeout(r, ms));
-  const idle = async (max = 300000) => { const t = Date.now(); while (Date.now() - t < max) { if (await js('!__fw.S.computing && !__fw.S.queue.length && !!__fw.S.gridInfo && (!__fw.S.project.rotary?.on || !!__fw.S.rotInfo)')) return; await wait(200); } throw new Error('Zeitüberschreitung'); };
+  const idle = async (max = 300000) => { max *= +process.env.FW_TEST_SLOW || 1; const t = Date.now(); while (Date.now() - t < max) { if (await js('!__fw.S.computing && !__fw.S.queue.length && !!__fw.S.gridInfo && (!__fw.S.project.rotary?.on || !!__fw.S.rotInfo)')) return; await wait(200); } throw new Error('Zeitüberschreitung'); };
   let fails = 0;
   const check = async (cond, msg) => { const ok = await js(cond); console.log((ok ? 'OK    ' : 'FEHLER ') + msg); if (!ok) fails++; return ok; };
   // echter Tastendruck (wie auf der Tastatur): Strg+Z, Strg+Y, Strg+Umschalt+Z

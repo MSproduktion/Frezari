@@ -8,7 +8,7 @@ module.exports = async (win, app) => {
   const js = (code) => wc.executeJavaScript(code, true);
   const wait = (ms) => new Promise(r => setTimeout(r, ms));
   const shot = async (name) => { await wait(300); const img = await wc.capturePage(); fs.writeFileSync(path.join(OUT, name + '.png'), img.toPNG()); console.log('Bild', name); };
-  const idle = async (max = 120000) => { const t = Date.now(); while (Date.now() - t < max) { if (await js('!__fw.S.computing && !__fw.S.queue.length && !__fw.S.verifyJob')) return true; await wait(250); } throw new Error('Zeitüberschreitung'); };
+  const idle = async (max = 120000) => { max *= +process.env.FW_TEST_SLOW || 1; const t = Date.now(); while (Date.now() - t < max) { if (await js('!__fw.S.computing && !__fw.S.queue.length && !__fw.S.verifyJob')) return true; await wait(250); } throw new Error('Zeitüberschreitung'); };
   let fails = 0;
   const check = async (cond, msg) => { const ok = await js(cond); console.log((ok ? 'OK    ' : 'FEHLER ') + msg); if (!ok) fails++; };
   try {

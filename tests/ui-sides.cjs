@@ -9,7 +9,7 @@ module.exports = async (win, app) => {
   const js = (code) => wc.executeJavaScript(code, true);
   const wait = (ms) => new Promise(r => setTimeout(r, ms));
   const shot = async (name) => { await wait(300); const img = await wc.capturePage(); fs.writeFileSync(path.join(OUT, name + '.png'), img.toPNG()); console.log('Bild', name); };
-  const idle = async (max = 400000) => { const t = Date.now(); while (Date.now() - t < max) { if (await js('!__fw.S.computing && !__fw.S.queue.length && !__fw.S.verifyJob && !!__fw.S.gridInfo')) return; await wait(250); } throw new Error('Zeitüberschreitung'); };
+  const idle = async (max = 400000) => { max *= +process.env.FW_TEST_SLOW || 1; const t = Date.now(); while (Date.now() - t < max) { if (await js('!__fw.S.computing && !__fw.S.queue.length && !__fw.S.verifyJob && !!__fw.S.gridInfo')) return; await wait(250); } throw new Error('Zeitüberschreitung'); };
   let fails = 0;
   const check = async (cond, msg) => { const ok = await js(cond); console.log((ok ? 'OK    ' : 'FEHLER ') + msg); if (!ok) fails++; };
   const near = (a, b, t = 0.01) => `Math.abs((${a}) - (${b})) <= ${t}`;
@@ -63,6 +63,7 @@ module.exports = async (win, app) => {
     await check(`(() => { const w = __fw.api.modelToWorld([48, 20, 18]); const m = __fw.S.project.model; return Math.abs(w[2] - 0) < 0.01; })()`, 'Zapfen-Oberseite liegt jetzt unten (Z 0)');
     await check(`(() => { const b = __fw.api.stockBox(), d = window.__box1.dims; return Math.abs(b.xmax - b.xmin - d[0]) < 0.01 && Math.abs(b.ymax - b.ymin - d[1]) < 0.01 && Math.abs(b.zmax - b.zmin - d[2]) < 0.01; })()`, 'Rohteil gleich groß wie auf Seite 1');
     await check(`(() => { const b = __fw.api.stockBox(), lo = __fw.api.modelToWorld([0, 0, 0]), hi = __fw.api.modelToWorld([60, 40, 0]); return Math.abs(Math.min(lo[0], hi[0]) - b.xmin - 2) < 0.01 && Math.abs(b.zmax - Math.max(lo[2], hi[2]) - 3) < 0.01; })()`, 'Gleicher Versatz: Modell 2 mm von der linken Kante, die 3 mm von unten liegen jetzt oben');
+    { const t = Date.now(); while (Date.now() - t < 120000 * (+process.env.FW_TEST_SLOW || 1) && !await js('!!__fw.S.startStock')) await wait(250); } // Ausgangs-Rohteil kommt nach dem Einrichten
     await check(`!!__fw.S.startStock && (() => { const s = __fw.S.startStock.S, g = __fw.S.gridInfo, b = __fw.api.stockBox(); let neg = 0, all = 0;
       for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) { const x = g.x0 + (i + 0.5) * g.h, y = g.y0 + (j + 0.5) * g.h; if (x < b.xmin + 0.2 || x > b.xmax - 0.2 || y < b.ymin + 0.2 || y > b.ymax - 0.2) continue; all++; if (s[j * g.nx + i] < -1e8) neg++; }
       window.__negFrac = neg / all; return neg / all > 0.05; })()`, 'Ausgangs-Rohteil von Seite 2: was Seite 1 ganz durchgefräst hat (Rand, Bohrungen), ist frei');

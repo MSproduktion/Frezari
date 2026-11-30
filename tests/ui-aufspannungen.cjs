@@ -10,7 +10,7 @@ module.exports = async (win, app) => {
   const js = (code) => wc.executeJavaScript(code, true);
   const wait = (ms) => new Promise(r => setTimeout(r, ms));
   // fertig: nichts rechnet, und die neueste Einrichtung steht (Aufspannung k > 1: erst die vorherigen nachsimuliert)
-  const idle = async (max = 300000) => { const t = Date.now(); while (Date.now() - t < max) { if (await js('!__fw.S.computing && !__fw.S.queue.length && !__fw.S.verifyJob && !!__fw.S.gridInfo')) { await js('__fw.S.workerReady'); return; } await wait(250); } throw new Error('Zeitüberschreitung'); };
+  const idle = async (max = 300000) => { max *= +process.env.FW_TEST_SLOW || 1; const t = Date.now(); while (Date.now() - t < max) { if (await js('!__fw.S.computing && !__fw.S.queue.length && !__fw.S.verifyJob && !!__fw.S.gridInfo')) { await js('__fw.S.workerReady'); return; } await wait(250); } throw new Error('Zeitüberschreitung'); };
   const shot = async (name) => { await wait(300); fs.writeFileSync(path.join(OUT, name + '.png'), (await wc.capturePage()).toPNG()); console.log('Bild', name); };
   let fails = 0;
   const ok = (c, m) => { console.log((c ? 'OK    ' : 'FEHLER ') + m); if (!c) fails++; };

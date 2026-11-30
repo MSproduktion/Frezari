@@ -6,7 +6,7 @@ const OUT = process.env.FW_OUT || '/tmp/frezari-ui';
 fs.mkdirSync(OUT, { recursive: true });
 module.exports = async (win, app) => {
   const wc = win.webContents, js = (c) => wc.executeJavaScript(c, true), wait = (ms) => new Promise(r => setTimeout(r, ms));
-  const idle = async (max = 300000) => { const t = Date.now(); while (Date.now() - t < max) { if (await js('!__fw.S.computing && !__fw.S.queue.length && !__fw.S.verifyJob && !!__fw.S.gridInfo')) return; await wait(250); } throw new Error('Zeitüberschreitung'); };
+  const idle = async (max = 300000) => { max *= +process.env.FW_TEST_SLOW || 1; const t = Date.now(); while (Date.now() - t < max) { if (await js('!__fw.S.computing && !__fw.S.queue.length && !__fw.S.verifyJob && !!__fw.S.gridInfo')) return; await wait(250); } throw new Error('Zeitüberschreitung'); };
   let fails = 0;
   const ok = (c, m) => { console.log((c ? 'OK    ' : 'FEHLER ') + m); if (!c) fails++; };
   const status = () => js('__fw.api.opStatus(__fw.S.project.ops[0])');
