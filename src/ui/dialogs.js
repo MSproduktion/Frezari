@@ -676,7 +676,7 @@ const sw = (k) => `<i style="display:inline-block;width:10px;height:10px;border-
 const HELP_DE = () => `
   <h3 style="margin-top:0">So geht's – in 6 Schritten</h3>
   <ol>
-   <li><b>Importieren</b>: STEP, STL, OBJ oder IGES laden. Mit „Ausrichtung drehen“ die zu fräsende Seite nach oben (+Z) legen.</li>
+   <li><b>Importieren</b>: STEP, STL, OBJ, IGES oder DAE (Collada, z. B. aus SketchUp) laden. Mit „Ausrichtung drehen“ die zu fräsende Seite nach oben (+Z) legen.</li>
    <li><b>Rohteil</b>: Größe/Aufmaß und den <b>Nullpunkt</b> wählen (Carvera: meist oben vorne links; auch Kantenmitte, Mitte, Unterseite, Abstand von der Kante oder ein Punkt am Modell wie die Mitte einer Bohrung).</li>
    <li><b>Werkzeuge</b>: In der Fräser-Bibliothek „+ Neuer Fräser“, Typ anklicken, Durchmesser eintragen. Jeder Fräser bleibt dauerhaft gespeichert.</li>
    <li><b>Schruppen</b>: „Adaptiv“ anlegen, Werte einstellen, <b>Anwenden</b>. Die Bahnen erscheinen schon während der Berechnung. Danach „Rest“ mit kleinerem Fräser für Innenecken.</li>
@@ -727,7 +727,7 @@ const HELP_DE = () => `
 const HELP_EN = () => `
   <h3 style="margin-top:0">How it works – 6 steps</h3>
   <ol>
-   <li><b>Import</b>: load STEP, STL, OBJ or IGES. Use “Rotate orientation” to put the side to be machined on top (+Z).</li>
+   <li><b>Import</b>: load STEP, STL, OBJ, IGES or DAE (Collada, e.g. from SketchUp). Use “Rotate orientation” to put the side to be machined on top (+Z).</li>
    <li><b>Stock</b>: choose size/offset and the <b>origin</b> (Carvera: usually top front left; also edge centre, centre, bottom, distance from the edge or a point on the model such as the centre of a hole).</li>
    <li><b>Tools</b>: in the tool library click “+ New cutter”, choose the type, enter the diameter. Every cutter is saved permanently.</li>
    <li><b>Roughing</b>: add “Adaptive”, adjust the values, <b>Apply</b>. Paths appear while computing. Then “Rest” with a smaller cutter for inside corners.</li>

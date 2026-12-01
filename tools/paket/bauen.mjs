@@ -37,8 +37,14 @@ const log = (s) => console.log('[paket ' + ziel + '] ' + s);
 async function download(url, file) {
   if (fs.existsSync(file)) return;
   log('lade ' + url);
-  const r = await fetch(url, { redirect: 'follow' });
-  if (!r.ok) throw new Error('Download fehlgeschlagen: ' + r.status + ' ' + url);
+  // bis zu 5 Versuche: GitHub antwortet gelegentlich kurz mit Fehlern (z. B. 5xx), das darf den Bau nicht abbrechen
+  let r = null, why = '';
+  for (let i = 1; i <= 5; i++) {
+    try { r = await fetch(url, { redirect: 'follow' }); if (r.ok) break; why = 'HTTP ' + r.status; } catch (e) { why = e.message; }
+    r = null; log(`Versuch ${i} fehlgeschlagen (${why}), warte ${5 * i} s`);
+    await new Promise(res => setTimeout(res, 5000 * i));
+  }
+  if (!r) throw new Error('Download fehlgeschlagen: ' + why + ' ' + url);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file + '.part', Buffer.from(await r.arrayBuffer()));
   fs.renameSync(file + '.part', file);

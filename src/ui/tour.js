@@ -8,7 +8,7 @@ const grp = (...names) => () => $$('#toolbar .tbgroup').filter(g => names.includ
 const STEPS = [
   { t: 'Willkommen bei Frezari', x: 'Ein kurzer Rundgang zeigt dir, wo was ist – etwa eine Minute. Weiter mit dem Knopf oder der Pfeiltaste →, beenden mit Esc.' },
   { el: () => $$('#toolbar'), t: 'Oben: die Werkzeugleiste', x: 'Von links nach rechts gehst du hier durch die Arbeit: vom 3D-Modell bis zum fertigen NC-Code für die Maschine.' },
-  { el: grp('Datei'), t: 'Datei', x: 'Neues Projekt, öffnen, speichern und das 3D-Modell importieren (STEP, STL, OBJ, IGES). Daneben Rückgängig und Wiederholen (Strg+Z / Strg+Y).' },
+  { el: grp('Datei'), t: 'Datei', x: 'Neues Projekt, öffnen, speichern und das 3D-Modell importieren (STEP, STL, OBJ, IGES, DAE). Daneben Rückgängig und Wiederholen (Strg+Z / Strg+Y).' },
   { el: grp('Einrichten'), t: 'Einrichten', x: 'Rohteil, Nullpunkt und Maschine einstellen und deine Fräser in der Werkzeug-Bibliothek anlegen.' },
   { el: grp('Schruppen', 'Schlichten', '2D', 'Bohren', '4-Achs'), t: 'Bearbeitungen – daraus entstehen die Fräswege', x: 'Jeder Knopf legt eine Operation an, aus der Frezari die Fräswege berechnet: Schruppen (grob ausräumen), Schlichten (saubere Oberfläche), 2D (Gravieren, Laser), Bohren – und 4-Achs (mit Drehachse), sobald du in der Einrichtung auf 4-Achs umschaltest.' },
   { el: grp('Prüfen', 'Ausgabe'), t: 'Prüfen und Ausgabe', x: 'Prüfen: den Materialabtrag simulieren und auf Kollisionen prüfen. Ausgabe: den NC-Code (G-Code) für deine Maschine speichern. „Rohling“ fräst einfache Rohteile ganz ohne 3D-Modell.' },

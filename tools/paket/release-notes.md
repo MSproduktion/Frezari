@@ -16,9 +16,13 @@ Die Dateien stehen auch ganz unten unter **Assets**.
 - **Automatische Update-Suche:** Frezari sucht ab dieser Version von selbst einmal am Tag nach neuen Versionen und zeigt
   dann einen Hinweis mit Download-Knopf. Gesendet wird nur die Anfrage an GitHub. Abschaltbar unter
   Einstellungen → Allgemein. Wer 1.0.0 hat, muss dieses eine Mal noch selbst herunterladen.
+- **Collada (.dae), z. B. aus SketchUp:** Frezari öffnet jetzt auch Collada-Dateien. Zoll werden in mm umgerechnet,
+  Bauteile und Gruppen landen an ihrer Stelle, doppelte Flächen werden weggelassen.
 - **Mehrere Teile in einem Rohteil:** nur das 3D-Modell kopieren, mit den Pfeilen im Bild in X und Y herausziehen,
   „Gleichmäßig verteilen“, „Rohteil füllen“. Der Abstand richtet sich nach dem echten Umriss der Teile. Auf Wunsch wird
   jedes zweite Teil um 180° gedreht, damit die Teile enger zusammenpassen.
+- **Ohne 3D-Grafik:** Lässt sich die 3D-Grafik nicht einschalten (Grafiktreiber, virtuelle Maschine), zeigt Frezari eine
+  klare Meldung statt eines leeren Fensters.
 - **Kontur übersichtlicher:** Haken für außen und innen, Bohrungen lassen sich ignorieren.
 - **Adaptiv und 3D-Tasche „nur innen“:** keine Bearbeitung mehr außen über Gruben im Raster.
 - **„Fehler melden“** in der Hilfe öffnet eine vorbereitete Meldung auf GitHub im Browser.
@@ -68,9 +72,13 @@ The files are also listed at the very bottom under **Assets**.
 - **Automatic update check:** from this version on, Frezari checks for new versions once a day by itself and then shows
   a notice with a download button. Only the request to GitHub is sent. Can be switched off under Settings → General.
   If you have 1.0.0, you need to download this version yourself one last time.
+- **Collada (.dae), e.g. from SketchUp:** Frezari now also opens Collada files. Inches are converted to mm, components
+  and groups end up in their place, duplicate faces are dropped.
 - **Several parts in one stock:** copy only the 3D model, drag the copies out along X and Y with the arrows in the view,
   “Spread evenly”, “Fill stock”. The spacing follows the real outline of the parts. Optionally every second part is
   rotated by 180° so the parts nest more tightly.
+- **Without 3D graphics:** if 3D graphics cannot be enabled (graphics driver, virtual machine), Frezari shows a clear
+  message instead of an empty window.
 - **Clearer contour settings:** checkboxes for outside and inside, holes can be ignored.
 - **Adaptive and 3D pocket “inside only”:** no more machining outside over pits in the grid.
 - **“Report a problem”** in Help opens a prepared report on GitHub in the browser.

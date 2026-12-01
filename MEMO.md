@@ -30,6 +30,28 @@ Nutzer von 1.0.0 das mit? → Nein: Pakete 1.0.0 (gebaut 18.11.) haben die Updat
   und prüft „1.0.0 meldet die neue, neue gilt als neueste“. Release-Text `tools/paket/release-notes.md` ({V}).
 - Version 1.1.0 (package.json/-lock). README DE/EN „Neue Versionen“, HANDBUCH (automatisch + Pakete bauen), tests/README.
 - Hinweis: Prüf-Downloads (HEAD/Download in den Prüfungen) zählen evtl. in GitHubs Download-Zahlen mit.
+- **Erster Release-Lauf (46561844076, nichts veröffentlicht):** Windows komplett grün (Grundtest + echte
+  Update-Suche ohne Anmeldung). Mac (beide): SwiftShader startet auf macOS nicht („eglInitialize SwANGLE failed“) →
+  WebGL fehlt → Frezari brach den ganzen Start ab (`__fw` fehlte). Linux: Grundtest grün, Update-Suche bekam keine
+  Antwort (vermutlich Anfrage-Grenze 60/h der geteilten Runner-Adressen). Korrekturen: Mac-Prüfung ohne
+  FW_SOFTWARE_GL (eigene virtuelle Grafik), Update-Suche im TESTMODUS auf GitHub-Runnern angemeldet
+  (`FW_TEST_GH_TOKEN`, nur aus `pruefen.mjs`; im Programm nie ein Schlüssel), Diagnosezeile bei Misserfolg.
+  Release-Job veröffentlicht nur von main; Prüfzweig `release-pruefung` (per git commit-tree, HEAD unberührt).
+- **Ohne WebGL (neu, für echte Nutzer):** `noWebGL()` in app.js: Meldung „3D-Ansicht konnte nicht gestartet werden“
+  + Hinweise + „Fehler melden“ / „Nach Updates suchen“, automatische Update-Suche läuft trotzdem. Test
+  `tests/ui-nowebgl.cjs` (`FW_TEST_NOWEBGL` → webPreferences.webgl = false; `--disable-webgl` auf der Kommandozeile
+  wirkte nicht) 5/5.
+- **Collada-Import (Wunsch eines Zuschauers: altes SketchUp kann nur Collada):** `src/ui/collada.js` (ColladaLoader
+  von three.js; Einheit → mm, up_axis → +Z, gespiegelte Bauteile Umlaufsinn, doppelte/verkehrte Flächen weg,
+  `<library_images>` vorher entfernt → nie Textur-Anfragen, kaputte Datei → klare Meldung). Überall .dae ergänzt
+  (Dateiauswahl, Startdatei, Tooltips, Rundgang, Hilfe, i18n). Test `tests/ui-collada.cjs` 27 Prüfungen, 29 s:
+  SketchUp-artig (Zoll, Bauteile, gespiegelt, zweiseitig, Textur), Blender-artig (Meter, Y oben), Fehlerfälle,
+  **eigenes FreeCAD-Prüfteil** (`tests/data/pruefteil-freecad.py`, Platte 80×50×15, Tasche R4, 4×Ø6, Fase 1; Export
+  STL + DAE über pycollada 0.9.3 in FreeCAD 26.3): STL / FreeCAD-DAE / Zoll-DAE je 2580 Dreiecke, 52498 mm³,
+  144585 Bewegungen, 19295 mm Schnitt, keine Bauteilverletzung. 400 000 Dreiecke (19 Bauteile) laden in 2,2 s.
+  Blender 5.2 hat keinen Collada-Export mehr. Kommt mit in 1.1.0 (noch nicht veröffentlicht).
+- Eigener Fehler: Warte-Schleife mit `pgrep -f "…run-all.js"` fand sich selbst → ~80 min Leerlauf nach Testende.
+  Künftig Hintergrund-Tests nur mit run_in_background starten (Benachrichtigung beim Ende).
 
 ## 30.11.2026 (6) – Mehrere Teile: jedes zweite Teil um 180° drehen, Abstand am echten Umriss
 

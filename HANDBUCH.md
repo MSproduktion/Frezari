@@ -20,7 +20,7 @@ Installationspakete bauen (optional): `npm run dist:linux` (AppImage), `npm run 
 
 ## Ablauf in 6 Schritten
 
-1. **Importieren** – STEP/STP, STL, OBJ oder IGES. Mit „Ausrichtung drehen“ die zu fräsende Seite nach oben legen. Falsche Datei erwischt? In der Einrichtung neben dem Dateinamen „Ersetzen …“: Rohteil, Nullpunkt, Maschine und alle Operationen bleiben, nur gewählte Modellflächen musst du neu wählen.
+1. **Importieren** – STEP/STP, STL, OBJ, IGES oder DAE (Collada, z. B. aus SketchUp). Mit „Ausrichtung drehen“ die zu fräsende Seite nach oben legen. Falsche Datei erwischt? In der Einrichtung neben dem Dateinamen „Ersetzen …“: Rohteil, Nullpunkt, Maschine und alle Operationen bleiben, nur gewählte Modellflächen musst du neu wählen.
 2. **Rohteil** – Aufmaß oder feste Größe (auch Rundmaterial), **Nullpunkt** wählen (Carvera: meist *Rohteil oben – vorne links*;
    auch Kantenmitte, Mitte, Unterseite, Abstand von der Kante oder ein Punkt am Modell, z. B. Bohrungsmitte).
 3. **Werkzeuge** – Fräser-Bibliothek: „+ Neuer Fräser“, Typ anklicken, Durchmesser eintragen. 13 Fräsertypen:
@@ -104,6 +104,30 @@ Bohren: Die Carvera kennt keine Bohrzyklen (G81/G83, siehe Makera-Wiki „Suppor
 Frezari alle Bewegungen einzeln aus – das läuft auf jeder Steuerung.
 Gewinde: Kernloch vorher bohren (M6 → Ø5, M8 → Ø6,8). Innen-Rechtsgewinde im Gleichlauf wird von unten nach oben
 gefräst (G3), Werkzeugmitte-Vorschub wird aus dem Vorschub an der Schneide umgerechnet.
+
+## Collada (.dae) und SketchUp (seit 01.12.2026)
+
+Ältere SketchUp-Versionen speichern 3D-Modelle nur als Collada (`.dae`). Frezari liest sie wie STL oder OBJ
+(Öffnen, Importieren, Doppelklick auf die Datei).
+- **Einheit:** aus `<unit meter="…">` in mm umgerechnet (SketchUp: Zoll = 25,4 mm; Blender/FreeCAD: Meter).
+- **Hochachse:** `<up_axis>` (Z oben wie SketchUp und FreeCAD; Y oben wie Blender wird auf Z oben gedreht).
+- **Bauteile und Gruppen** (verschachtelte Knoten mit Matrix) landen an ihrer Stelle; gespiegelte Bauteile behalten
+  den richtigen Umlaufsinn (außen bleibt außen).
+- **Doppelte Flächen** (SketchUp „Zweiseitige Flächen exportieren“ legt jede Fläche ein zweites Mal verkehrt herum an)
+  werden weggelassen. Kanten (Linien) zählen nicht, Texturen werden nie geladen.
+- Kaputte oder leere Datei: Meldung „Collada-Datei konnte nicht gelesen werden“ bzw. „enthält keine Flächen“, das
+  bisherige Modell bleibt.
+- Den XML-Aufbau liest der ColladaLoader von three.js (`src/ui/collada.js`). 400 000 Dreiecke laden in etwa 2 s.
+
+Geprüft mit `tests/ui-collada.cjs`, unter anderem mit einem eigenen Prüfteil aus FreeCAD (`tests/data/pruefteil-freecad.py`:
+Platte mit Tasche, Bohrungen, Fase): STL, FreeCAD-Collada und SketchUp-artige Zoll-Collada ergeben dieselben Maße,
+dasselbe Volumen und exakt dieselbe Fräsbahn.
+
+## Ohne 3D-Grafik (WebGL)
+
+Lässt sich die 3D-Grafik nicht einschalten (fehlender Grafiktreiber, virtuelle Maschine ohne 3D-Beschleunigung),
+zeigt Frezari statt eines leeren Fensters die Meldung „3D-Ansicht konnte nicht gestartet werden“ mit Hinweisen und den
+Knöpfen „Fehler melden“ und „Nach Updates suchen“. Die automatische Update-Suche läuft trotzdem. Test: `tests/ui-nowebgl.cjs`.
 
 ## 2D-Zeichnungen (DXF, SVG) und Text
 

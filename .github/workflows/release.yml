@@ -70,7 +70,7 @@ jobs:
 
   release:
     needs: paket
-    if: inputs.veroeffentlichen
+    if: inputs.veroeffentlichen && github.ref == 'refs/heads/main'   # veröffentlicht nur vom Hauptstand, Prüfzweige nur prüfen
     runs-on: ubuntu-24.04
     permissions:
       contents: write

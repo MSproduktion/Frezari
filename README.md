@@ -99,7 +99,7 @@ und Einstellungen bleiben erhalten.
 
 Zeigst du mit der Maus auf eine Einstellung, erklärt ein kleines Fenster, was sie bewirkt.
 
-1. **Modell laden:** „Modell importieren“, eine STEP-, STL-, OBJ- oder IGES-Datei wählen. Mit „Ausrichtung drehen“ die
+1. **Modell laden:** „Modell importieren“, eine STEP-, STL-, OBJ-, IGES- oder DAE-Datei (Collada, z. B. aus SketchUp) wählen. Mit „Ausrichtung drehen“ die
    zu fräsende Seite nach oben legen.
 2. **Rohteil:** die echten Maße deines Materialstücks eintragen.
 3. **Nullpunkt:** der Punkt, den du an der Maschine antastest. Bei der Carvera meist *Rohteil oben, vorne links*.
@@ -363,7 +363,7 @@ replace the old program folder (or `Frezari.app`) with the new one; projects, cu
 
 Hover over a setting and a small window explains what it does.
 
-1. **Load the model:** “Import model”, choose a STEP, STL, OBJ or IGES file. Use “Rotate orientation” to put the side
+1. **Load the model:** “Import model”, choose a STEP, STL, OBJ, IGES or DAE (Collada, e.g. from SketchUp) file. Use “Rotate orientation” to put the side
    to be milled on top.
 2. **Stock:** enter the real dimensions of your piece of material.
 3. **Origin:** the point you probe on the machine. On the Carvera usually *Stock top – front left*.

@@ -40,7 +40,12 @@ function start(label, test, env) {
   const out = path.join(work, 'aus-' + label);
   const e = Object.assign({}, process.env, { FW_TEST: path.join(ROOT, 'tests', test), FW_OUT: out, FW_TEST_USERDATA: path.join(out, 'profil'),
     FW_NOASK: '1', FW_SOFTWARE_GL: '1' }, env);
-  for (const k of ['FW_TEST_PACKAGED', 'FW_UPDATE_FEED', 'GITHUB_TOKEN']) delete e[k];   // das Programm fragt GitHub wie beim Nutzer: ohne Anmeldung
+  for (const k of ['FW_TEST_PACKAGED', 'FW_UPDATE_FEED', 'GITHUB_TOKEN']) delete e[k];
+  // GitHub-Prüfrechner teilen sich Adressen (Grenze 60 Anfragen/Stunde ohne Anmeldung): dort fragt das Programm im
+  // Testmodus angemeldet – dieselbe Adresse, derselbe Ablauf. Zu Hause beim Nutzer immer ohne Anmeldung.
+  if (process.env.GITHUB_TOKEN && process.env.GITHUB_ACTIONS) e.FW_TEST_GH_TOKEN = process.env.GITHUB_TOKEN;
+  // macOS: der Software-Ersatz für die Grafik (SwiftShader) startet dort nicht → die eigene (virtuelle) Grafik nehmen
+  if (P === 'darwin') delete e.FW_SOFTWARE_GL;
   let [cmd, args] = exe;
   if (P === 'linux' && !process.env.DISPLAY) { args = ['-a', cmd, ...args]; cmd = 'xvfb-run'; }
   console.log(`\n== ${label}: ${test}`);
@@ -64,7 +69,14 @@ async function newestOnGitHub() {
   return list[0];
 }
 
-start('Grundtest', 'ui-smoke.cjs', { FW_TEST_SLOW: '4' });
+// Startprobe: startet das Paket, hat der Rechner 3D-Grafik? Ohne 3D-Grafik geht der Grundtest nicht – erlaubt nur auf
+// macOS (GitHubs Intel-Macs haben keine Grafik, und SwiftShader gibt es unter macOS nicht); dort muss stattdessen die
+// klare Meldung erscheinen. Windows und Linux rechnen mit SwiftShader und müssen den Grundtest immer bestehen.
+start('Startprobe', 'paket-start.cjs', {});
+let probe = {};
+try { probe = JSON.parse(fs.readFileSync(path.join(work, 'aus-Startprobe', 'paket-start.json'), 'utf8')); } catch {}
+if (probe.start && !probe.webgl && P === 'darwin') console.log('HINWEIS Grundtest übersprungen: dieser Prüfrechner hat keine 3D-Grafik (Frezari zeigt dafür die klare Meldung, siehe oben).');
+else start('Grundtest', 'ui-smoke.cjs', { FW_TEST_SLOW: '4' });
 if (arg('vorher')) {
   const rel = await newestOnGitHub();
   const latest = rel.tag_name.replace(/^v/, '');

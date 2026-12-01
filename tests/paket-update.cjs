@@ -34,6 +34,10 @@ module.exports = async (win, app) => {
       // 1. von selbst beim Start (frisches Profil, nie eingestellt): Hinweis erscheint ohne jeden Klick
       const shown = await until(`!!document.getElementById('upd-file') && !document.getElementById('modal').hidden`, 90000);
       ok(shown, 'beim Start von selbst nach Updates gesucht und neue Version gemeldet (ohne Klick, ohne Frage)');
+      if (!shown) {   // Diagnose: was hat GitHub geantwortet?
+        const r = await js(`window.fw.updateCheck()`).catch(e => ({ status: 'Fehler ' + e.message }));
+        say(`       Antwort der Update-Suche: ${JSON.stringify(r).slice(0, 300)}; 3D-Ansicht: ${await js('window.__fw?.noWebGL ? "fehlt" : "da"').catch(() => '?')}`);
+      }
       const settings = await js(`({ c: __fw.SETTINGS.updateCheck, n: __fw.SETTINGS.updateNext })`);
       ok(settings.n > Date.now() + 23 * 3600e3, 'nächste automatische Suche in 24 h gespeichert');
       const text = shown ? await js(`document.getElementById('modal').textContent`) : '';

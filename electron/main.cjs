@@ -111,7 +111,11 @@ async function checkUpdate() {
     : `https://api.github.com/repos/${UPDATE_REPO}/releases?per_page=10`;
   let r;
   try {
-    r = await net.fetch(feed, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Frezari-Updatecheck', 'X-GitHub-Api-Version': '2022-11-28' },
+    const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'Frezari-Updatecheck', 'X-GitHub-Api-Version': '2022-11-28' };
+    // nur Paketprüfung auf GitHub (tools/paket/pruefen.mjs): deren Rechner teilen sich Adressen und stoßen an die Grenze
+    // von 60 Anfragen je Stunde → dort angemeldet fragen. Im Programm selbst steht nie ein Zugangsschlüssel.
+    if (TEST && process.env.FW_TEST_GH_TOKEN && !tf) headers.Authorization = 'Bearer ' + process.env.FW_TEST_GH_TOKEN;
+    r = await net.fetch(feed, { headers,
       signal: AbortSignal.timeout(15000) });
   } catch { return { status: 'offline' }; }
   // ohne Anmeldung erlaubt GitHub 60 Anfragen je Stunde und Internetanschluss
@@ -150,7 +154,8 @@ function createWindow() {
     title: 'Frezari', backgroundColor: '#1b1e24',
     icon: path.join(ROOT, 'assets', 'icon.png'),
     autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, offscreen: !!TEST },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, offscreen: !!TEST,
+      webgl: !(TEST && process.env.FW_TEST_NOWEBGL) },   // Tests: Rechner ohne WebGL nachspielen (tests/ui-nowebgl.cjs)
   });
   if (TEST) {
     win.webContents.on('console-message', (e) => { const lv = e.level, m = e.message; if (lv === 'error' || lv === 'warning' || process.env.FW_LOG) console.log('[renderer ' + lv + ']', m); });
@@ -293,7 +298,7 @@ app.whenReady().then(() => {
   handle('fw:openPostsFolder', async () => { shell.openPath(userDir('posts')); return userDir('posts'); });
   handle('fw:openDataFolder', async () => { shell.openPath(userDir()); return userDir(); });
   handle('fw:startFile', async () => {
-    const a = process.argv.slice(isPackaged() ? 1 : 2).find(x => /\.(fwk|stl|obj|step|stp|iges|igs)$/i.test(x));
+    const a = process.argv.slice(isPackaged() ? 1 : 2).find(x => /\.(fwk|stl|obj|step|stp|iges|igs|dae)$/i.test(x));
     if (!a || !fs.existsSync(a)) return null;
     return readFileObj(a);
   });

@@ -129,6 +129,8 @@ Nach jeder bestandenen Gruppe merkt sich `tests/auswahl.js`, was sie benutzt hat
 | `ui-help.cjs` | Hilfefenster überall, Schruppen/Schlichten getrennt |
 | `ui-sides.cjs` | Nullpunkt und Seite 2 (gewendet) |
 | `ui-alle.cjs` | Sicherheit aller Fräsfunktionen (Seite 1 + 2, G-Code nachsimuliert) |
+| `ui-nowebgl.cjs` | Rechner ohne WebGL (`FW_TEST_NOWEBGL=1`): klare Meldung statt leerem Fenster, „Fehler melden“ öffnet das Meldefenster, Update-Suche läuft trotzdem |
+| `ui-collada.cjs` | Collada (.dae) importieren: SketchUp-artig (Zoll, Z oben, Bauteile mit Matrix, gespiegelt, zweiseitige Flächen, Textur wird nicht geladen), Blender-artig (Meter, Y oben), Fehlermeldungen; echtes Prüfteil aus FreeCAD (`data/pruefteil-freecad.py`) als STL, FreeCAD-Collada und Zoll-Collada: gleiche Maße, gleiches Volumen, gleiche Fräsbahn, keine Bauteilverletzung |
 | `ui-ersetzen.cjs` | Modell ersetzen (Operationen, Rohteil, Nullpunkt bleiben) |
 | `ui-rohteilpunkt.cjs` | Nullpunkt am Rohteil antippen (Ecke, Kanten-/Flächenmitte, Kreismitte, frei) |
 | `ui-pick-seiten.cjs` | Nullpunkt antippen von allen Seiten (unten, Seitenbohrung, Ecke, Kantenmitte, Kante) |

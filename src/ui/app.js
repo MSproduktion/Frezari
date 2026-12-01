@@ -20,6 +20,7 @@ import { nestDepth, nestMesh, nestPlace, NEST_DEFAULTS } from '../core/nest.js';
 import { CUTS, cutSetOf, cutSetText, loadCutSets, toolCut } from './cutsets.js';
 import { toOBJ, toSTL } from '../core/meshexport.js';
 import { parseSTL, parseOBJ, fromOcct, computeFaceGroups, meshBounds, transformMesh } from '../core/importers.js';
+import { parseDAE } from './collada.js';
 import { MOVE, MOVE_NAMES, STRIDE } from '../core/toolpath.js';
 import { demoPart, toBinarySTL, holePlate } from '../core/testparts.js';
 import { BUILTIN_POSTS } from '../core/posts.js';
@@ -41,7 +42,7 @@ import { findRadialHoles, manualHole, fixHoleOpening, sameHoleLine } from '../co
 import { chipThin } from '../core/rotadaptive.js';
 import { rotOn, toPartFrame, RotSimPlayer } from './rotary-ui.js';
 import { readSketch, sketchImportDialog, sketchPathsFor } from './sketch-ui.js';
-import { watchErrors, logError } from './bugreport.js';
+import { watchErrors, logError, openBugReport } from './bugreport.js';
 import { startupUpdateCheck, manualUpdateCheck } from './update.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -1153,6 +1154,7 @@ async function importModel(file) {
   try {
     if (ext === 'stl') mesh = parseSTL(file.data);
     else if (ext === 'obj') mesh = parseOBJ(file.data);
+    else if (ext === 'dae') mesh = await parseDAE(file.data);   // Collada, z. B. aus SketchUp
     else if (['step', 'stp', 'iges', 'igs'].includes(ext)) mesh = await importStep(file.data, ext);
     else if (ext === 'dxf' || ext === 'svg') {
       // 2D-Zeichnung: im Fenster wählen, was daraus wird (Teil, Taschen, Platte); die Linien bleiben fürs Gravieren
@@ -2185,7 +2187,7 @@ async function loadProject(file) {
   toast(`Projekt „${p.name}“ geladen.`, 'ok');
 }
 async function openAny() {
-  const f = await window.fw.open({ kind: 'projekt', title: 'Öffnen', filters: [{ name: 'Projekte und Modelle', extensions: ['fwk', 'stl', 'obj', 'step', 'stp', 'iges', 'igs', 'dxf', 'svg'] }, { name: 'Alle Dateien', extensions: ['*'] }] });
+  const f = await window.fw.open({ kind: 'projekt', title: 'Öffnen', filters: [{ name: 'Projekte und Modelle', extensions: ['fwk', 'stl', 'obj', 'step', 'stp', 'iges', 'igs', 'dae', 'dxf', 'svg'] }, { name: 'Alle Dateien', extensions: ['*'] }] });
   if (!f) return;
   await openFile(f);
 }
@@ -2196,7 +2198,7 @@ async function openFile(f) {
   } catch (err) { console.error(err); toast('Öffnen fehlgeschlagen: ' + err.message, 'err', 8000); }
 }
 async function importDialog() {
-  const f = await window.fw.open({ kind: 'modell', title: 'Modell importieren', filters: [{ name: '3D-Modelle (STEP, STL, OBJ, IGES)', extensions: ['step', 'stp', 'stl', 'obj', 'iges', 'igs'] }, { name: '2D-Zeichnungen (DXF, SVG)', extensions: ['dxf', 'svg'] }] });
+  const f = await window.fw.open({ kind: 'modell', title: 'Modell importieren', filters: [{ name: '3D-Modelle (STEP, STL, OBJ, IGES, DAE)', extensions: ['step', 'stp', 'stl', 'obj', 'iges', 'igs', 'dae'] }, { name: '2D-Zeichnungen (DXF, SVG)', extensions: ['dxf', 'svg'] }] });
   if (f) await importModel(f);
 }
 function newProjectAction() {
@@ -2231,7 +2233,7 @@ function buildToolbar() {
       btn('neu', 'Neu', 'Neues Projekt', newProjectAction),
       btn('oeffnen', 'Öffnen', 'Projekt oder Modell öffnen (Strg+O)', openAny),
       btn('speichern', 'Speichern', 'Projekt speichern (Strg+S)', () => saveProject(false)),
-      btn('import', 'Importieren', 'Modell importieren: STEP, STL, OBJ, IGES', importDialog),
+      btn('import', 'Importieren', 'Modell importieren: STEP, STL, OBJ, IGES, DAE (Collada)', importDialog),
       h('div', { class: 'tbstack' }, ibtn('undo', 'Rückgängig (Strg+Z)', undo, 'tb-undo'), ibtn('redo', 'Wiederholen (Strg+Y)', redo, 'tb-redo'))),
     group('Einrichten',
       btn('rohteil', 'Rohteil', 'Modell, Rohteil, Nullpunkt und Genauigkeit einstellen', () => selectNode({ kind: 'setup' })),
@@ -2385,7 +2387,7 @@ export function refreshTree() {
   // Nächster Schritt
   const ns = (title, text, label, fn) => t.append(h('div', { class: 'nextstep' }, h('div', { class: 'ns-t' }, 'Nächster Schritt'), h('div', { class: 'ns-d' }, h('b', {}, title), ' – ', text), label ? h('button', { class: 'btn small primary', onclick: fn }, label) : null));
   const enabled = p.ops.filter(live);
-  if (!p.model) ns('Modell laden', 'STEP, STL, OBJ oder IGES importieren.', 'Importieren …', importDialog);
+  if (!p.model) ns('Modell laden', 'STEP, STL, OBJ, IGES oder DAE (Collada, z. B. aus SketchUp) importieren.', 'Importieren …', importDialog);
   else if (!p.ops.length && rotOn(p)) ns('Schruppen', 'Drehachse und Rundmaterial prüfen, dann adaptiv schruppen.', '+ Adaptiv 4-Achs', () => addOp('rotAdaptive'));
   else if (!p.ops.length) ns('Schruppen', 'Rohteil prüfen, dann eine adaptive Bearbeitung anlegen.', '+ Adaptiv', () => addOp('adaptive'));
   else if (enabled.some(o => opStatus(o) === 'rechnet')) ns('Rechnet …', 'Die Bahnen erscheinen schon während der Berechnung.', null);
@@ -2775,7 +2777,7 @@ function renderSetup(el) {
   // Modell
   const g1 = h('div', { class: 'grp' }, h('div', { class: 'gt' }, 'Modell'));
   if (!m) {
-    g1.append(h('div', { class: 'note' }, 'Noch kein Modell. Unterstützt: STEP/STP, STL, OBJ, IGES.'),
+    g1.append(h('div', { class: 'note' }, 'Noch kein Modell. Unterstützt: STEP/STP, STL, OBJ, IGES, DAE (Collada).'),
       h('div', { class: 'btnrow' }, h('button', { class: 'btn primary', onclick: importDialog }, 'Modell importieren …'), h('button', { class: 'btn', onclick: openAny }, 'Projekt öffnen …'), h('button', { class: 'btn', onclick: loadDemo }, 'Beispielteil')));
     // zuletzt geöffnete Projekte
     const rec = h('div', { class: 'grp' }, h('div', { class: 'gt' }, 'Zuletzt geöffnet'));
@@ -4791,6 +4793,22 @@ function buildViewControls() {
 
 // ---------------------------------------------------------------------------
 // Start
+// Ohne WebGL (fehlender oder alter Grafiktreiber, virtuelle Maschine ohne 3D-Beschleunigung) kann Frezari nichts zeichnen.
+// Dann eine klare Meldung statt eines leeren Fensters; „Fehler melden“ und die Update-Suche funktionieren trotzdem,
+// damit eine Korrektur den Nutzer auch erreicht.
+function noWebGL(err) {
+  logError?.(String(err?.message || err));
+  window.__fw = { noWebGL: true, S, SETTINGS, api: { startupUpdateCheck, manualUpdateCheck } };
+  $('#viewport').append(h('div', { id: 'no-webgl', class: 'nowebgl' },
+    h('h2', {}, '3D-Ansicht konnte nicht gestartet werden'),
+    h('p', {}, 'Frezari braucht WebGL (3D-Grafik über die Grafikkarte). Auf diesem Rechner ließ es sich nicht einschalten.'),
+    h('ul', {}, h('li', {}, 'Grafiktreiber aktualisieren und den Rechner neu starten.'),
+      h('li', {}, 'In einer virtuellen Maschine die 3D-Beschleunigung einschalten.'),
+      h('li', {}, 'Bleibt es so: bitte über „Fehler melden“ Bescheid geben.')),
+    h('div', { class: 'btnrow' }, h('button', { class: 'btn primary', id: 'nogl-bug', onclick: () => openBugReport() }, 'Fehler melden'),
+      h('button', { class: 'btn', id: 'nogl-update', onclick: () => manualUpdateCheck() }, 'Nach Updates suchen'))));
+  startupUpdateCheck();
+}
 async function init() {
   watchErrors();
   await loadSettings();
@@ -4800,7 +4818,8 @@ async function init() {
   window.fw?.onSaveAndClose?.(async () => { try { if (await saveProject(false)) window.fw.closeNow(); } catch (err) { toast('Speichern fehlgeschlagen: ' + err.message, 'err', 8000); } });
   S.project = newProject();
   S.nestOn = false; S.nestBack = null;
-  viewer = new Viewer($('#viewport'));
+  try { viewer = new Viewer($('#viewport')); }
+  catch (err) { noWebGL(err); return; }
   const themeNow = () => viewer.applyTheme(Object.assign({}, SETTINGS, { light: isLight() }));
   themeNow();
   onSettings(() => {
