@@ -9,6 +9,13 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 Nutzer: „bringe den neuen Release raus und ab da soll es automatisch funktionieren … mindestens einmal die Woche …
 auf allen Systemen Windows Mac Linux … prüfe auch, ob es wirklich funktioniert“. Vorher gefragt: Bekommen die 21
 Nutzer von 1.0.0 das mit? → Nein: Pakete 1.0.0 (gebaut 18.11.) haben die Update-Suche noch nicht (kam am 30.11.).
+- **ERGEBNIS: Release v1.1.0 veröffentlicht (01.12., 04:04 UTC, „Latest“)**, Lauf 46572304311 von main (Commit 30ae468):
+  alle 4 Paket-Jobs + release + alle 4 „Nachprüfen“-Jobs grün. Nachprüfen = Paket aus dem Release geladen wie ein
+  Nutzer: als 1.0.0 getarnt meldet es von selbst „Frezari 1.1.0 ist erschienen“ mit dem richtigen Paket, Download
+  HTTP 200; mit echter Version „1.1.0 ist die neueste Version“. WebGL + Grundtest auf Windows, Linux, Mac Apple-Chip;
+  Mac Intel (Prüfrechner ohne GPU): Start + klare Meldung + Update-Suche OK, Grundtest übersprungen.
+  Lokal vorher `npm test`: 2223 OK, 0 FEHLER. Die Prüf-Downloads erhöhen die Download-Zahlen um ein paar.
+  Ab 1.1.0 merken alle Nutzer neue Versionen selbst; die 1.0.0-Nutzer müssen 1.1.0 einmal von Hand holen.
 - **Update-Suche automatisch:** keine Frage mehr; `updateCheck` null (nie eingestellt) = an, false = aus (Schalter
   „Automatisch nach neuen Versionen suchen“). Beim Start und per Zeitgeber alle 3 h: suchen, wenn letzte Suche ≥ 1 Tag
   her → täglich, auch wenn Frezari tagelang offen bleibt. Erster Start (Sprache/Rundgang): erst nach 30 min.
