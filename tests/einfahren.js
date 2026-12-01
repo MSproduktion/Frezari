@@ -109,5 +109,39 @@ function check(ctx, S0, tool, m, op) {
   ok(r.info.levelZ.filter(z => Math.abs(z - (18 + op.stockAxial)) < 0.01).length === 1, `ebene Oberseite: genau eine Ebene auf Oberkante + Aufmaß (${r.info.levelZ.slice(0, 3).map(z => z.toFixed(2))} …)`);
 }
 
+// Nutzermeldung 01.12.2026 (Drohnenrahmen, Arme mit Gabel): Adaptiv rampte im Zickzack durch schon Geräumtes, obwohl
+// daneben Platz zum freien Absenken war. Der Bahnanfang lag genau auf der Grenze des erlaubten Bereichs (eine halbe
+// Zelle neben der letzten erlaubten Zellmitte) – dadurch fiel jede freie Stelle zum seitlichen Anfahren weg.
+// Vorher 10 Rampen (363 mm), deren Fräserkreis innen kein Material traf.
+{
+  const tri = [];
+  const box = (cx, cy, L, W, H, ang) => {
+    const c = Math.cos(ang), s = Math.sin(ang), P = (u, v, z) => [cx + u * c - v * s, cy + u * s + v * c, z];
+    const v = [P(-L / 2, -W / 2, 0), P(L / 2, -W / 2, 0), P(L / 2, W / 2, 0), P(-L / 2, W / 2, 0), P(-L / 2, -W / 2, H), P(L / 2, -W / 2, H), P(L / 2, W / 2, H), P(-L / 2, W / 2, H)];
+    for (const [a, b, d] of [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]]) tri.push(...v[a], ...v[b], ...v[d]);
+  };
+  for (let k = 0; k < 3; k++) { box(k * 18, 0, 4, 70, 6, 0); box(k * 18 - 4, 37, 3, 12, 6, Math.PI / 4); box(k * 18 + 4, 37, 3, 12, 6, -Math.PI / 4); }
+  const pos = new Float32Array(tri), mb = meshBounds(pos);
+  const { ctx, S0 } = setup(pos, { type: 'box', xmin: mb.xmin - 12, xmax: mb.xmax + 12, ymin: mb.ymin - 12, ymax: mb.ymax + 12, zmin: -10, zmax: 10 }, 0.18);
+  const T = Object.assign(defaultTool('flat', 3.175), { fluteLength: 17, stickout: 30 }), R = T.diameter / 2, g = ctx.grid;
+  const op = Object.assign(defaultOp('adaptive', T), { stepdown: 5, optimalLoad: 2, stockRadial: 0.05, stockAxial: 0.05, rampAngle: 10, helixDiameter: 2.86, helixMinDiameter: 0.64, finish: false, feed: 1500, rampFeed: 1500, linkFeed: 4000, plunge: 1500 });
+  const r = await computeOperation(ctx, op, T, S0.slice());
+  const S = S0.slice(), sim = new StockSim(g, S, toolProfile(T)), m = r.moves;
+  // Material über der Spitze im inneren Fräserkreis (0,25 mm vom Rand), Stand vor der Bewegung
+  const inner = (x, y, z) => { let mx = 0; const rc = Math.ceil(R / g.h) + 1, ci = Math.floor((x - g.x0) / g.h), cj = Math.floor((y - g.y0) / g.h);
+    for (let j = cj - rc; j <= cj + rc; j++) for (let i = ci - rc; i <= ci + rc; i++) if (Math.hypot(g.x0 + (i + 0.5) * g.h - x, g.y0 + (j + 0.5) * g.h - y) <= R - 0.25) mx = Math.max(mx, S[j * g.nx + i] - z);
+    return mx; };
+  let px = m[1], py = m[2], pz = m[3], run = null, air = 0, airL = 0;
+  for (let o = 0; o < m.length; o += STRIDE) {
+    const k = m[o]; if (k >= MOVE.THREAD) continue;
+    if (k === MOVE.RAMP) { run ||= { a: 0, L: 0 }; run.a = Math.max(run.a, inner(m[o + 1], m[o + 2], m[o + 3])); run.L += Math.hypot(m[o + 1] - px, m[o + 2] - py, m[o + 3] - pz); }
+    else if (run) { if (run.a <= 0.05) { air++; airL += run.L; } run = null; }
+    sim.segment(px, py, pz, m[o + 1], m[o + 2], m[o + 3], k); px = m[o + 1]; py = m[o + 2]; pz = m[o + 3];
+  }
+  ok(air === 0, `Gabel-Arme: keine Rampe durch schon Geräumtes (${air} Rampen, ${airL.toFixed(0)} mm) – daneben frei absenken, seitlich anfahren`);
+  const c = check(ctx, S0, T, m, op);
+  ok(c.plunge === 0 && c.fast === 0 && c.gouge === 0, `Gabel-Arme: kein senkrechtes Eintauchen (${c.plunge}), kein Eil-/Verbindungsgang ins Material (${c.fast}), nicht ins Modell (${c.gouge})`);
+}
+
 console.log(fails ? `${fails} FEHLER` : 'Einfahren-Test bestanden.');
 process.exit(fails ? 1 : 0);

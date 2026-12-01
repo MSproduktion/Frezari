@@ -1165,6 +1165,14 @@ async function opAdaptive(ctx, op, tool, Sin, cb) {
       }
       return true;
     };
+    // Punkt im erlaubten Bereich oder auf dessen Grenze (erlaubte Zellmitte höchstens 0,75 Zellen entfernt)
+    const nearA = (x, y) => {
+      const i = Math.floor(x), j = Math.floor(y);
+      if (i >= 0 && j >= 0 && i < g.nx && j < g.ny && A[j * g.nx + i]) return true;
+      for (let b = Math.floor(y - 1.25); b <= Math.floor(y + 0.25); b++) for (let a2 = Math.floor(x - 1.25); a2 <= Math.floor(x + 0.25); a2++)
+        if (a2 >= 0 && b >= 0 && a2 < g.nx && b < g.ny && A[b * g.nx + a2] && Math.abs(a2 + 0.5 - x) <= 0.75 && Math.abs(b + 0.5 - y) <= 0.75) return true;
+      return false;
+    };
     // Einfahren an (x0,y0) auf Höhe z, danach geht es entlang path (Weltpunkte [[x,y],…]) weiter:
     // 1. kein Material darüber -> im Freien absenken; 2. von einer freien Stelle daneben seitlich anfahren (wie
     // von außen ans Rohteil – schnell, keine Rampe nötig); 3. Zickzack-Rampe entlang der Bahn; 4. sonst senkrecht
@@ -1180,7 +1188,11 @@ async function opAdaptive(ctx, op, tool, Sin, cb) {
           const i = Math.floor(gx), j = Math.floor(gy);
           if (i < 0 || j < 0 || i >= g.nx || j >= g.ny || !A[j * g.nx + i]) continue;
           const lx = W(gx), ly = Wy(gy), zl = mv.enterHeight(lx, ly, z);
-          if (zl - hts.clr > z + 0.05 || !okSeg(gx, gy, gx0, gy0)) continue;
+          // Der Bahnanfang liegt oft genau auf der Grenze des erlaubten Bereichs (Wandbahn eine halbe Zelle neben der
+          // letzten erlaubten Zellmitte): das letzte Stück bis dorthin wie die Bahn selbst zulassen, sonst fiele jede freie
+          // Stelle daneben weg und es gäbe eine Zickzack-Rampe, wo man frei absenken und seitlich anfahren kann
+          const dl = Math.hypot(gx0 - gx, gy0 - gy), te = dl > 0.75 ? 1 - 0.75 / dl : 0;
+          if (zl - hts.clr > z + 0.05 || !okSeg(gx, gy, gx + (gx0 - gx) * te, gy + (gy0 - gy) * te) || !nearA(gx0, gy0)) continue;
           // am liebsten in Bahnrichtung zurück (dann geht es geradeaus weiter), sonst die nächste freie Stelle
           let dd = f; if (path && path.length > 1) { const tx = path[1][0] - x0, ty = path[1][1] - y0, tl = Math.hypot(tx, ty) || 1; dd -= 0.3 * (-(Math.cos(a * Math.PI / 8) * tx + Math.sin(a * Math.PI / 8) * ty) / tl); }
           if (dd < bestD) { bestD = dd; best = [lx, ly, zl]; }

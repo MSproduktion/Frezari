@@ -4,6 +4,34 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 
 ---
 
+## 01.12.2026 (2) – Drohnenrahmen: unnötige Zickzack-Rampen im Adaptiv, „1 mm zu tief“ geprüft
+
+Nutzer (Bild, Projekt `Drohnenrahmen-1505-Motor.fwk`, 8 Arme, Hartholz, T21 Ø3,175, Zustellung 5, opt. Last 2): „ein
+paar Mal durchs Material durchgefahren … an manchen Stellen unnötigerweise wieder Rampen“, später: „so einen Millimeter
+tiefer als es sollte … kann sein, dass das Holz gewölbt war“.
+- **Nachgemessen** (Skripte im Scratchpad: Einrichtung und Compute-Nachricht aus dem unsichtbaren Programm abgegriffen,
+  jede Bewegung gegen das mitlaufende Rohteil): keine Bauteilverletzung, kein Eilgang/keine Verbindung durch Material
+  (nur tangential am Rasterrand, ≤ 0,06 mm), kein Schnitt tiefer als 1,25 × Zustellung. **Tiefster Punkt = Unterkante
+  des Teils** (Rohteil-Oberkante −10 mm, Nullpunkt oben vorne links); nur Helix-Bohren −0,3 und Bohren −0,5 mm darunter
+  (eingestellter Durchbruch). 1 mm zu tief kommt also nicht aus dem Programm → Holz gewölbt/nicht plan aufgelegt oder
+  Antasten.
+- **Fehler gefunden:** 32 Zickzack-Rampen im Schruppen (je ~36 mm, zusammen 1,2 m Rampenvorschub), Fräserkreis innen
+  ohne Material, nur der Rand (0,1–0,8 mm) streift eine stehende Wand. Ursache `enterAt` Schritt 2 (seitlich von freier
+  Stelle anfahren): `okSeg` prüft die Strecke bis zum Bahnanfang im erlaubten Bereich A; der Bahnanfang (Wand-/Nachräumbahn)
+  liegt aber genau auf der Zellgrenze neben der letzten erlaubten Zellmitte → jede freie Stelle fiel weg (bei
+  Seitenaufmaß < 0,75 Zelle, hier 0,05 < 0,135). Jetzt: Strecke nur bis 0,75 Zellen vor dem Bahnanfang in A, Bahnanfang
+  selbst in A oder höchstens 0,75 Zellen neben einer erlaubten Zellmitte (`nearA`, wie die Bahn selbst).
+- Ergebnis am Projekt: 32 → 0 Rampen im Schruppen, Rampenweg 1255 → 73 mm (übrig: 4 echte Rampen im Schlichten in die
+  Gabel-Reste), Laufzeit 33,16 → 32,44 min, 123 697 → 115 302 Bewegungen; keine Verletzung, keine schnelle Bewegung durch
+  Material, größte seitliche Eindringtiefe weiter ≤ 2,1 mm (wie vorher).
+- Gesehen, nicht geändert: Schlichten taucht an 4 Stellen senkrecht 4 mm neben Restmaterial ein (Rand ≈ 0,25 mm im
+  Fräserkreis) – gewollte Regel „schmaler Rand ≤ ¼ R → senkrecht statt Rampe“ (17.10.).
+- Versucht und verworfen: Helix ohne Spirale, wenn innen frei – griff hier nie (die Rampen kamen aus `zigzagIn`).
+- GitHub (Nutzerwunsch: deutlich zeigen, dass KI-generiert): „About“-Text kürzer, beginnt mit „KI-generiert (Claude)“
+  (per `gh repo edit`, sofort sichtbar); README oben DE/EN ein Hinweis-Kasten „KI-generiert“.
+- Test: `tests/einfahren.js` „Gabel-Arme“ (3 Arme mit Gabel, Ø3,175, h 0,18): alter Code 10 Rampen/363 mm → FEHLER,
+  neu 0.
+
 ## 01.12.2026 – Release 1.1.0 mit automatischer Update-Suche, Pakete auf echten Rechnern gebaut und geprüft
 
 Nutzer: „bringe den neuen Release raus und ab da soll es automatisch funktionieren … mindestens einmal die Woche …
