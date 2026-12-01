@@ -1,0 +1,129 @@
+# Pakete bauen, auf echten Rechnern prüfen und als Release veröffentlichen (nur von Hand gestartet: Actions → Release).
+#  1. paket:       je System auf einem echten GitHub-Rechner (Windows, macOS Apple-Chip, macOS Intel, Linux) bauen,
+#                  entpacken, unsichtbar starten: Oberflächen-Grundtest + echte Update-Suche gegen die GitHub-API.
+#  2. release:     nur wenn „veroeffentlichen“ angehakt und alle vier Pakete bestanden: Release v<package.json version>.
+#  3. nachpruefen: jedes Paket aus dem veröffentlichten Release herunterladen wie ein Nutzer und prüfen, dass eine
+#                  ältere Version (1.0.0) die neue meldet und die neue sich als „neueste“ erkennt.
+# Sicherheit: nur Auslöser workflow_dispatch (nur Leute mit Schreibrecht), Schreibrecht nur im Schritt „release“,
+# Aktionen auf feste Versionen (Commit-SHA) gepinnt.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      veroeffentlichen:
+        description: 'Nach bestandenen Prüfungen als Release veröffentlichen'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  paket:
+    name: Paket ${{ matrix.ziel }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ziel: linux-x64, os: ubuntu-24.04, datei: Frezari-Linux-x64.tar.gz }
+          - { ziel: win-x64, os: windows-2025, datei: Frezari-Windows-x64.zip }
+          - { ziel: mac-arm64, os: macos-15, datei: Frezari-macOS-Apple-Chip.zip }
+          - { ziel: mac-x64, os: macos-15-intel, datei: Frezari-macOS-Intel.zip }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: resedit (Symbol und Versionsangaben der Windows-.exe)
+        if: matrix.ziel == 'win-x64'
+        run: npm install --no-save --no-audit --no-fund resedit@2.0.3
+      # Ubuntu 24.04 sperrt Benutzer-Namensräume, die Electrons Sandbox braucht (bekannte Einstellung für CI)
+      - if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Paket bauen
+        run: node tools/paket/bauen.mjs --ziel=${{ matrix.ziel }}
+      - name: Paket prüfen (entpacken, starten, Grundtest, echte Update-Suche)
+        run: node tools/paket/pruefen.mjs --archiv=dist/${{ matrix.datei }} --vorher
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.datei }}
+          path: dist/${{ matrix.datei }}
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  release:
+    needs: paket
+    if: inputs.veroeffentlichen
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: v
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          ls -la dist
+          sed "s/{V}/$V/g" tools/paket/release-notes.md > notes.md
+          gh release create "v$V" dist/Frezari-* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Frezari $V" --notes-file notes.md --latest
+
+  nachpruefen:
+    name: Nachprüfen ${{ matrix.datei }}
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, datei: Frezari-Linux-x64.tar.gz }
+          - { os: windows-2025, datei: Frezari-Windows-x64.zip }
+          - { os: macos-15, datei: Frezari-macOS-Apple-Chip.zip }
+          - { os: macos-15-intel, datei: Frezari-macOS-Intel.zip }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Paket aus dem Release herunterladen (wie ein Nutzer)
+        env:
+          V: ${{ needs.release.outputs.version }}
+        run: curl -fL --retry 5 -o "${{ matrix.datei }}" "https://github.com/${GITHUB_REPOSITORY}/releases/download/v$V/${{ matrix.datei }}"
+      - name: Paket prüfen (ältere Version meldet die neue, neue gilt als neueste)
+        run: node tools/paket/pruefen.mjs --archiv=${{ matrix.datei }} --nachher=${{ needs.release.outputs.version }}

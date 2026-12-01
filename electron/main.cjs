@@ -99,6 +99,9 @@ function assetFor(assets) {
     : process.platform === 'linux' && process.arch === 'x64' ? /linux.*x64/i : null;
   return want ? (assets || []).find(a => want.test(String(a?.name || ''))) || null : null;
 }
+// fertiges Paket? app.isPackaged schaut nur auf den Dateinamen (≠ „electron“) – im Mac-Paket heißt die Programmdatei
+// aber weiter „Electron“. Darum zusätzlich: nicht über die Electron-Startseite (`electron .`, process.defaultApp) gestartet.
+function isPackaged() { return app.isPackaged || !process.defaultApp; }
 let lastUpdate = null;   // letzte gefundene neue Version: nur diese Adressen darf die Oberfläche öffnen lassen
 async function checkUpdate() {
   if (!UPDATE_REPO) return { status: 'off' };
@@ -121,7 +124,8 @@ async function checkUpdate() {
   // neueste veröffentlichte Version (Entwürfe nie; Vorabversionen zählen, solange es nur solche gibt)
   const rel = (Array.isArray(list) ? list : []).filter(x => x && !x.draft && parseVer(x.tag_name) && ok(x.html_url))
     .sort((a, b) => (newerVer(a.tag_name, b.tag_name) ? -1 : newerVer(b.tag_name, a.tag_name) ? 1 : 0))[0];
-  const current = app.getVersion();
+  // Tests am fertigen Paket (CI): FW_TEST_VERSION spielt eine ältere eigene Version vor, um die echte Antwort von GitHub zu prüfen
+  const current = TEST && parseVer(process.env.FW_TEST_VERSION) ? String(process.env.FW_TEST_VERSION) : app.getVersion();
   if (!rel || !newerVer(rel.tag_name, current)) { lastUpdate = null; return { status: 'current', current, latest: rel ? String(rel.tag_name).replace(/^v/, '') : null }; }
   const a = assetFor(rel.assets);
   lastUpdate = { page: rel.html_url, file: a && ok(a.browser_download_url) ? a.browser_download_url : null };
@@ -289,13 +293,13 @@ app.whenReady().then(() => {
   handle('fw:openPostsFolder', async () => { shell.openPath(userDir('posts')); return userDir('posts'); });
   handle('fw:openDataFolder', async () => { shell.openPath(userDir()); return userDir(); });
   handle('fw:startFile', async () => {
-    const a = process.argv.slice(app.isPackaged ? 1 : 2).find(x => /\.(fwk|stl|obj|step|stp|iges|igs)$/i.test(x));
+    const a = process.argv.slice(isPackaged() ? 1 : 2).find(x => /\.(fwk|stl|obj|step|stp|iges|igs)$/i.test(x));
     if (!a || !fs.existsSync(a)) return null;
     return readFileObj(a);
   });
   // Fehler melden: Version und System für das Formular
   handle('fw:appInfo', () => ({ version: app.getVersion(), platform: process.platform, arch: process.arch, osRelease: os.release(),
-    electron: process.versions.electron, chrome: process.versions.chrome, repo: REPO_URL, packaged: app.isPackaged || (!!TEST && !!process.env.FW_TEST_PACKAGED), updates: !!UPDATE_REPO }));
+    electron: process.versions.electron, chrome: process.versions.chrome, repo: REPO_URL, packaged: isPackaged() || (!!TEST && !!process.env.FW_TEST_PACKAGED), updates: !!UPDATE_REPO }));
   // Nach neuen Versionen suchen; öffnen nur die Adressen der zuletzt gefundenen Version (Paket oder Release-Seite)
   handle('fw:updateCheck', () => checkUpdate());
   handle('fw:updateOpen', (e, what) => {

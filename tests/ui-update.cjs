@@ -1,4 +1,4 @@
-// Nach neuen Versionen suchen: Frage beim Start, Hinweis mit Versionshinweisen, Herunterladen öffnet nur das Paket aus
+// Nach neuen Versionen suchen: automatisch beim Start und alle 3 h (Zeitgeber), Hinweis mit Versionshinweisen, Herunterladen öffnet nur das Paket aus
 // dem Release (nie fremde Adressen), Überspringen, einmal am Tag, Fehlerfälle. Statt GitHub liest der Hauptprozess im
 // Testmodus eine Datei mit derselben Antwort wie die API (FW_UPDATE_FEED); „fertiges Paket“ spielt FW_TEST_PACKAGED.
 const fs = require('node:fs');
@@ -35,13 +35,10 @@ module.exports = async (win, app) => {
     await js(`(__fw.SETTINGS.updateCheck = null, __fw.api.startupUpdateCheck())`); await wait(500);
     ok(!(await js(`!!document.getElementById('upd-ask-yes')`)), 'Start aus dem Quellcode: keine Frage, keine Anfrage');
     process.env.FW_TEST_PACKAGED = '1';
-    // 1. Start als Paket: einmalige Frage, nichts gesendet, bis „Ja“
+    // 1. Start als Paket, nie eingestellt: sucht von selbst (keine Frage), meldet die neue Version
     await js(`__fw.api.startupUpdateCheck()`);
-    ok(await until(`!!document.getElementById('upd-ask-yes')`), 'Paket, noch nicht gefragt: Frage „nach neuen Versionen suchen?“ erscheint');
-    ok(!(await js(`!document.getElementById('modal').hidden && !!document.getElementById('upd-file')`)), 'vor der Antwort kein Hinweis (nichts abgefragt)');
-    await js(`document.getElementById('upd-ask-yes').click()`);
-    ok(await until(`!!document.getElementById('upd-file') && !document.getElementById('modal').hidden`), '„Ja“: neue Version wird gemeldet');
-    ok((await st('updateCheck')) === true, 'Antwort gespeichert (updateCheck = an)');
+    ok(await until(`!!document.getElementById('upd-file') && !document.getElementById('modal').hidden`), 'Paket, nie eingestellt: sucht automatisch und meldet die neue Version');
+    ok(!(await js(`!!document.getElementById('upd-ask-yes')`)), 'keine Frage vorher (Suche ist von Anfang an an)');
     const title = await js(`document.querySelector('#modal .mh, #modal h2, #modal .title')?.textContent || document.getElementById('modal').textContent.slice(0, 80)`);
     ok(/1\.2\.0/.test(title) && !/5\.0\.0|9\.0\.0/.test(await js(`document.getElementById('modal').textContent`)), `neueste echte Version 1.2.0 (Entwurf und fremde Seite übergangen): „${title.trim().slice(0, 40)}“`);
     ok(await js(`(() => { const n = document.getElementById('upd-notes'); return !!n && n.children.length === 0 && n.textContent.includes('<img') && !window.__xss; })()`), 'Versionshinweise nur als Text (HTML darin bleibt wirkungslos)');
@@ -81,10 +78,25 @@ module.exports = async (win, app) => {
     ok(await until(`[...document.querySelectorAll('#toast .tmsg')].some(t => /Keine Verbindung/.test(t.textContent))`), 'keine Verbindung: verständliche Meldung, kein Absturz');
     feed(rel);
     await js(`(__fw.SETTINGS.updateCheck = false, __fw.SETTINGS.updateNext = 0, __fw.SETTINGS.updateSkip = '', __fw.api.startupUpdateCheck())`); await wait(800);
-    ok(await js(`document.getElementById('modal').hidden && !document.getElementById('upd-ask-yes')`), 'abgeschaltet: beim Start weder Frage noch Hinweis');
+    ok(await js(`document.getElementById('modal').hidden && !document.getElementById('upd-ask-yes')`), 'abgeschaltet: beim Start kein Hinweis');
+    // Schalter in den Einstellungen: nie eingestellt = an, Ausschalten wirkt, Einschalten wieder
+    await js(`(__fw.SETTINGS.updateCheck = null)`);
+    await js(`document.querySelector('#tb-settings').click()`); await wait(400);
+    ok(await until(`document.getElementById('set-update')?.checked === true`, 3000), 'Einstellungen: Schalter ist von Anfang an an');
+    await js(`(() => { const e = document.getElementById('set-update'); e.checked = false; e.onchange(); })()`);
+    ok((await st('updateCheck')) === false, 'Schalter aus: gespeichert (updateCheck = aus)');
+    await closeModal();
+    // Zeitgeber: sucht auch, wenn Frezari lange offen bleibt (alle 3 h prüfen, ob die letzte Suche ≥ 1 Tag her ist)
+    ok(/setInterval\(\(\) => startupUpdateCheck\(\), 3 \* 3600 \* 1000\)/.test(fs.readFileSync(path.join(__dirname, '..', 'src/ui/update.js'), 'utf8')), 'Zeitgeber alle 3 h eingerichtet');
+    await js(`(__fw.SETTINGS.updateCheck = true, __fw.SETTINGS.updateNext = Date.now() - 1, __fw.SETTINGS.updateSkip = '')`);
+    await js(`__fw.api.startupUpdateCheck()`);
+    ok(await until(`!!document.getElementById('upd-file') && !document.getElementById('modal').hidden`), 'fällige Suche (Tag vorbei) meldet wieder');
+    await js(`__fw.api.startupUpdateCheck()`); await wait(500);
+    ok(await js(`document.querySelectorAll('#upd-file').length === 1`), 'zweiter Durchlauf öffnet den Hinweis nicht doppelt');
+    await closeModal();
     // Einstellungen → Allgemein: Schalter und Knopf
     await js(`document.querySelector('#tb-settings').click()`); await wait(400);
-    ok(await until(`!!document.getElementById('set-update') && !!document.getElementById('set-update-now')`, 3000), 'Einstellungen: Schalter „Beim Start nach neuen Versionen suchen“ und „Jetzt nach Updates suchen“');
+    ok(await until(`!!document.getElementById('set-update') && !!document.getElementById('set-update-now')`, 3000), 'Einstellungen: Schalter „Automatisch nach neuen Versionen suchen“ und „Jetzt nach Updates suchen“');
     await closeModal();
     // Hilfe: Knopf vorhanden
     await js(`document.querySelector('#tb-hilfe').click()`); await wait(400);

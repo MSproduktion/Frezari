@@ -1,0 +1,16 @@
+Frezari – CAM für 3- und 4-Achs-Fräsen (Testversion für Linux, 64 Bit, x86_64)
+
+Starten: „Frezari starten.sh“ doppelklicken (falls gefragt: „Ausführen“ bzw. „Als Programm ausführen“) oder im
+Terminal in diesem Ordner eingeben:
+    ./"Frezari starten.sh"
+Den ganzen Ordner zusammen lassen (nicht nur einzelne Dateien herauskopieren).
+
+Das Startskript erkennt Systeme wie Ubuntu ab 24.04, die Electron-Programmen den eigenen Schutzraum verbieten, und
+startet Frezari dort ohne Chromium-Sandbox. Frezari lädt nur seine eigenen Dateien, keine Webseiten.
+
+Einstellungen und Fräser liegen in ~/.config/Frezari.
+Beim allerersten Start fragt Frezari zuerst nach der Sprache (Deutsch / English), danach zeigt ein kurzer
+Rundgang, welcher Bereich wofür ist (später: Hilfe → „Rundgang starten“).
+
+Neue Versionen: Frezari sucht von selbst einmal am Tag nach Updates und zeigt dann einen Hinweis mit Download-Knopf
+(abschaltbar unter Einstellungen → Allgemein; gesendet wird nur die Anfrage an GitHub, nichts von deinen Daten).

@@ -25,7 +25,7 @@ export const DEFAULT_SETTINGS = {
   simHigh: false,             // Simulation: hohe Auflösung des Rohteils (mehr Rechenleistung)
   measSnap: { corner: true, mid: true, circle: true, edge: true, stock: true },   // Messen: worauf eingerastet wird
   showLift: true,             // Reiter „Höhen“: Ebene der Sicherheits-/Abhebehöhe im Bild
-  updateCheck: null,          // beim Start nach neuen Versionen suchen: null = noch nicht gefragt, true/false = Antwort
+  updateCheck: null,          // automatisch nach neuen Versionen suchen: null = nie eingestellt (gilt als an), true/false = Schalter
   updateNext: 0,              // frühestens dann wieder nachsehen (ms seit 1970)
   updateSkip: '',             // diese Version nicht mehr melden („Diese Version überspringen“)
 };

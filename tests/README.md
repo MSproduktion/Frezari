@@ -139,7 +139,8 @@ Nach jeder bestandenen Gruppe merkt sich `tests/auswahl.js`, was sie benutzt hat
 | `ui-pick.cjs` | Nullpunkt antippen (Kreismitte an Rand, Wand, Bohrung; Schnittpunkt zweier Kanten) |
 | `ui-backlash.cjs` | Umkehrspiel im NC-Fenster |
 | `ui-fehler-melden.cjs` | Fehler melden (GitHub-Formular vorausgefüllt, ohne Ordnerpfade) und Abschottung: Sandbox, CSP, Links, Navigation, Dateizugriff (mit `FW_TEST_STRICT=1`) |
-| `ui-update.cjs` | Nach neuen Versionen suchen: Frage beim Start, Hinweis mit Versionshinweisen (nur Text), Herunterladen öffnet nur das Paket aus dem Release, überspringen, einmal am Tag, keine Verbindung (Quelle `FW_UPDATE_FEED`, Paket gespielt mit `FW_TEST_PACKAGED`) |
+| `ui-update.cjs` | Nach neuen Versionen suchen: automatisch beim Start (ohne Frage), Zeitgeber alle 3 h, Schalter, Hinweis mit Versionshinweisen (nur Text), Herunterladen öffnet nur das Paket aus dem Release, überspringen, einmal am Tag, keine Verbindung (Quelle `FW_UPDATE_FEED`, Paket gespielt mit `FW_TEST_PACKAGED`) |
+| `paket-update.cjs` | Nur am **fertigen Paket** (über `tools/paket/pruefen.mjs`, auf GitHub im Ablauf „Release“ auf echtem Windows, macOS und Linux): erkennt sich als Paket, sucht beim Start von selbst über die echte GitHub-API, meldet die neueste Version mit dem Paket für genau dieses System, Download erreichbar. Nicht Teil von `npm test`. |
 | `ui-helix.cjs` | Helix-Bohrung und Einrichteblatt |
 | `ui-gravur.cjs` | 2D-Import, Gravieren, Laser, Werkzeugleiste passt |
 | `ui-nest.cjs` | Negativ-Aufnahme (anlegen, Adaptiv, Wechsel, Speichern/Laden) |

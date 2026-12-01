@@ -283,12 +283,15 @@ Die Adresse des Repos steht nur in `package.json` („bugs“). Die Feld-ids im 
 
 Wie bei SolidCraft oder PrusaSlicer: Frezari meldet neue Versionen, lädt und installiert aber nichts selbst.
 
-- **Beim ersten Start des fertigen Pakets** (nicht beim Start aus dem Quellcode) fragt eine Meldung unten:
-  „Soll Frezari beim Start nach neuen Versionen suchen?“ – **Ja** / **Nein**. Ohne Antwort kommt die Frage beim
-  nächsten Start wieder; bis dahin geht nichts ins Internet. Änderbar unter Einstellungen → Allgemein.
-- **An**: höchstens einmal am Tag fragt Frezari `api.github.com` nach den Releases des Repos aus `package.json`
-  („updateRepo“). Gesendet wird nur diese Anfrage (kein Projekt, keine Nutzerdaten). Ohne Anmeldung erlaubt GitHub
-  60 Anfragen je Stunde und Internetanschluss; ist das erreicht, wird es später erneut versucht.
+- **Automatisch** (seit 1.1.0, Wunsch des Nutzers 01.12.2026): Das fertige Paket (nicht der Start aus dem Quellcode)
+  sucht beim Start und danach alle 3 Stunden, ob die letzte Suche mindestens einen Tag her ist – also einmal am Tag,
+  auch wenn Frezari tagelang offen bleibt. Keine Frage vorher. Beim allerersten Start (Sprache, Rundgang) erst nach
+  30 Minuten. Abschalten: Einstellungen → Allgemein → „Automatisch nach neuen Versionen suchen“.
+- Gefragt wird `api.github.com` nach den Releases des Repos aus `package.json` („updateRepo“). Gesendet wird nur diese
+  Anfrage (kein Projekt, keine Nutzerdaten). Ohne Anmeldung erlaubt GitHub 60 Anfragen je Stunde und
+  Internetanschluss; ist das erreicht, wird es später erneut versucht. Ohne Verbindung: in einer Stunde wieder.
+- „Fertiges Paket“ erkennt Frezari an `app.isPackaged` **oder** daran, dass es nicht über `electron .` gestartet wurde
+  (`process.defaultApp`): Im Mac-Paket heißt die Programmdatei weiter „Electron“, dort wäre `app.isPackaged` falsch.
 - **Neue Version**: Fenster mit Versionsnummer, „Was ist neu“ (Release-Text, nur als Text angezeigt) und den Knöpfen
   **Herunterladen** (öffnet das Paket für dieses System im Browser: Windows-ZIP, Mac Apple-Chip/Intel, Linux), **Release-Seite**,
   **Später**, **Diese Version überspringen** (erst die nächste neuere wird wieder gemeldet).
@@ -306,6 +309,21 @@ Regeln für Releases, damit es funktioniert:
   (`fw:updateOpen`), nie eine Adresse aus der Oberfläche.
 
 Test: `tests/ui-update.cjs` (Quelle `FW_UPDATE_FEED` statt GitHub, fertiges Paket gespielt mit `FW_TEST_PACKAGED`).
+
+### Pakete bauen und veröffentlichen (seit 1.1.0)
+
+- `node tools/paket/bauen.mjs --ziel=linux-x64|win-x64|mac-arm64|mac-x64` baut ein Paket nach `dist/`: Electron-Original
+  von GitHub (SHA256 gegen SHASUMS256.txt geprüft), Programmdateien laut `build.files` nach `resources/app`,
+  umbenennen, Symbol und Versionsangaben (Windows: npm `resedit@2.0.3`; Mac: `plutil`, Ad-hoc-Unterschrift mit
+  `codesign --deep`, nur auf einem Mac), LIESMICH aus `tools/paket/*.txt`.
+- `node tools/paket/pruefen.mjs --archiv=dist/… --vorher` entpackt das Paket, startet es unsichtbar und prüft
+  Grundtest (`tests/ui-smoke.cjs`) und die **echte** Update-Suche (`tests/paket-update.cjs`, ohne Testquelle,
+  eigene Version als 0.0.1 vorgespielt über `FW_TEST_VERSION`). `--nachher=1.1.0` prüft nach dem Veröffentlichen.
+- **Release:** Versionsnummer in `package.json`/`package-lock.json` erhöhen, `tools/paket/release-notes.md`
+  („Neu in {V}“) anpassen, pushen, dann auf GitHub Actions → **Release** → „Run workflow“ mit Haken
+  „veroeffentlichen“ (oder `gh workflow run release.yml -f veroeffentlichen=true`). Der Ablauf baut auf echten Rechnern
+  (Windows, macOS Apple-Chip, macOS Intel, Linux), prüft dort, veröffentlicht nur, wenn alle vier bestehen, lädt
+  danach jedes Paket aus dem Release herunter und prüft, dass Version 1.0.0 die neue meldet.
 
 ## Abschottung gegen fremde Dateien (seit 19.11.2026)
 
@@ -1693,5 +1711,5 @@ Rohteil nach den Operationen davor (wird veraltet, wenn sich eine davon ändert)
 | `src/ui/i18n.js`, `i18n-en.js` | Sprache: Deutsch im Code, englisches Wörterbuch (`{0}` = Platzhalter) |
 | `src/ui/settings.js` | Programmeinstellungen |
 | `src/ui/bugreport.js` | Fehler melden: Fenster, letzte Fehlermeldungen (ohne Pfade); die GitHub-Adresse baut `fw:report` in `electron/main.cjs` |
-| `src/ui/update.js` | Nach neuen Versionen suchen: Frage, Hinweis, Knöpfe; die Anfrage an GitHub macht `fw:updateCheck` in `electron/main.cjs` |
+| `src/ui/update.js` | Nach neuen Versionen suchen: automatisch (Start + Zeitgeber), Hinweis, Knöpfe; die Anfrage an GitHub macht `fw:updateCheck` in `electron/main.cjs` |
 | `src/ui/diagrams.js`, `tooldraw.js` | Erklärzeichnungen zu Werten und Fräsermaßen |

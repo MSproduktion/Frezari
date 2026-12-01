@@ -1,0 +1,22 @@
+Frezari – CAM für 3- und 4-Achs-Fräsen (Testversion für macOS 13 oder neuer, {MACCHIP})
+
+Installieren: „Frezari.app“ in den Ordner „Programme“ ziehen.
+
+Erster Start: Frezari ist nicht bei Apple angemeldet. macOS blockiert es deshalb beim ersten Öffnen
+(Meldung: „Frezari“ kann nicht geöffnet werden, oder: ist beschädigt). So gibst du es einmalig frei:
+  1. Das Programm „Terminal“ öffnen (Programme → Dienstprogramme → Terminal).
+  2. Diese Zeile eingeben und Enter drücken:
+         xattr -cr /Applications/Frezari.app
+  3. Frezari ganz normal öffnen.
+Startet es danach immer noch nicht, zusätzlich diese Zeile eingeben (unterschreibt das Programm auf deinem Mac neu):
+         codesign --force --deep --sign - /Applications/Frezari.app
+
+Statt Strg geht auf dem Mac auch die Befehlstaste ⌘ (⌘Z, ⌘S, ⌘O, ⌘,).
+Mit dem Trackpad: zwei Finger = zoomen, ⌘ + Klicken und Ziehen = Ansicht drehen.
+
+Einstellungen und Fräser liegen in ~/Library/Application Support/Frezari.
+Beim allerersten Start fragt Frezari zuerst nach der Sprache (Deutsch / English), danach zeigt ein kurzer
+Rundgang, welcher Bereich wofür ist (später: Hilfe → „Rundgang starten“).
+
+Neue Versionen: Frezari sucht von selbst einmal am Tag nach Updates und zeigt dann einen Hinweis mit Download-Knopf
+(abschaltbar unter Einstellungen → Allgemein; gesendet wird nur die Anfrage an GitHub, nichts von deinen Daten).

@@ -88,6 +88,13 @@ Frezari fragt nach der Sprache, danach zeigt ein kurzer Rundgang, wo was ist. Zu
 eigene Datei: **Beispielteil laden**. Einstellungen und Fräser liegen unter Windows in `%APPDATA%\Frezari`, unter
 macOS in `~/Library/Application Support/Frezari` und unter Linux in `~/.config/Frezari`.
 
+### Neue Versionen
+
+Ab Version 1.1.0 sucht Frezari von selbst einmal am Tag nach neuen Versionen und zeigt dann einen Hinweis mit
+**Herunterladen**. Gesendet wird nur die Anfrage an GitHub, nichts von deinen Daten. Abschalten: Einstellungen →
+Allgemein. Zum Aktualisieren den alten Programmordner (bzw. `Frezari.app`) durch den neuen ersetzen; Projekte, Fräser
+und Einstellungen bleiben erhalten.
+
 ## Dein erstes Teil in 7 Schritten
 
 Zeigst du mit der Maus auf eine Einstellung, erklärt ein kleines Fenster, was sie bewirkt.
@@ -345,6 +352,12 @@ On the first start Frezari downloads its packages from the internet once (a few 
 Frezari asks for the language, then a short tour shows where everything is. You don't need your own file to try it:
 **Load sample part**. Settings and cutters are stored in `%APPDATA%\Frezari` on Windows,
 `~/Library/Application Support/Frezari` on macOS and `~/.config/Frezari` on Linux.
+
+### New versions
+
+From version 1.1.0 on, Frezari checks for new versions once a day by itself and then shows a notice with
+**Download**. Only the request to GitHub is sent, none of your data. To switch it off: Settings → General. To update,
+replace the old program folder (or `Frezari.app`) with the new one; projects, cutters and settings are kept.
 
 ## Your first part in 7 steps
 

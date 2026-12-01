@@ -62,7 +62,10 @@ HANDBUCH, geprüft von `tests/ui-fehler-melden.cjs`) bleibt bestehen:
 - Kein `sandbox: false`, kein `unsafe-inline`/`unsafe-eval`/`data:` in `script-src`, kein `innerHTML` mit Text
   aus Projekten, Modellen oder Dateinamen (dafür `h()` mit Textknoten).
 - Frezari sendet nichts von allein ins Internet. „Fehler melden“ öffnet nur den Browser; kein Zugangsschlüssel im Code.
-  Einzige Ausnahme: die Update-Suche (`fw:updateCheck`), nur nach Zustimmung und nur die Anfrage an die GitHub-API.
+  Einzige Ausnahme: die Update-Suche (`fw:updateCheck`): im fertigen Paket automatisch einmal am Tag (Wunsch des
+  Nutzers, abschaltbar unter Einstellungen → Allgemein), nur die Anfrage an die GitHub-API.
+- Pakete nur mit `tools/paket/bauen.mjs` bauen, Releases nur über den Ablauf `.github/workflows/release.yml`
+  (baut und prüft auf echtem Windows, macOS und Linux; HANDBUCH „Pakete bauen und veröffentlichen“).
 
 ### Oberfläche und Texte
 

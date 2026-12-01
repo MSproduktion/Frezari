@@ -4,6 +4,33 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 
 ---
 
+## 01.12.2026 – Release 1.1.0 mit automatischer Update-Suche, Pakete auf echten Rechnern gebaut und geprüft
+
+Nutzer: „bringe den neuen Release raus und ab da soll es automatisch funktionieren … mindestens einmal die Woche …
+auf allen Systemen Windows Mac Linux … prüfe auch, ob es wirklich funktioniert“. Vorher gefragt: Bekommen die 21
+Nutzer von 1.0.0 das mit? → Nein: Pakete 1.0.0 (gebaut 18.11.) haben die Update-Suche noch nicht (kam am 30.11.).
+- **Update-Suche automatisch:** keine Frage mehr; `updateCheck` null (nie eingestellt) = an, false = aus (Schalter
+  „Automatisch nach neuen Versionen suchen“). Beim Start und per Zeitgeber alle 3 h: suchen, wenn letzte Suche ≥ 1 Tag
+  her → täglich, auch wenn Frezari tagelang offen bleibt. Erster Start (Sprache/Rundgang): erst nach 30 min.
+  Hinweis wird nicht doppelt geöffnet. AGENTS-Regel „nur nach Zustimmung“ entsprechend geändert.
+- **Gefundener Fehler Mac:** `app.isPackaged` prüft nur den Dateinamen (≠ „electron“); im Mac-Paket heißt die
+  Programmdatei weiter „Electron“ → die Update-Suche wäre auf dem Mac NIE gelaufen. Jetzt `isPackaged()` =
+  `app.isPackaged || !process.defaultApp` (auch für Startdatei-Argumente).
+- **Pakete:** alte Bau-Skripte (Scratchpad) waren weg → neu `tools/paket/bauen.mjs` (Electron 44.7.0 laden, SHA256
+  prüfen, build.files → resources/app, Linux/Windows/Mac umbenennen, Windows-Symbol+Versionsinfo per resedit 2.0.3,
+  Mac plutil + `codesign --force --deep --sign -` + `--verify --strict`, ditto). LIESMICH/Startskript/Mac-Symbol aus
+  den 1.0.0-Paketen übernommen (`tools/paket/*.txt`, `frezari-starten.sh`, `assets/frezari.icns`), Zeile zu Updates
+  ergänzt. Dateiliste Linux/Windows = 1.0.0 (verglichen; default_app.asar-Rest gefunden und entfernt).
+- **Prüfung am Paket:** `tests/paket-update.cjs` + `tools/paket/pruefen.mjs`: entpacken, unsichtbar starten,
+  ui-smoke, echte Update-Suche ohne Testquelle (`FW_TEST_VERSION` spielt ältere eigene Version vor), Hinweis kommt
+  von selbst, nennt das Paket für dieses System, „Herunterladen“ = richtige Adresse, HEAD auf den Download = 200.
+  Lokal am Linux-Paket: alles bestanden (meldet 1.0.0 + Frezari-Linux-x64.tar.gz 129 MB; echte 1.1.0 = neueste).
+- **GitHub-Ablauf `.github/workflows/release.yml`** (nur von Hand): baut auf ubuntu-24.04, windows-2025, macos-15
+  (Apple-Chip), macos-15-intel, prüft dort, veröffentlicht nur bei 4× grün, lädt danach jedes Paket aus dem Release
+  und prüft „1.0.0 meldet die neue, neue gilt als neueste“. Release-Text `tools/paket/release-notes.md` ({V}).
+- Version 1.1.0 (package.json/-lock). README DE/EN „Neue Versionen“, HANDBUCH (automatisch + Pakete bauen), tests/README.
+- Hinweis: Prüf-Downloads (HEAD/Download in den Prüfungen) zählen evtl. in GitHubs Download-Zahlen mit.
+
 ## 30.11.2026 (6) – Mehrere Teile: jedes zweite Teil um 180° drehen, Abstand am echten Umriss
 
 Nutzer (Bild: 4 schmale Teile mit Gabelkopf oben und Ring unten nebeneinander): „nicht effizient … Funktion, die die

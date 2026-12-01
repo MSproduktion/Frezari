@@ -2,7 +2,7 @@
   "name": "frezari",
   "productName": "Frezari",
   "desktopName": "frezari.desktop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "3-Achs-CAM mit adaptivem Ausräumen, Restmaterial, Simulation und Postprozessoren (Carvera Air)",
   "main": "electron/main.cjs",
   "type": "module",

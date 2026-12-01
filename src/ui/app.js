@@ -4893,8 +4893,8 @@ async function init() {
     }
     startTour();
   }
-  // nach neuen Versionen suchen (fragt beim ersten Mal; nicht während des ersten Starts mit Rundgang)
-  if (!first) startupUpdateCheck();
+  // automatisch nach neuen Versionen suchen; beim allerersten Start (Sprache, Rundgang) erst nach 30 Minuten
+  if (!first) startupUpdateCheck(); else setTimeout(() => startupUpdateCheck(), 30 * 60 * 1000);
 }
 init();
 

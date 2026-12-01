@@ -1,6 +1,6 @@
 // Nach neuen Versionen suchen (wie SolidCraft, PrusaSlicer): Der Hauptprozess fragt die öffentlichen GitHub-Releases,
 // hier nur Frage, Hinweis und Knöpfe. Frezari lädt und installiert nichts selbst – „Herunterladen“ öffnet das Paket für
-// dieses System im Browser. Ohne Zustimmung (Einstellung updateCheck) geht beim Start keine Anfrage hinaus.
+// dieses System im Browser. Gesendet wird nur die Anfrage nach der Release-Liste; abschaltbar (Einstellung updateCheck).
 import { tr } from './i18n.js';
 import { h, toast } from './app.js';
 import { modal } from './dialogs.js';
@@ -11,27 +11,22 @@ const DAY = 24 * 3600 * 1000;
 const T = (s, ...a) => tr(s.replace(/\{(\d)\}/g, (_, n) => String(a[+n] ?? '')));
 const fmtSize = (b) => b > 0 ? ' (' + Math.round(b / 1048576) + ' MB)' : '';
 
-// beim Start: einmal fragen, danach höchstens einmal am Tag nachsehen (nur im fertigen Paket, nicht beim Entwickeln)
+// Automatisch (nur im fertigen Paket, nicht beim Entwickeln): beim Start und danach alle 3 Stunden nachsehen, ob die
+// letzte Suche mindestens einen Tag her ist – so sucht auch ein Frezari, das tagelang offen bleibt, täglich.
+// Abschalten: Einstellungen → Allgemein (updateCheck = false). null (noch nie eingestellt) zählt als an.
+let timer = null;
 export async function startupUpdateCheck() {
   const info = await window.fw?.appInfo?.().catch(() => null);
   if (!info?.packaged || !info.updates || !window.fw?.updateCheck) return;
-  if (SETTINGS.updateCheck !== true && SETTINGS.updateCheck !== false) { askOnce(); return; }
-  if (!SETTINGS.updateCheck || Date.now() < (+SETTINGS.updateNext || 0)) return;
+  if (!timer) timer = setInterval(() => startupUpdateCheck(), 3 * 3600 * 1000);
+  if (SETTINGS.updateCheck === false || Date.now() < (+SETTINGS.updateNext || 0)) return;
   const r = await window.fw.updateCheck().catch(() => ({ status: 'offline' }));
   SETTINGS.updateNext = r.status === 'limit' ? r.retry * 1000 : r.status === 'offline' ? Date.now() + 3600 * 1000 : Date.now() + DAY;
   saveSettings();
-  if (r.status === 'new' && r.latest !== SETTINGS.updateSkip) showUpdate(r);
+  if (r.status === 'new' && r.latest !== SETTINGS.updateSkip && !openNow()) showUpdate(r);
 }
-
-// einmalige Frage als Meldung unten (blockiert nichts; ohne Antwort kommt sie beim nächsten Start wieder)
-function askOnce() {
-  let t = null;
-  const answer = (on) => { SETTINGS.updateCheck = on; SETTINGS.updateNext = 0; saveSettings(); t?.remove(); if (on) startupUpdateCheck(); };
-  const act = h('span', { style: 'display:flex;gap:6px;align-items:center' },
-    h('button', { class: 'btn small primary', id: 'upd-ask-yes', onclick: () => answer(true) }, 'Ja'),
-    h('button', { class: 'btn small', id: 'upd-ask-no', onclick: () => answer(false) }, 'Nein'));
-  t = toast(tr('Soll Frezari beim Start nach neuen Versionen suchen? Dafür fragt es einmal am Tag GitHub nach der neuesten Versionsnummer – sonst wird nichts gesendet. Änderbar unter Einstellungen → Allgemein.'), '', 60000, act);
-}
+// Hinweis schon offen (z. B. vom letzten Durchlauf des Zeitgebers)? Dann nicht doppelt
+const openNow = () => !!document.getElementById('upd-file') && !document.getElementById('modal')?.hidden;
 
 // Hilfe → „Nach Updates suchen“ und Knopf in den Einstellungen: sofort nachsehen, Ergebnis immer melden
 export async function manualUpdateCheck() {
