@@ -31,6 +31,7 @@ tiefer als es sollte … kann sein, dass das Holz gewölbt war“.
   (per `gh repo edit`, sofort sichtbar); README oben DE/EN ein Hinweis-Kasten „KI-generiert“.
 - Test: `tests/einfahren.js` „Gabel-Arme“ (3 Arme mit Gabel, Ø3,175, h 0,18): alter Code 10 Rampen/363 mm → FEHLER,
   neu 0.
+- `npm test`: 2225 OK, 0 FEHLER (Gabel-Arme-Test lief mit). Commit 888ce73, gepusht. Noch kein neues Release.
 
 ## 01.12.2026 – Release 1.1.0 mit automatischer Update-Suche, Pakete auf echten Rechnern gebaut und geprüft
 
