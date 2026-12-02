@@ -1,0 +1,20 @@
+# Formular „Frage“. Frezari füllt frage, version und system über die Adresse vor (Hilfe → Fehler melden → Frage).
+name: Frage / Question
+description: Wie geht etwas in Frezari? / How do I do something in Frezari?
+labels: ["frage"]
+body:
+  - type: textarea
+    id: frage
+    attributes:
+      label: Deine Frage / Your question
+      description: Was möchtest du machen, was hast du schon versucht? / What do you want to do, what have you tried?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Frezari-Version / Frezari version
+  - type: input
+    id: system
+    attributes:
+      label: Betriebssystem / Operating system

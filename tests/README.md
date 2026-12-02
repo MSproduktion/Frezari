@@ -147,6 +147,8 @@ Nach jeder bestandenen Gruppe merkt sich `tests/auswahl.js`, was sie benutzt hat
 | `ui-gravur.cjs` | 2D-Import, Gravieren, Laser, Werkzeugleiste passt |
 | `ui-nest.cjs` | Negativ-Aufnahme (anlegen, Adaptiv, Wechsel, Speichern/Laden) |
 | `ui-nest-nullpunkt.cjs` | Nullpunkt der Negativ-Aufnahme für Aufspannung 2 (Lage in der Tasche, ein/aus, falsch gewendet, Laden) |
+| `ui-nest-mehrfach.cjs` | Mehrere Teile mit Negativ-Aufnahme: Taschen im Raster, Teil 2 mit Auswahl, jedes Teil auf seinem Taschenboden, NC je Tasche |
+| `ui-skalieren.cjs` | Modell skalieren: X, Y, Z einzeln oder alle gleich, Achsen im Bild auch bei gedrehtem Modell, Laden, Rückgängig, Prüfung |
 | `ui-presets.cjs` | Schnittwert-Presets (Holz, Aluminium, Stahl; Werte je Fräser, Wechsel, Speichern) |
 | `ui-pathvis.cjs` | ausgeblendeter Werkzeugweg, glattes Simulationsbild |
 | `ui-kontur-kante.cjs` | Kontur ab Kante (Kanten anklicken, Tiefe je Kante, Ebenen, Prüfung, Laden) |

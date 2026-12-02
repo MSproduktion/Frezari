@@ -223,6 +223,14 @@ const D = {
     + cap('Draufsicht: runde Freistiche in den Ecken')),
   // Innenecken am Teil gerundet: Tasche in Form des Teils (Arm mit Abzweig); in den Innenecken des Teils steht dessen
   // Rundung (Fräser von Seite 1) – die Tasche bekommt dort Platz (hervorgehoben), gestrichelt die scharfe Ecke ohne Haken
+  // Innen fräsen: Schnitt durch ein Teil mit Rand, Tasche, engem Ausläufer und erhöhter Fläche; die drei Stufen als Bänder
+  innerMode: () => svg(`<path d="M20 120 V62 H36 V96 H70 V62 H84 V96 H96 V62 H150 V96 H204 V62 H220 V120 Z" style="fill:${C.part}"/>`
+    + rect(36, 30, 34, 66, C.mat, 'opacity=".55"') + rect(84, 30, 12, 32, C.mat, 'opacity=".55"') + rect(150, 30, 54, 66, C.mat, 'opacity=".55"')
+    + rect(20, 30, 16, 32, C.mat, 'opacity=".25"') + rect(70, 30, 14, 32, C.mat, 'opacity=".25"') + rect(96, 30, 54, 32, C.mat, 'opacity=".25"') + rect(204, 30, 16, 32, C.mat, 'opacity=".25"')
+    + text(53, 24, '1', 'middle', 11) + text(177, 24, '1', 'middle', 11) + text(90, 24, '2', 'middle', 11) + text(123, 24, '3', 'middle', 11) + text(28, 24, '3', 'middle', 11)
+    + cap('1 Taschen · 2 enge Ausläufer · 3 Rand/Flächen')),
+  nestMulti: () => svg(rect(26, 16, 188, 104, C.mat, 'rx="2"') + [0, 1, 2].map(i => [0, 1].map(j => rect(40 + i * 58, 28 + j * 42, 46, 32, C.air, 'rx="4"') + text(63 + i * 58, 49 + j * 42, String(1 + i + (1 - j) * 3), 'middle', 11, C.txt, 700)).join('')).join('')
+    + dimH(86, 98, 112, 'Abstand', 10) + cap('Draufsicht: mehrere Taschen in einem Block')),
   nestPartRound: () => svg(rect(30, 16, 180, 104, C.mat)
     // Tasche: Form des Teils, in den Innenecken mit der Rundung des Fräsers von Seite 1
     + `<path d="M60 22 H106 V28 A22 22 0 0 0 128 50 H210 V82 H128 A22 22 0 0 0 106 104 V114 H60 Z" style="fill:${C.air};stroke:${C.acc}" stroke-width="2"/>`

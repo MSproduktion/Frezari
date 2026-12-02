@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('fw', {
   appInfo: () => ipcRenderer.invoke('fw:appInfo'),
   // Fehler melden: kind = 'bug' (mit Feldern), 'security' oder 'list'; öffnet GitHub im Browser
   report: (kind, fields) => ipcRenderer.invoke('fw:report', kind, fields),
+  lastCrash: () => ipcRenderer.invoke('fw:lastCrash'),
   // Nach neuen Versionen suchen (GitHub-Releases); what = 'file' (Paket für dieses System) oder 'page' (Release-Seite)
   updateCheck: () => ipcRenderer.invoke('fw:updateCheck'),
   updateOpen: (what) => ipcRenderer.invoke('fw:updateOpen', what),

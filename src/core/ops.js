@@ -1013,7 +1013,7 @@ async function opAdaptive(ctx, op, tool, Sin, cb) {
     const A = new Uint8Array(n);
     let cntA = 0;
     for (let k = 0; k < n; k++) { const a = CL[k] <= z + 1e-4 && (!cmask || cmask[k]) ? 1 : 0; A[k] = a; cntA += a; }
-    if (!side.all) cntA = filterRule(A, ctx.Hc, g, z, side, CL);
+    if (!side.all) cntA = filterRule(A, ctx.Hc, g, z, side, CL, R);
     if (!cntA) continue;
     let reach;
     if (lv.flat) {
@@ -1039,7 +1039,7 @@ async function opAdaptive(ctx, op, tool, Sin, cb) {
       if (isFinite(lv.zNext)) {
         const An = new Uint8Array(n);
         for (let k = 0; k < n; k++) An[k] = CL[k] <= lv.zNext + 1e-4 && (!cmask || cmask[k]) ? 1 : 0;
-        if (!side.all) filterRule(An, ctx.Hc, g, lv.zNext, side, CL);
+        if (!side.all) filterRule(An, ctx.Hc, g, lv.zNext, side, CL, R);
         nextReach = edt(An, g.nx, g.ny);
       }
       const rNext = (R / h - 1.2) ** 2;
@@ -1381,7 +1381,8 @@ async function opAdaptive(ctx, op, tool, Sin, cb) {
         const dR = edt(resid, g.nx, g.ny);
         const lim = (R / h + 1.5) ** 2;
         const F = new Float32Array(n);
-        for (let k = 0; k < n; k++) F[k] = (cmask && !cmask[k]) ? 1 : CL[k] - z;
+        // nur innen/außen: Stellen der anderen Seite sind wie Wände (die Wandbahn liefe sonst außen um das Teil herum)
+        for (let k = 0; k < n; k++) F[k] = (cmask && !cmask[k]) || (!sideAll && !A[k] && CL[k] <= z) ? 1 : CL[k] - z;
         const loops = isoContours(F, g.nx, g.ny);
         const m2 = pb.n, sp2 = pb.hasPos ? pb.pos : null;
         const all = [];   // Stücke in Rasterkoordinaten: { q, len (mm), closed }

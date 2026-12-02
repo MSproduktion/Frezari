@@ -117,7 +117,10 @@ export function sideRule(boundary, stockTop) {
   const b = boundary || {}, inner = b.inner !== false, outer = b.outer !== false;
   const lim = (on, d) => (on ? stockTop - Math.max(0, +d || 0) : -Infinity);
   const zIn = inner ? lim(b.innerLimit, b.innerDepth) : -Infinity, zOut = outer ? lim(b.outerLimit, b.outerDepth) : -Infinity;
-  return { inner, outer, zIn, zOut, all: inner && outer && zIn === -Infinity && zOut === -Infinity,
+  // innen fräsen: 'pocket' nur Taschen (Fräser bis zum Boden, Standard – wie bis 02.12.), 'free' samt engen Ausläufern,
+  // 'all' alles innerhalb des Randes (auch Rand und erhöhte flache Stellen)
+  const innerMode = ['pocket', 'free', 'all'].includes(b.innerMode) ? b.innerMode : 'pocket';
+  return { inner, outer, zIn, zOut, innerMode, all: inner && outer && zIn === -Infinity && zOut === -Infinity,
     limits: [zIn, zOut].filter(z => z > -Infinity),
     at: (z) => [inner && z >= zIn - 1e-4, outer && z >= zOut - 1e-4] };
 }
@@ -138,7 +141,7 @@ export function sideBan(boundary, stockTop, Hc, grid) {
 }
 // filterSides nach sideRule (nichts zu tun, wenn auf dieser Höhe beide Seiten erlaubt sind)
 // CL (optional): Höhe der Werkzeugspitze je Zelle für diesen Fräser – entscheidet, welche Taschen für die Säule zählen.
-export function filterRule(A, Hc, grid, z, rule, CL = null) {
+export function filterRule(A, Hc, grid, z, rule, CL = null, toolR = 0) {
   const [i, o] = rule.at(z);
   if (!(i && !o)) return filterSides(A, Hc, grid, z, i, o);
   // nur innen: auch die Säule über einer Tasche zählt als innen (sonst bliebe über der Wandoberkante alles stehen und die
@@ -148,12 +151,63 @@ export function filterRule(A, Hc, grid, z, rule, CL = null) {
   // galten auch Raster-Gruben als Tasche, etwa einzelne Randzellen einer zugefüllten Bohrung (Mitte der Zelle im Loch,
   // Zelle selbst am Rand): Über den Schraubenlöchern im Flansch neben dem Kurbelgehäuse wurde dann die Luft bis zur
   // Rohteil-Oberseite als „innen“ geräumt, mit Rampen außen am Gehäuse, obwohl „Außen bearbeiten“ aus war (24.11.2026).
+  //
+  // Wie weit „innen“ reicht, wählt rule.innerMode (Reiter Bereich, „Innen fräsen“, Nutzerwunsch 02.12.2026):
+  //  'pocket' – nur diese Säulen (Standard, wie bis 02.12.);
+  //  'free'   – dazu die ganze freie Fläche der Tasche innerhalb ihres Randes, auch enge Ausläufer (Zacken),
+  //             in die der Fräser nicht bis zum Boden kommt: dort bis auf Randhöhe;
+  //  'all'    – alles innerhalb des Randes, auch Rand und erhöhte flache Stellen darin (Blatt mit breitem Rand);
+  //             niedrigere Flansche außen nicht. Fräsermitten dann mindestens den Fräserradius vom Außenbereich weg.
   const n = grid.n, B = new Uint8Array(n); B.set(A);
   filterSides(B, Hc, grid, z, true, false);
-  const H = CL && CL.length === n ? CL : Hc, sp = spillHeights(H, grid);
+  const H = CL && CL.length === n ? CL : Hc, sp = spillHeights(H, grid), mode = rule.innerMode || 'pocket';
+  const col = mode === 'pocket' ? null : enclosedCols(Hc, H, grid, toolR, mode === 'all');
   let c = 0;
-  for (let k = 0; k < n; k++) { if (A[k] && !B[k] && !(H[k] < sp[k] - 1e-4 && !(H[k] > z + 1e-4))) A[k] = 0; c += A[k]; }
+  for (let k = 0; k < n; k++) { if (A[k] && !B[k] && !(col && col[k]) && !(H[k] < sp[k] - 1e-4 && !(H[k] > z + 1e-4))) A[k] = 0; c += A[k]; }
   return c;
+}
+// Bereich innerhalb der Ränder der Taschen, in die der Fräser hineinkommt (H = Höhe der Fräserspitze je Zelle, tiefer als
+// ihre Überlaufhöhe): am Modell selbst (Hc) – je Überlaufhöhe des Modells L die Zellen, die knapp unter L vom Rasterrand
+// nicht frei erreichbar sind, zusammenhängend mit der Tasche. (An H gemessen läge der Umriss um den Fräserradius zu weit
+// außen.) walls = false: nur die freien Zellen (Modell unter L) – die Tasche mit engen Ausläufern; walls = true: auch
+// Rand und erhöhte Stellen, dann Fräsermitten mindestens toolR vom Außenbereich weg (sonst schnitte der Fräser über den
+// Umriss hinaus nach außen). Zwischengespeichert je (Hc, H, toolR, walls).
+const ENCL = new WeakMap();
+export function enclosedCols(Hc, H, grid, toolR = 0, walls = true) {
+  let per = ENCL.get(H); if (!per || per.Hc !== Hc) ENCL.set(H, per = { Hc, m: new Map() });
+  const key = (walls ? 'w' : 'f') + toolR; if (per.m.has(key) && per.m.get(key).length === grid.n) return per.m.get(key);
+  const { nx, ny } = grid, n = grid.n, sp = spillHeights(H, grid), spM = H === Hc ? sp : spillHeights(Hc, grid), r = new Uint8Array(n);
+  // Taschenzellen je Überlaufhöhe (auf 0,001 mm), höchstens 64 Höhen – die größten zuerst
+  const byL = new Map();
+  for (let k = 0; k < n; k++) if (H[k] < sp[k] - 1e-4 && isFinite(spM[k]) && Hc[k] < spM[k] - 1e-4) { const L = Math.round(spM[k] * 1000) / 1000; let a = byL.get(L); if (!a) byL.set(L, a = []); a.push(k); }
+  const levels = [...byL].sort((a, b) => b[1].length - a[1].length).slice(0, 64);
+  const reach = new Uint8Array(n), seen = new Uint8Array(n), st = [], rW = new Uint8Array(n), rF = new Uint8Array(n);
+  for (const [L, seeds] of levels) {
+    // vom Rasterrand frei erreichbar knapp unter der Überlaufhöhe des Modells
+    reach.fill(0);
+    const free = (k) => !(Hc[k] > L - 1e-3);
+    const push = (k) => { if (!reach[k] && free(k)) { reach[k] = 1; st.push(k); } };
+    for (let i = 0; i < nx; i++) { push(i); push((ny - 1) * nx + i); }
+    for (let j = 0; j < ny; j++) { push(j * nx); push(j * nx + nx - 1); }
+    while (st.length) { const k = st.pop(), i = k % nx; if (i > 0) push(k - 1); if (i < nx - 1) push(k + 1); if (k >= nx) push(k - nx); if (k < n - nx) push(k + nx); }
+    // von den Taschenzellen aus alles Nicht-Erreichbare dazu (rW, mit Rand), daneben nur die freien Zellen (rF)
+    for (const [dst, wl] of [[rW, true], [rF, false]]) {
+      seen.fill(0);
+      for (const k0 of seeds) { if (seen[k0] || reach[k0]) continue; seen[k0] = 1; st.push(k0);
+        while (st.length) { const k = st.pop(), i = k % nx; dst[k] = 1;
+          for (const q of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k >= nx ? k - nx : -1, k < n - nx ? k + nx : -1]) if (q >= 0 && !seen[q] && !reach[q] && (wl || free(q))) { seen[q] = 1; st.push(q); } } }
+    }
+  }
+  // Fräsermitten mindestens toolR vom Außenbereich (außerhalb des Randes, auf keiner der Höhen eingeschlossen) – sonst
+  // schnitte der Fräser über einem schmalen Rand nach außen
+  if (toolR > 0) {
+    const out = new Uint8Array(n); for (let k = 0; k < n; k++) out[k] = rW[k] ? 0 : 1;
+    const d = edt(out, nx, ny), lim = (toolR / grid.h + 0.5) ** 2;
+    for (let k = 0; k < n; k++) if (rW[k] && d[k] < lim) rW[k] = 0;
+  }
+  for (let k = 0; k < n; k++) r[k] = rW[k] && (walls || rF[k]) ? 1 : 0;
+  per.m.set(key, r);
+  return r;
 }
 // Überlaufhöhe je Zelle: kleinste Höhe, ab der ein Weg vom Rasterrand zur Zelle nirgends über das Modell führt
 // (Minimum über alle Wege des Maximums der Modellhöhe; Priority-Flood). Gemerkt je Höhenkarte.

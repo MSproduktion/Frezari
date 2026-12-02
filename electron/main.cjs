@@ -9,6 +9,7 @@ const PKG = require('../package.json');
 
 const ROOT = path.join(__dirname, '..');
 const TEST = process.env.FW_TEST ? path.resolve(process.env.FW_TEST) : null;
+let lastUnclean = null;   // letzter Lauf nicht sauber beendet (siehe app.whenReady)
 if (TEST) { app.setPath('userData', process.env.FW_TEST_USERDATA || path.join(require('node:os').tmpdir(), 'frezari-test')); }
 // Testrechner ohne Grafikkarte (GitHub Actions): Chromium sperrt dort die Mesa-Software-Grafik („WebGL2 blocklisted“),
 // die 3D-Ansicht startet nicht. Nur im Testmodus und nur mit FW_SOFTWARE_GL: WebGL über SwiftShader (Software) rechnen.
@@ -212,6 +213,16 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(file).toString());
   });
   fs.mkdirSync(userDir('posts'), { recursive: true });
+  // Unerwartet beendet? Beim Start liegt noch die Markierung des letzten Laufs (nur beim normalen Beenden gelöscht).
+  // Dazu Abstürze der Oberfläche mitschreiben. Die Oberfläche fragt einmal danach (Fehler melden). Tests nur mit
+  // FW_TEST_CRASH (sie beenden mit app.exit, ohne aufzuräumen).
+  if (!TEST || process.env.FW_TEST_CRASH) {
+    const mark = userDir('laeuft.json');
+    try { const m = JSON.parse(fs.readFileSync(mark, 'utf8')); lastUnclean = { time: m.time, version: m.version, gone: m.gone || null }; } catch { /* sauber beendet */ }
+    try { fs.writeFileSync(mark, JSON.stringify({ time: new Date().toISOString(), version: app.getVersion() })); } catch {}
+    app.on('will-quit', () => { try { fs.unlinkSync(mark); } catch {} });
+    app.on('render-process-gone', (ev, wc, d) => { try { const m = JSON.parse(fs.readFileSync(mark, 'utf8')); m.gone = { reason: d.reason, exitCode: d.exitCode, time: new Date().toISOString() }; fs.writeFileSync(mark, JSON.stringify(m)); } catch {} });
+  }
 
   // zuletzt benutzte Ordner je Dateiart (Projekt, Modell, NC, Fräser) und zuletzt geöffnete Projekte
   const metaFile = userDir('zuletzt.json');
@@ -311,20 +322,23 @@ app.whenReady().then(() => {
     const u = lastUpdate && (what === 'file' ? lastUpdate.file || lastUpdate.page : lastUpdate.page);
     return { ok: !!u && safeExternal(u) };
   });
+  handle('fw:lastCrash', () => { const r = lastUnclean; lastUnclean = null; return r; });
   // Fehler melden / Sicherheitslücke melden: Der Hauptprozess baut die GitHub-Adresse selbst; die Oberfläche liefert nur
   // Text für die Felder (gekürzt, ohne Ordnerpfade). Abgeschickt wird erst vom Nutzer im Browser mit seinem GitHub-Konto.
   handle('fw:report', (e, kind, fields) => {
     if (!REPO_URL.startsWith('https://github.com/')) return { ok: false };
     if (kind === 'security') return { ok: safeExternal(REPO_URL + '/security/advisories/new') };
     if (kind === 'list') return { ok: safeExternal(REPO_URL + '/issues') };
-    if (kind !== 'bug') return { ok: false };
+    // Fehler, Idee, Frage: je ein Formular; nur dessen Felder werden vorausgefüllt
+    const FORMS = { bug: ['fehler-melden.yml', [['title', 120], ['was', 2000], ['version', 200], ['system', 400], ['maschine', 200], ['details', 2500], ['meldungen', 3000]]],
+      idea: ['idee.yml', [['title', 120], ['idee', 2000]]], question: ['frage.yml', [['title', 120], ['frage', 2000], ['version', 200], ['system', 400]]] };
+    if (!FORMS[kind]) return { ok: false };
     const f = fields && typeof fields === 'object' ? fields : {};
-    const q = new URLSearchParams({ template: 'fehler-melden.yml' });
-    const put = (k, max) => { const v = scrubPaths(f[k]).trim().slice(0, max); if (v) q.set(k, v); };
-    put('title', 120); put('version', 200); put('system', 300); put('maschine', 200); put('meldungen', 3000);
+    const q = new URLSearchParams({ template: FORMS[kind][0] });
+    for (const [k, max] of FORMS[kind][1]) { const v = scrubPaths(f[k]).trim().slice(0, max); if (v) q.set(k, v); }
     let url = REPO_URL + '/issues/new?' + q.toString();
-    // GitHub lehnt zu lange Adressen ab (414): dann die Fehlermeldungen kürzen
-    while (url.length > 7500 && q.get('meldungen')) { q.set('meldungen', q.get('meldungen').slice(0, Math.floor(q.get('meldungen').length * 0.7)) + ' …'); url = REPO_URL + '/issues/new?' + q.toString(); }
+    // GitHub lehnt zu lange Adressen ab (414): dann Fehlermeldungen und Operations-Angaben kürzen
+    for (const k of ['meldungen', 'details', 'was']) while (url.length > 7500 && q.get(k) && q.get(k).length > 40) { q.set(k, q.get(k).slice(0, Math.floor(q.get(k).length * 0.7)) + ' …'); url = REPO_URL + '/issues/new?' + q.toString(); }
     return { ok: safeExternal(url), url };
   });
   on('fw:dirty', (e, d) => dirty.set(e.sender.id, d));

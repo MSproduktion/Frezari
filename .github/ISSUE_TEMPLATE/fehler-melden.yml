@@ -1,4 +1,4 @@
-# Formular „Fehler melden“. Frezari füllt die Felder mit id version, system, maschine und meldungen über die
+# Formular „Fehler melden“. Frezari füllt die Felder mit id was, version, system, maschine, details und meldungen über die
 # Adresse vor (Hilfe → Fehler melden). Die ids nicht umbenennen, sonst bleiben die Felder leer.
 name: Fehler melden / Bug report
 description: Etwas funktioniert nicht wie erwartet. / Something does not work as expected.
@@ -58,6 +58,12 @@ body:
     attributes:
       label: Fehlermeldungen / Error messages
       description: Von Frezari eingetragen (ohne Ordnerpfade). / Filled in by Frezari (without folder paths).
+      render: text
+  - type: textarea
+    id: details
+    attributes:
+      label: Angaben zur Operation / Operation details
+      description: Von Frezari eingetragen, wenn angehakt (Einstellungen, Fräser, Hinweise der gewählten Operation). / Filled in by Frezari if ticked (settings, tool, warnings of the selected operation).
       render: text
   - type: markdown
     attributes:

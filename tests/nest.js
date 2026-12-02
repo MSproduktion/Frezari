@@ -2,7 +2,7 @@
 // Prüft: Teil passt hinein (jede Stelle tief genug), Fräser Ø3,175 kommt überall hin (mit Freistichen, ohne nicht),
 // Blockmaße, Netz von oben dicht, und Adaptiv fräst die Aufnahme so, dass das Teil wirklich hineinpasst.
 import { Grid, rasterizeMesh, NEG, diskMax, edt } from '../src/core/grid.js';
-import { buildNest, nestDepth } from '../src/core/nest.js';
+import { buildNest, nestDepth, nestTile, nestMesh } from '../src/core/nest.js';
 import { computeCL } from '../src/core/clmap.js';
 import { defaultTool, toolProfile } from '../src/core/tools.js';
 import { defaultOp, computeOperation } from '../src/core/ops.js';
@@ -176,6 +176,23 @@ const tri3 = (W, a, b, c) => W.push(...a, ...b, ...c), qd = (W, a, b, c, d) => {
   ok(at(off, 14.25, 14.25) < 2.1 && at(on, 14.25, 14.25) > 9.9, `Innenecke gerundet: Tasche in der Rundung tief genug (aus ${at(off, 14.25, 14.25).toFixed(2)}, an ${at(on, 14.25, 14.25).toFixed(2)} mm)`);
   ok(at(on, 14.9, 14.9) < 2.1 && Math.abs(at(on, 20, 20) - at(off, 20, 20)) < 1e-6 && Math.abs(at(on, 11, 11) - 10) < 1e-6, `Innenecke gerundet: außerhalb der Rundung unverändert (${at(on, 14.9, 14.9).toFixed(2)}, ${at(on, 20, 20).toFixed(2)} mm)`);
   ok(on.info.partR === R && off.info.partR === 0, `Innenecke gerundet: Radius in der Auskunft (${on.info.partR})`);
+}
+// Mehrere Taschen (Nutzerwunsch 02.12.2026): 3 × 2 gleiche Taschen, Abstand 6 mm von Rand zu Rand, ein Opferblock
+{
+  const c1 = Object.assign({}, cfg), one = nestDepth(part, c1, R), cm = Object.assign({}, c1, { multi: true, multiX: 3, multiY: 2, multiGap: 6 });
+  const T = nestTile(one, cm), t = T.info.tile, g1 = one.grid, gT = T.grid;
+  const N1 = nestMesh(one, c1), NT = nestMesh(T, cm);
+  // gleiche Tiefe an jeder Stelle jeder Tasche (verschoben um i · px, j · py)
+  let bad = 0, n = 0;
+  for (let j = 0; j < g1.ny; j += 3) for (let i = 0; i < g1.nx; i += 3) {
+    const v = one.D[j * g1.nx + i]; if (!(v > 1e-4)) continue;
+    for (let b = 0; b < 2; b++) for (let a = 0; a < 3; a++) { const ii = i + Math.round(a * t.px / g1.h), jj = j + Math.round(b * t.py / g1.h); n++; if (Math.abs(T.D[jj * gT.nx + ii] - v) > 1e-6) bad++; }
+  }
+  const pw = N1.info.pocket[0], pl = N1.info.pocket[1];
+  ok(t.nx === 3 && t.ny === 2 && Math.abs(t.px - (pw + 6)) < 2 * g1.h && Math.abs(t.py - (pl + 6)) < 2 * g1.h, `Mehrere Taschen: 3 × 2, Raster ${t.px.toFixed(2)} × ${t.py.toFixed(2)} mm (Tasche ${pw.toFixed(2)} × ${pl.toFixed(2)} + 6 mm)`);
+  ok(bad === 0 && n > 100, `Mehrere Taschen: jede Tasche gleich tief wie die eine (${n} Stellen, ${bad} abweichend)`);
+  ok(Math.abs(NT.info.pocket[0] - (3 * pw + 2 * 6)) < 3 * g1.h && Math.abs(NT.block.sizeX - (NT.info.pocket[0] + 2 * cfg.margin)) < 0.15 && NT.block.sizeZ === N1.block.sizeZ, `Mehrere Taschen: ein Opferblock um alle (${NT.block.sizeX} × ${NT.block.sizeY} × ${NT.block.sizeZ} mm)`);
+  ok(nestTile(one, Object.assign({}, cm, { multi: false })) === one, 'Haken „Mehrere Taschen“ aus: eine Tasche wie vorher');
 }
 console.log(fails ? `\n${fails} FEHLER` : '\nAlle Prüfungen bestanden.');
 process.exit(fails ? 1 : 0);

@@ -1,6 +1,6 @@
 // Dialoge: Fräser-Bibliothek, NC-Ausgabe, Hilfe
 import { tr, decStr, parseNum, locale, isEn } from './i18n.js';
-import { S, h, $, toast, savedToast, getTool, opParts, helpOn, hideDiagram, saveLibrary, refreshTree, renderProps, originPoint, stockBox, originLabel, fmt, fmtTime, opStatus, bumpOp, modelBox, fixCutSet, toolCutEdited, copiesOn, copyOffsets, rotOriginX } from './app.js';
+import { S, h, $, toast, savedToast, getTool, opParts, helpOn, hideDiagram, saveLibrary, refreshTree, renderProps, originPoint, stockBox, originLabel, fmt, fmtTime, opStatus, bumpOp, modelBox, fixCutSet, toolCutEdited, copiesOn, copyOffsets, rotOriginX, nestCopies } from './app.js';
 import { CUTS, CUT_KEYS, cutSetOf, cutSetText, toolCut, setToolCut, storeCutSets, newCutSetId } from './cutsets.js';
 import { TOOL_TYPES, TOOL_TYPE_ORDER, MATERIALS, defaultTool, autoName, suggestCutting, newToolId, toolProfile } from '../core/tools.js';
 import { toolSvg } from './icons.js';
@@ -356,7 +356,7 @@ export function openPostDialog() {
     let parts = chosen.flatMap(o => opParts(o).map(pt => Object.assign(pt, { op: o })));
     // mehrere gleiche Teile: Wege je Teil versetzt – Operation für Operation (ein Werkzeugwechsel je Fräser) oder Teil für Teil
     const offs = !rot && copiesOn(p) ? copyOffsets(p) : null;
-    if (offs) parts = copyParts(parts, offs, p.copies.order === 'part');
+    if (offs) parts = copyParts(parts, offs, p.copies?.order === 'part');
     for (const pt of parts) {
       const mv = pt.moves;
       for (let k = 3; k < mv.length; k += STRIDE) { const z = mv[k] - origin[2]; if (z < zmin) zmin = z; if (z > zmax) zmax = z; if (toolZmin[pt.tool.id] === undefined || z < toolZmin[pt.tool.id]) toolZmin[pt.tool.id] = z; }
@@ -382,7 +382,9 @@ export function openPostDialog() {
         h('span', {}, 'Z-Bereich ab Nullpunkt'), h('span', {}, `${fmt(zmin)} … ${fmt(zmax)} mm`)));
       const ext = offs ? [Math.max(...offs.map(o => o[0])), Math.max(...offs.map(o => o[1]))] : [0, 0];
       if (!rot && post.machine?.travel && st && (st.xmax - st.xmin + ext[0] > post.machine.travel[0] || st.ymax - st.ymin + ext[1] > post.machine.travel[1])) last.warnings.push(`Rohteil größer als Verfahrweg der Maschine (${post.machine.travel[0]} × ${post.machine.travel[1]} mm).`);
-      if (offs) info.append(h('div', { class: 'note' }, tr('Mehrere Teile: {0} Teile ({1} × {2}), Versatz X {3} · Y {4} mm – Nullpunkt am ersten Teil (vorne links in der Anordnung).').replace('{0}', offs.length).replace('{1}', Math.round(+p.copies.nx)).replace('{2}', Math.round(+p.copies.ny)).replace('{3}', fmt(offs.length > 1 ? Math.max(...offs.map(o => o[0])) / Math.max(1, Math.round(+p.copies.nx) - 1) : 0)).replace('{4}', fmt(Math.max(...offs.map(o => o[1])) / Math.max(1, Math.round(+p.copies.ny) - 1)))));
+      const nc = offs && nestCopies(p);
+      if (nc) info.append(h('div', { class: 'note', id: 'nc-nestparts' }, tr('Teile in der Aufnahme: {0} von {1} Taschen ({2}) – gerechnet ist Tasche 1, die Bahnen werden für jedes gewählte Teil versetzt ausgegeben. Nullpunkt der Aufnahme.').replace('{0}', nc.n).replace('{1}', nc.total).replace('{2}', nc.list)));
+      else if (offs) info.append(h('div', { class: 'note' }, tr('Mehrere Teile: {0} Teile ({1} × {2}), Versatz X {3} · Y {4} mm – Nullpunkt am ersten Teil (vorne links in der Anordnung).').replace('{0}', offs.length).replace('{1}', Math.round(+p.copies.nx)).replace('{2}', Math.round(+p.copies.ny)).replace('{3}', fmt(offs.length > 1 ? Math.max(...offs.map(o => o[0])) / Math.max(1, Math.round(+p.copies.nx) - 1) : 0)).replace('{4}', fmt(Math.max(...offs.map(o => o[1])) / Math.max(1, Math.round(+p.copies.ny) - 1)))));
       if (last.warnings.length) info.append(h('div', { class: 'note warn' }, ...last.warnings.map(w => h('div', {}, w))));
       if (last.notes?.length) info.append(h('div', { class: 'note' }, ...last.notes.map(w => h('div', {}, w))));
       // Oberfläche abtasten: Werte für „Auto Leveling“ in der Carvera-Steuerung (unebenes Material, Gravur, Laser)
@@ -847,7 +849,7 @@ export function openAbout() {
   const body = h('div', { class: 'mb', style: 'display:block;padding:14px 18px;overflow-y:auto;max-height:70vh;line-height:1.55' });
   body.innerHTML = isEn() ? HELP_EN() : HELP_DE();
   modal('Hilfe', body, h('div', { class: 'mf' },
-    h('button', { class: 'btn', id: 'help-bug', title: tr('Fehler öffentlich auf GitHub melden, damit alle daran mitarbeiten können.'), onclick: () => openBugReport() }, 'Fehler melden'),
+    h('button', { class: 'btn', id: 'help-bug', title: tr('Fehler, Idee oder Frage öffentlich auf GitHub melden, damit alle daran mitarbeiten können.'), onclick: () => openBugReport() }, 'Problem melden'),
     h('button', { class: 'btn', id: 'help-update', title: tr('Fragt GitHub, ob es eine neuere Version von Frezari gibt.'), onclick: () => manualUpdateCheck() }, 'Nach Updates suchen'),
     h('span', { style: 'flex:1' }),
     h('button', { class: 'btn', id: 'help-tour', title: tr('Zeigt Schritt für Schritt, welcher Bereich des Programms wofür ist (wie beim ersten Start).'), onclick: () => { $('#modal').hidden = true; startTour(); } }, 'Rundgang starten'),

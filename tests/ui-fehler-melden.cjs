@@ -52,31 +52,55 @@ module.exports = async (win, app) => {
     // --- Fehler melden
     await js("window.dispatchEvent(new ErrorEvent('error', { message: 'Testfehler in /home/geheimname/Projekte/teil.fwk' }))");
     await js("document.querySelector('#tb-hilfe').click()"); await wait(500);
-    await check("!!document.querySelector('#help-bug')", 'Hilfe-Fenster hat „Fehler melden“');
+    await check("!!document.querySelector('#help-bug')", 'Hilfe-Fenster hat „Problem melden“');
     await js("document.querySelector('#help-bug').click()"); await wait(800);
-    await check("/Fehler melden/.test(document.querySelector('#modalbox h2')?.textContent)", 'Fenster „Fehler melden“ geht auf');
-    const prev = await js("document.querySelector('#bug-preview')?.textContent || ''");
+    await check("/Problem melden/.test(document.querySelector('#modalbox h2')?.textContent) && !!document.getElementById('bug-kind-bug') && !!document.getElementById('bug-kind-idea') && !!document.getElementById('bug-kind-question')", 'Fenster „Problem melden“ geht auf (Fehler, Idee, Frage)');
+    const prev = await js("[...document.querySelectorAll('#modalbox .bug-show')].map(e => e.textContent).join(' ')");
+    await check("document.getElementById('bug-info').checked && document.getElementById('bug-log').checked && document.getElementById('bug-shot').checked && /^data:image\\/png/.test(document.getElementById('bug-img')?.src || '')", 'Anhänge: Systemangaben, Protokoll, Bildschirmfoto der 3D-Ansicht (angehakt)');
+    await js("document.getElementById('bug-info-show').click()"); await wait(200);
+    await check("!document.querySelector('#bug-info-show').closest('.bug-att').querySelector('.bug-show').hidden", '„Zeigen, was gesendet wird“ klappt die Angaben auf');
     ok(prev.includes('Frezari ' + ver), 'Vorschau zeigt die Version ' + ver);
     ok(prev.includes('Makera Carvera Air'), 'Vorschau zeigt die Maschine');
     ok(prev.includes('Testfehler') && !prev.includes('geheimname'), 'Vorschau zeigt die Fehlermeldung, aber ohne Benutzernamen im Pfad');
     await shot('fehler-melden-1');
-    await js("document.querySelector('#bug-title').value = 'Absturz beim Test'; document.querySelector('#bug-send').click()"); await wait(800);
+    await js("document.querySelector('#bug-title').value = 'Absturz beim Test'; document.querySelector('#bug-desc').value = 'Ich wollte speichern'; document.querySelector('#bug-send').click()"); await wait(800);
     const u = new URL(last());
     ok(u.origin === 'https://github.com' && /^\/MSproduktion\/Frezari\/issues\/new$/.test(u.pathname), 'öffnet das GitHub-Formular: ' + u.origin + u.pathname);
     ok(u.searchParams.get('template') === 'fehler-melden.yml', 'Formular-Vorlage fehler-melden.yml');
-    ok(u.searchParams.get('title') === 'Absturz beim Test', 'Titel ist vorausgefüllt');
+    ok(u.searchParams.get('title') === 'Absturz beim Test' && u.searchParams.get('was') === 'Ich wollte speichern', 'Titel und „Was ist passiert?“ sind vorausgefüllt');
     ok(u.searchParams.get('version') === 'Frezari ' + ver && /\S/.test(u.searchParams.get('system') || ''), 'Version und System sind vorausgefüllt');
     ok(/Testfehler/.test(u.searchParams.get('meldungen') || '') && !last().includes('geheimname'), 'Fehlermeldung dabei, Benutzername nicht');
     ok(fs.existsSync(path.join(__dirname, '..', '.github', 'ISSUE_TEMPLATE', 'fehler-melden.yml')), 'Vorlage .github/ISSUE_TEMPLATE/fehler-melden.yml existiert');
     const yml = fs.readFileSync(path.join(__dirname, '..', '.github', 'ISSUE_TEMPLATE', 'fehler-melden.yml'), 'utf8');
-    for (const id of ['version', 'system', 'maschine', 'meldungen']) ok(new RegExp('\\bid: ' + id + '\\b').test(yml), `Vorlage hat das Feld „${id}“ (sonst füllt GitHub es nicht vor)`);
+    for (const id of ['was', 'version', 'system', 'maschine', 'details', 'meldungen']) ok(new RegExp('\\bid: ' + id + '\\b').test(yml), `Vorlage hat das Feld „${id}“ (sonst füllt GitHub es nicht vor)`);
     await check("document.querySelector('#modal').hidden", 'Fenster schließt nach dem Melden');
     // ohne technische Angaben
     await js("document.querySelector('#tb-hilfe').click()"); await wait(400);
     await js("document.querySelector('#help-bug').click()"); await wait(800);
-    await js("document.querySelector('#bug-info').click(); document.querySelector('#bug-send').click()"); await wait(800);
+    await js("document.querySelector('#bug-info').click(); document.querySelector('#bug-log').click(); document.querySelector('#bug-send').click()"); await wait(800);
     const u2 = new URL(last());
-    ok(!u2.searchParams.has('version') && !u2.searchParams.has('meldungen'), 'ohne Haken: keine technischen Angaben');
+    ok(!u2.searchParams.has('version') && !u2.searchParams.has('meldungen'), 'ohne Haken (Systemangaben, Protokoll): keine technischen Angaben');
+    // Idee und Frage: eigene Formulare, keine technischen Angaben
+    for (const [k, tpl, fld] of [['idea', 'idee.yml', 'idee'], ['question', 'frage.yml', 'frage']]) {
+      await js("document.querySelector('#tb-hilfe').click()"); await wait(400);
+      await js("document.querySelector('#help-bug').click()"); await wait(800);
+      await js(`(() => { document.getElementById('bug-kind-${k}').click(); document.querySelector('#bug-title').value = 'T ${k}'; document.querySelector('#bug-desc').value = 'Text ${k}'; document.querySelector('#bug-send').click(); })()`); await wait(800);
+      const uk = new URL(last());
+      ok(uk.searchParams.get('template') === tpl && uk.searchParams.get(fld) === 'Text ' + k && !uk.searchParams.has('meldungen'), `${k === 'idea' ? 'Idee' : 'Frage'}: Formular ${tpl}, Text vorausgefüllt, keine Fehlermeldungen`);
+      ok(fs.existsSync(path.join(__dirname, '..', '.github', 'ISSUE_TEMPLATE', tpl)) && new RegExp('\\bid: ' + fld + '\\b').test(fs.readFileSync(path.join(__dirname, '..', '.github', 'ISSUE_TEMPLATE', tpl), 'utf8')), `Vorlage ${tpl} mit Feld „${fld}“`);
+    }
+    // Angaben zur Operation: mit einer Operation dabei (Art, Fräser, Einstellungen) – ohne Modellnamen
+    await js("__fw.api.loadHolePlate()"); await wait(1500);
+    await js("__fw.api.addOp('adaptive')"); await wait(400);
+    await js("document.querySelector('#tb-hilfe').click()"); await wait(400);
+    await js("document.querySelector('#help-bug').click()"); await wait(800);
+    await check("!document.getElementById('bug-op').disabled", 'mit Operation: „Angaben zur Operation“ wählbar');
+    await js("(() => { document.getElementById('bug-op').checked = true; document.querySelector('#bug-send').click(); })()"); await wait(800);
+    const ud = new URL(last()).searchParams.get('details') || '';
+    ok(/adaptive/.test(ud) && /T\d+/.test(ud) && /stepdown=/.test(ud) && !/Lochplatte/.test(ud), 'Angaben zur Operation: Art, Fräser, Einstellungen – ohne Modellnamen');
+    ok(!!(await js("!!document.getElementById('tb-melden') && !!document.querySelector('#tb-melden svg')")), 'oben rechts: Knopf „Problem melden“ mit Symbol');
+    await js("document.getElementById('modal').hidden = true; document.getElementById('tb-melden').click()"); await wait(600);
+    ok(/Problem melden/.test(await js("document.querySelector('#modalbox h2')?.textContent || ''")), 'Knopf oben rechts öffnet „Problem melden“');
     // vertraulich
     await js("document.querySelector('#tb-hilfe').click()"); await wait(400);
     await js("document.querySelector('#help-bug').click()"); await wait(800);
@@ -87,9 +111,9 @@ module.exports = async (win, app) => {
     await js("(async () => { const s = (await window.fw.storeGet('einstellungen')) || {}; s.lang = 'en'; await window.fw.storeSet('einstellungen', s); })()");
     wc.reload(); await wait(1500); await ready(); await wait(800);
     await js("document.querySelector('#tb-hilfe').click()"); await wait(400);
-    await check("document.querySelector('#help-bug')?.textContent === 'Report a bug'", 'Englisch: Knopf „Report a bug“');
+    await check("document.querySelector('#help-bug')?.textContent === 'Report a problem' && document.querySelector('#tb-melden')?.title === 'Report a problem: bug, idea or question'", 'Englisch: Knöpfe „Report a problem“ (Hilfe und oben rechts)');
     await js("document.querySelector('#help-bug').click()"); await wait(800);
-    const txt = await js("(() => { const b = document.querySelector('#modalbox').cloneNode(true); b.querySelectorAll('code,input').forEach(e => e.remove()); return b.textContent + ' ' + [...document.querySelectorAll('#modalbox [title], #modalbox [placeholder]')].map(e => (e.title || '') + ' ' + (e.placeholder || '')).join(' '); })()");
+    const txt = await js("(() => { const b = document.querySelector('#modalbox').cloneNode(true); b.querySelectorAll('code,input,pre,textarea').forEach(e => e.remove()); return b.textContent + ' ' + [...document.querySelectorAll('#modalbox [title], #modalbox [placeholder]')].map(e => (e.title || '') + ' ' + (e.placeholder || '')).join(' '); })()");
     ok(!/[äöüßÄÖÜ„]|Fehler|melden|Angaben/.test(txt), 'Englisch: keine deutschen Reste im Fenster' + (/[äöüßÄÖÜ„]|Fehler|melden|Angaben/.test(txt) ? ' → ' + txt.slice(0, 300) : ''));
     await shot('fehler-melden-en');
     await js("(async () => { const s = (await window.fw.storeGet('einstellungen')) || {}; s.lang = 'de'; await window.fw.storeSet('einstellungen', s); })()");

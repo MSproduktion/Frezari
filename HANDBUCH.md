@@ -285,23 +285,32 @@ ist; `tests/ui-help.cjs` prüft alle Fenster in der Oberfläche.
 Auswahlfelder mit langen Einträgen stehen über die volle Breite (Beschriftung darüber), damit weder der gewählte
 Text noch die aufgeklappte Liste abgeschnitten wird; `tests/ui-help.cjs` misst jede Auswahlliste in allen Fenstern.
 
-## Fehler melden (seit 19.11.2026)
+## Problem melden (seit 19.11.2026, erweitert 02.12.2026 nach dem Vorbild von SolidCraft)
 
-Hilfe (?) → **Fehler melden** öffnet ein Fenster:
+Hilfe (?) → **Fehler melden** oder unten rechts **⚑ Problem melden** öffnet das Fenster **„Problem melden“**:
 
-- **Kurzer Titel** und Haken **Technische Angaben mitsenden**. Die Angaben stehen sichtbar darunter:
-  Frezari-Version, Betriebssystem, gewählte Maschine und die letzten Fehlermeldungen dieser Sitzung
-  (Programmfehler und rote Meldungen, höchstens 8).
-- **Auf GitHub melden** öffnet den Browser mit dem Formular `.github/ISSUE_TEMPLATE/fehler-melden.yml`, die Felder
-  sind vorausgefüllt. Abgeschickt wird erst dort, mit dem eigenen GitHub-Konto. Frezari enthält keinen
-  Zugangsschlüssel und schickt nichts selbst.
-- **Nie mitgeschickt:** Projekt, Modell, G-Code, Ordnerpfade. Pfade wie `/home/name/…` oder `C:\Users\name\…` werden
-  zu `/home/…` bzw. `C:\Users\…` gekürzt (in der Oberfläche und noch einmal im Hauptprozess).
-- **Angaben kopieren** legt den Text in die Zwischenablage, **Bekannte Fehler ansehen** öffnet die Issue-Liste.
-- **Vertraulich melden** (gelber Kasten) öffnet die private Sicherheitsmeldung von GitHub, siehe `SECURITY.md`.
+- **Art:** Fehler, Idee oder Frage – je ein GitHub-Formular (`fehler-melden.yml`, `idee.yml`, `frage.yml`).
+- **Kurzer Titel** und **„Was ist passiert? Was wolltest du gerade tun?“** (bei Idee „Was wünschst du dir?“, bei Frage
+  „Deine Frage“) – beides wird ins Formular übernommen.
+- **Anhängen** (nur bei Fehler), je mit Haken und **„Zeigen, was gesendet wird“**:
+  **Systemangaben** (Version, Betriebssystem, Grafikkarte, Maschine), **Protokoll** (die letzten 40 Fehler- und
+  Hinweismeldungen der Sitzung), **Angaben zur Operation** (Art, Fräser, alle Einstellungen, Hinweise der gewählten
+  Operation – ohne Modell- und Dateinamen; aus, wenn keine Operation da ist), **Bildschirmfoto der 3D-Ansicht** (mit
+  „Neu aufnehmen“; kommt beim Melden in die Zwischenablage – im GitHub-Formular mit Strg+V einfügen) und **Projekt
+  anhängen** („Kopie des Projekts speichern …“, die Datei zieht man selbst ins Formular – auf GitHub öffentlich).
+- **Auf GitHub melden** öffnet den Browser mit dem vorausgefüllten Formular. Abgeschickt wird erst dort, mit dem
+  eigenen GitHub-Konto. Frezari enthält keinen Zugangsschlüssel und schickt nichts selbst.
+- **Nie automatisch mitgeschickt:** Projekt, Modell, G-Code, Ordnerpfade. Pfade wie `/home/name/…` oder
+  `C:\Users\name\…` werden gekürzt (in der Oberfläche und noch einmal im Hauptprozess).
+- **Unerwartet beendet:** Frezari legt beim Start eine Markierung an und löscht sie beim normalen Beenden (dazu wird ein
+  Absturz der Oberfläche vermerkt). Liegt sie beim nächsten Start noch da, kommt einmal der Hinweis „Frezari wurde beim
+  letzten Mal unerwartet beendet“ mit **„Melden …“** (Meldefenster mit passendem Titel, Eintrag im Protokoll).
+- **Angaben kopieren**, **Bekannte Meldungen ansehen** (Issue-Liste), **Vertraulich melden** (gelber Kasten,
+  private Sicherheitsmeldung, siehe `SECURITY.md`).
 
-Die Adresse des Repos steht nur in `package.json` („bugs“). Die Feld-ids im Formular (`version`, `system`,
-`maschine`, `meldungen`) müssen zu `fw:report` in `electron/main.cjs` passen. Test: `tests/ui-fehler-melden.cjs`.
+Die Adresse des Repos steht nur in `package.json` („bugs“). Die Feld-ids der Formulare (`was`, `version`, `system`,
+`maschine`, `details`, `meldungen`; `idee`; `frage`) müssen zu `fw:report` in `electron/main.cjs` passen. Tests:
+`tests/ui-fehler-melden.cjs`, `tests/ui-absturz.cjs` (drei Starts mit einem Profil).
 
 ## Nach neuen Versionen suchen (seit 24.11.2026)
 
@@ -823,6 +832,15 @@ Für Teile, die beim Fräsen an einem Steg hängen bleiben oder später daran ge
 Eine Modifikation hängt am Modell, nicht an der Aufspannung: Wird das Teil gewendet, dreht sie mit. Ändert man sie,
 rechnen nur die Bearbeitungen neu, die sie benutzen. „Ergebnis prüfen“ misst Verletzungen immer am echten Teil.
 Ältere Projekte mit „Haltekörper“ werden beim Öffnen zu M1. Test `tests/ui-halt.cjs`.
+
+## Modell skalieren (Knopf an der Seite, seit 02.12.2026)
+
+Der Knopf unter „Rohteil im Bild verschieben“ öffnet das Fenster **„Modell skalieren“** (wie im Orca Slicer): je Achse
+X, Y, Z ein Feld **Skalierung in %** und ein Feld **Größe in mm** – beides eingebbar, z. B. „X = 75 mm“. Mit dem Haken **„Alle Achsen gleich“** (Standard) ändert eine Eingabe alle drei im gleichen Verhältnis; ohne Haken jede
+Achse einzeln (z. B. nur in Z dicker). X, Y, Z sind die Achsen im Bild – auch wenn das Modell gedreht ist (bei schräger
+Drehung die nächstliegenden Achsen der Datei, mit Hinweis). „Zurücksetzen (100 %)“. Gilt für das Modell in allen
+Aufspannungen und der Aufnahme, wird daher nur in der ersten Aufspannung eingestellt. Gespeichert im Projekt (das Netz
+der Datei bleibt unverändert, dazu die Faktoren), Rückgängig möglich. Unabhängig davon: „Maßstab (Einheit)“ (Zoll, cm).
 
 ## Rohteil drehen und verschieben, Messen
 
@@ -1411,6 +1429,15 @@ jede hat eigene Operationen und eigenen Nullpunkt, Bahnen bleiben beim Wechseln 
   von oben stehen ließe), sonst stößt das Teil an der scharfen Kante der Tasche an. **Radius der Innenecken:**
   automatisch vom Fräser der Wandbearbeitungen von Seite 1 (Schlichtfräser, falls Schlichten an; bei mehreren der
   kleinste; Bohren, Fase, Gravieren, Planen zählen nicht), wie ein Fräser aus der Bibliothek oder ein eigener Radius.
+* **Mehrere Taschen** (Haken, seit 02.12.2026): mehrere gleiche Taschen im Raster X × Y in einem Opferblock, Abstand von
+  Taschenrand zu Taschenrand einstellbar (Standard 6 mm). Beim Einschalten so viele wie die Teile auf Seite 1. Tasche 1
+  liegt vorne links. **Teil 2** zeigt dann „Teile in der Aufnahme“: je Tasche ein Knopf (Anordnung von oben gesehen) –
+  anklicken schaltet das Teil an oder aus, „Alle“, mindestens eins bleibt an. Voraussetzung: beim Werkstück-Nullpunkt von
+  Teil 2 „Nullpunkt der Aufnahme“ an. Gerechnet und geprüft wird das Teil in Tasche 1; im NC-Code werden die Bahnen für
+  jedes gewählte Teil um den Taschenabstand versetzt ausgegeben (wie „Modell mit Rohteil“ bei mehreren Teilen).
+* **Mehrere Teile auf Seite 1 und Teil 2:** „Mehrere Teile (Kopien) – nur das Modell“ gilt für Aufspannung 1 auch, wenn
+  es weitere Aufspannungen gibt. Diese bearbeiten je ein herausgetrenntes Teil: ihr Rohteil ist nur der Bereich des
+  ersten Teils (Umriss + halber Abstand), nicht das ganze Brett.
 * **Anzeige „Teil“:** In der Aufnahme gibt es oben rechts zusätzlich den Haken „Teil“: Das echte Teil von Seite 1 steckt
   gewendet und halb durchsichtig in der Tasche – so sieht man sofort, ob es passt.
 * **Reiter Teil 1 | Aufnahme | Teil 2:** Mit Aufnahme stehen die Reiter in der Reihenfolge der Arbeit. „+ Teil 2“ legt die
@@ -1484,6 +1511,14 @@ In jeder Operation (alle Fräsarten, auch Bohren und Gewinde), Reiter **Bereich*
   Flansche, offene Nuten). Test `tests/sides.js`. Passt der Fräser nicht in eine Nut/Tasche (schmaler als
   Ø + 2 × Aufmaß seitlich), kommt der Hinweis „… mm² über dem Modell bleiben stehen“ – vorher blieb das stumm stehen
   (z. B. Rückdeckel: Ringnut 8,0 mm, Ø7,6 + 2 × 0,2 = 8,0 → passt nicht; mit Aufmaß 0,1 wird sie gefräst).
+  Über einer Tasche wird bis zur Rohteil-Oberseite mitgeräumt („Säule“). Wie weit, wählt bei nur innen **„Innen fräsen“**:
+  - **nur Taschen** (Standard): nur über Vertiefungen, in die der Fräser bis zum Boden kommt (z. B. Pleuel: nur die Augen).
+  - **Taschen mit engen Ausläufern**: dazu schmale Ecken und Zacken der Tasche, in die der Fräser nicht ganz hineinkommt –
+    dort bis auf Randhöhe.
+  - **alles innerhalb des Randes**: auch der Rand selbst und erhöhte flache Stellen (z. B. Blatt mit breitem Rand und
+    erhöhten Flächen: alles bis auf Randhöhe bzw. Boden). Räumt bei manchen Teilen die ganze Oberseite.
+  Der Fräser bleibt immer innerhalb des Umrisses; niedrigere Flansche außen gehören nie dazu (seit 02.12.2026). Achtung
+  „Bohrungen ignorieren bis Ø“: füllt auch schmale Felder (z. B. zwischen Blattadern) unter diesem Ø auf.
 * **Außen/Innen Tiefe begrenzen** (Reiter Höhen, „Tiefe je Seite“): je Seite höchstens so tief, gemessen ab Rohteil oben – z. B. innen nur
   20 mm, außen 30 mm. Gilt fürs Schruppen und Schlichten; die Unterkante (Reiter Höhen) gilt zusätzlich. Auf der Grenze
   wird eine eigene Ebene gefahren, darunter bleibt das Material gewollt stehen (kein Hinweis „Restmaterial“).

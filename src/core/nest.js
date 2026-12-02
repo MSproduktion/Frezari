@@ -7,7 +7,7 @@
 import { Grid, rasterizeMesh, NEG, edt, diskMax, fillClosedHoles } from './grid.js';
 import { isoContours } from './contour.js';
 
-export const NEST_DEFAULTS = { depth: 10, gap: 0.05, gapZ: 0, flip: 'x', reliefs: true, reliefDia: 'auto', partRound: false, partRoundR: 'auto', fillHoles: true, fillDia: 10, shape: 'box', size: 'auto', margin: 10, floor: 5, sizeX: 80, sizeY: 60, sizeZ: 20, diameter: 80 };
+export const NEST_DEFAULTS = { depth: 10, gap: 0.05, gapZ: 0, flip: 'x', reliefs: true, reliefDia: 'auto', partRound: false, partRoundR: 'auto', multi: false, multiX: 2, multiY: 1, multiGap: 6, fillHoles: true, fillDia: 10, shape: 'box', size: 'auto', margin: 10, floor: 5, sizeX: 80, sizeY: 60, sizeZ: 20, diameter: 80 };
 
 function bounds(pos) {
   const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
@@ -18,6 +18,28 @@ function bounds(pos) {
 // pos: Teil in Maschinenlage (wie auf Seite 1), cfg: Einstellungen, cornerR: Radius des kleinsten Fräsers (0 = keine Freistiche),
 // partR: Radius der Innenecken am Teil selbst (Fräser von Seite 1; 0 = scharfe Ecken angenommen)
 export function buildNest(pos, cfg0, cornerR = 0, partR = 0) { return nestMesh(nestDepth(pos, cfg0, cornerR, partR), cfg0); }
+
+// Mehrere Taschen (Haken „Mehrere Taschen“): das Tiefenbild einer Tasche im Raster X × Y wiederholt, Abstand von
+// Taschenrand zu Taschenrand multiGap. Tasche (i, j) liegt um (i · px, j · py) mm gegenüber der ersten (vorne links).
+// Ergebnis wie nestDepth (für nestMesh/nestPlace), dazu info.tile = { nx, ny, px, py }.
+export function nestTile(dep, cfg0) {
+  const cfg = Object.assign({}, NEST_DEFAULTS, cfg0 || {});
+  const tx = cfg.multi ? Math.max(1, Math.min(20, Math.round(+cfg.multiX || 1))) : 1, ty = cfg.multi ? Math.max(1, Math.min(20, Math.round(+cfg.multiY || 1))) : 1;
+  if (tx * ty <= 1 || !dep?.D) return dep;
+  const { D, grid: { x0, y0, h, nx, ny } } = dep;
+  let i0 = nx, i1 = -1, j0 = ny, j1 = -1;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (D[j * nx + i] > 1e-4) { if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j; }
+  if (i1 < 0) return dep;
+  const gap = Math.max(1, +cfg.multiGap || 0), sx = i1 - i0 + 1 + Math.round(gap / h), sy = j1 - j0 + 1 + Math.round(gap / h);
+  const nx2 = nx + (tx - 1) * sx, ny2 = ny + (ty - 1) * sy, D2 = new Float32Array(nx2 * ny2);
+  for (let b = 0; b < ty; b++) for (let a = 0; a < tx; a++) {
+    for (let j = j0; j <= j1; j++) {
+      const src = j * nx, dst = (j + b * sy) * nx2 + a * sx;
+      for (let i = i0; i <= i1; i++) { const v = D[src + i]; if (v > D2[dst + i]) D2[dst + i] = v; }
+    }
+  }
+  return { D: D2, grid: { x0, y0, h, nx: nx2, ny: ny2 }, warnings: dep.warnings, info: Object.assign({}, dep.info, { tile: { nx: tx, ny: ty, px: sx * h, py: sy * h } }) };
+}
 
 // Schritt 1: Tiefenbild der Tasche (gewendetes Teil, Spiel, aufgefüllte Bohrungen, Freistiche) – das ist die Aufnahme;
 // es wird mit dem Projekt gespeichert. D: Tiefe je Zelle (mm, auf 0,001 gerundet), grid: Raster.
@@ -415,7 +437,7 @@ export function nestMesh(dep, cfg0) {
   }
   return {
     pos: Float32Array.from(out), lines: Float32Array.from(lines), warnings,
-    block, info: { h, depth: d, maxDepth: dmax, reliefs, filled, cornerR: R, partR: dep.info.partR || 0, pocket: [pw, pl], center: [pcx, pcy], triangles: out.length / 9 },
+    block, info: { h, depth: d, maxDepth: dmax, reliefs, filled, cornerR: R, partR: dep.info.partR || 0, tile: dep.info.tile || null, pocket: [pw, pl], center: [pcx, pcy], triangles: out.length / 9 },
   };
 }
 // Schließen (Maximum, dann Minimum über eine Kreisscheibe): füllt Vertiefungen, in die die Scheibe nicht passt

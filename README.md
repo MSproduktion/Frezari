@@ -211,6 +211,10 @@ Der Quellcode liegt komplett hier, mit allen Prüfwerkzeugen. Du kannst selbst w
 (Claude Code, Codex, Cursor …) daran arbeiten lassen. Wie Beiträge ablaufen, steht in [CONTRIBUTING.md](CONTRIBUTING.md).
 Jeder Pull Request wird auf GitHub automatisch mit `npm test` geprüft.
 
+> **Nur mit starken KI-Modellen:** Lass nur leistungsstarke Agenten daran arbeiten – mindestens **Claude Opus 5.5** oder
+> ein gleich starkes bzw. besseres Modell. Schwächere Modelle machen an diesem Programm mehr Fehler als Fortschritt, und
+> Fehler im G-Code können Maschinen beschädigen.
+
 | | 🧑 Für Menschen | 🤖 Für KI-Agenten |
 |---|---|---|
 | **Einstieg** | dieses README | [AGENTS.md](AGENTS.md): Projektkarte, Regeln, Befehle |
@@ -455,6 +459,9 @@ the cutter can't reach under the blades.
 The complete source code is here, with all test tools. You can build on it yourself or let an AI agent (Claude Code,
 Codex, Cursor …) work on it. How contributions work is described in [CONTRIBUTING.md](CONTRIBUTING.md). Every pull
 request is checked automatically on GitHub with `npm test`.
+
+> **Strong AI models only:** Only let capable agents work on it – at least **Claude Opus 5.5** or an equally strong or
+> better model. Weaker models cause more errors than progress in this program, and errors in G-code can damage machines.
 
 Code, comments and the detailed documents are in German; the interface has an English dictionary
 (`src/ui/i18n-en.js`).

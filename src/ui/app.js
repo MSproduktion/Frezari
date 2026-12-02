@@ -16,7 +16,7 @@ import { defaultLibrary, defaultTool, suggestCutting, MATERIALS, TOOL_TYPES, aut
 import { defaultOp, OP_TYPES, linkFeedFor, safeHeight, heights as opHeights, LOAD_TYPES, FIN_FEED_TYPES, cornerOf } from '../core/ops.js';
 import { coneOf, chamferPlan, edgeSelection, onEdge, edgeMid } from '../core/chamfer.js';
 import { contourEdges, edgeDistXY } from '../core/edges.js';
-import { nestDepth, nestMesh, nestPlace, NEST_DEFAULTS } from '../core/nest.js';
+import { nestDepth, nestMesh, nestPlace, nestTile, NEST_DEFAULTS } from '../core/nest.js';
 import { CUTS, cutSetOf, cutSetText, loadCutSets, toolCut } from './cutsets.js';
 import { toOBJ, toSTL } from '../core/meshexport.js';
 import { parseSTL, parseOBJ, fromOcct, computeFaceGroups, meshBounds, transformMesh } from '../core/importers.js';
@@ -42,7 +42,7 @@ import { findRadialHoles, manualHole, fixHoleOpening, sameHoleLine } from '../co
 import { chipThin } from '../core/rotadaptive.js';
 import { rotOn, toPartFrame, RotSimPlayer } from './rotary-ui.js';
 import { readSketch, sketchImportDialog, sketchPathsFor } from './sketch-ui.js';
-import { watchErrors, logError, openBugReport } from './bugreport.js';
+import { watchErrors, logError, openBugReport, checkLastCrash } from './bugreport.js';
 import { startupUpdateCheck, manualUpdateCheck } from './update.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -154,7 +154,8 @@ function newProject() {
 // Meldung oben rechts im Bild. Lange Texte erst zweizeilig, „mehr“ klappt sie ganz auf (dann bleibt sie stehen, bis
 // sie mit × geschlossen wird); solange die Maus darauf ist, verschwindet sie nicht.
 export function toast(msg, kind = '', ms = 4000, action = null) {
-  if (/\berr\b/.test(kind)) logError(typeof msg === 'string' ? msg : msg?.textContent);   // für „Fehler melden“
+  if (/\berr\b/.test(kind)) logError(typeof msg === 'string' ? msg : msg?.textContent);   // für „Fehler melden“ (Protokoll)
+  else if (/\bwarn\b/.test(kind)) logError(tr('Hinweis') + ': ' + (typeof msg === 'string' ? msg : msg?.textContent || ''));
   const tt = h('div', { class: 'tt' }, msg);
   const close = h('button', { class: 'tb', title: 'Schließen', onclick: () => t.remove() }, '×');
   const more = h('button', { class: 'tb', hidden: true, title: 'Ganze Meldung lesen', onclick: () => { const open = !t.classList.contains('open'); t.classList.toggle('open', open); t.classList.toggle('short', !open); more.textContent = tr(open ? 'weniger' : 'mehr'); if (open) clearTimeout(timer); else arm(); } }, tr('mehr'));
@@ -225,7 +226,7 @@ function histState() {
   const nest = p.nest ? (b ? Object.assign({}, p.nest, { ops: p.ops }, originOf(p)) : p.nest) : null;
   return JSON.stringify({ name: p.name, accuracy: p.accuracy, material: p.material, cutSet: p.cutSet || null, post: p.post, library: S.library,
     supports: p.supports || null, mods: p.mods || [], copies: p.copies || null, rotary: p.rotary || null, holderD: p.holderD ?? null,
-    model: part.model ? { scale: part.model.scale } : null, multi: !!p.sides, sides, nest });
+    model: part.model ? { scale: part.model.scale, stretch: part.model.stretch || null } : null, multi: !!p.sides, sides, nest });
 }
 // Vergleich ohne leere Listen und Objekte: die legt die Oberfläche teils erst beim Anzeigen an (z. B. Ausschluss-Flächen,
 // Einstellungen je Maschine) – das ist keine Änderung
@@ -284,17 +285,17 @@ function restoreLight(d, side, nest) {
   // Felder der offenen Ansicht (Aufspannung k > 1: Rohteil und Lage folgen aus Aufspannung 1 und der Drehung)
   let f;
   if (nest) f = Object.assign({ ops: d.nest.ops, stock: p.stock, model: { rot: p.model.rot, scale: p.model.scale } }, originOf(d.nest));
-  else if (side === 0) f = Object.assign({ ops: a.ops, stock: a.stock, model: p.model && { rot: a.modelRot, scale: d.model.scale } }, originOf(a));
+  else if (side === 0) f = Object.assign({ ops: a.ops, stock: a.stock, model: p.model && { rot: a.modelRot, scale: d.model.scale, stretch: d.model.stretch || null } }, originOf(a));
   else {
     const sd = p.sides[side];
     sd.turn = sideTurn(a); delete sd.flip;
     if (a.name) sd.name = a.name; else delete sd.name;
     if (a.stockSrc) sd.stockSrc = a.stockSrc; else delete sd.stockSrc;
     const g = deriveSide(p.sides[0], sd.turn);
-    f = Object.assign({ ops: a.ops, stock: sideStockFor(side, g.stock), model: { rot: g.rot, scale: d.model.scale } }, originOf(a));
+    f = Object.assign({ ops: a.ops, stock: sideStockFor(side, g.stock), model: { rot: g.rot, scale: d.model.scale, stretch: d.model.stretch || null } }, originOf(a));
   }
   const cg = (c) => c?.on && c.mode === 'model' ? [c.nx, c.ny, c.gapX, c.gapY, c.flip || 'none'] : null;   // nur das Modell kopiert: Geometrie
-  const geo = (o) => JSON.stringify([o.stock, o.accuracy, o.model && [o.model.rot, o.model.scale], o.supports || null, o.rotary || null, cg(o.copies)]);
+  const geo = (o) => JSON.stringify([o.stock, o.accuracy, o.model && [o.model.rot, o.model.scale, o.model.stretch || null], o.supports || null, o.rotary || null, cg(o.copies)]);
   let geoChanged = geo({ stock: p.stock, accuracy: p.accuracy, model: p.model, supports: p.supports, rotary: p.rotary, copies: p.copies }) !== geo({ stock: f.stock, accuracy: d.accuracy, model: f.model, supports: d.supports, rotary: d.rotary, copies: d.copies });
   const modeChanged = rotOn(p) !== !!d.rotary?.on;
   const orgChanged = JSON.stringify(originOf(p)) !== JSON.stringify(originOf(f));
@@ -305,7 +306,7 @@ function restoreLight(d, side, nest) {
   if (d.holderD != null) p.holderD = d.holderD;
   if (nest) p.nest = d.nest;
   S.library = d.library; saveLibrary();
-  if (p.model && f.model) { p.model.rot = f.model.rot; p.model.scale = f.model.scale; }
+  if (p.model && f.model) { p.model.rot = f.model.rot; p.model.scale = f.model.scale; if (!nest && JSON.stringify(p.model.stretch || null) !== JSON.stringify(f.model.stretch || null)) setStretch(p.model, f.model.stretch); }
   if (modeChanged) {
     // 3-Achs <-> 4-Achs: wie beim Umschalten der Maschine – alle Bahnen gehören zur anderen Einrichtung
     S.results.clear(); for (const id of [...viewer.pathObjs.keys()]) viewer.removePath(id);
@@ -351,7 +352,7 @@ function restoreHeavy(d, side, nest, model) {
   if (d.holderD != null) p.holderD = d.holderD;
   S.library = d.library; saveLibrary();
   p.model = model;
-  if (p.model && d.model) p.model.scale = d.model.scale;
+  if (p.model && d.model) { p.model.scale = d.model.scale; if (JSON.stringify(p.model.stretch || null) !== JSON.stringify(d.model.stretch || null)) setStretch(p.model, d.model.stretch); }
   p.nest = d.nest;
   p.sides = d.multi ? d.sides : null; p.side = d.multi ? side : 0;
   const a = d.sides[p.side];
@@ -441,7 +442,7 @@ function modelInStock(pos, st) {
 // 'model' (Modell unten Mitte), 'file' (Nullpunkt der 3D-Datei) oder 'pick' (am Modell angetippter Punkt, originPick in
 // Dateikoordinaten – bleibt beim Drehen des Modells am selben Modellpunkt). originEdge: Abstand von der Kante nach innen
 // (am Rohteil) bzw. Versatz (Modellpunkte). originOffset: Versatz aus älteren Projekten.
-const ORIGIN_KEYS = ['origin', 'originOffset', 'originEdge', 'originPick', 'originPickZ', 'originStock', 'originNest'];
+const ORIGIN_KEYS = ['origin', 'originOffset', 'originEdge', 'originPick', 'originPickZ', 'originStock', 'originNest', 'nestSel'];
 const originOf = (p) => Object.fromEntries(ORIGIN_KEYS.map(k => [k, p[k] === undefined ? null : JSON.parse(JSON.stringify(p[k]))]));
 export const ORIGIN_KINDS = [['stock', 'Rohteil: Ecke, Kante oder Mitte'], ['stockpick', 'Punkt am Rohteil (antippen)'], ['pick', 'Punkt am Modell (antippen)'], ['model', 'Modell: unten Mitte'], ['file', 'Nullpunkt der 3D-Datei']];
 const originKind = (o) => o === 'pick' || o === 'stockpick' || o === 'model' || o === 'file' ? o : 'stock';
@@ -1206,6 +1207,72 @@ function transformedModel(m, rot, stockRot) {
   }
   return { pos, shift, rzEff };
 }
+// Modell je Achse strecken (Knopf „Skalieren“ an der Seite): Faktoren je Achse der Datei in m.stretch; das Netz der Datei
+// bleibt in m.origRaw, m.orig ist das gestreckte Netz – Drehung, Maßstab (Einheit) und Lage wirken darauf wie gewohnt
+function setStretch(m, st) {
+  const base = m.origRaw || m.orig, f = (st || [1, 1, 1]).map(v => Math.max(0.01, +v || 1));
+  if (f.every(v => Math.abs(v - 1) < 1e-9)) { m.orig = base; delete m.origRaw; delete m.stretch; return; }
+  const out = new Float32Array(base.length);
+  for (let i = 0; i < base.length; i += 3) { out[i] = base[i] * f[0]; out[i + 1] = base[i + 1] * f[1]; out[i + 2] = base[i + 2] * f[2]; }
+  m.origRaw = base; m.orig = out; m.stretch = f;
+}
+// Maschinenachse i (X, Y, Z im Bild) → Achse der Datei (nach der Drehung des Modells); schräg gedreht: die nächste
+function stretchAxes() {
+  const R = modelMat(), ax = [0, 1, 2].map(i => { let k = 0; for (let j = 1; j < 3; j++) if (Math.abs(R[i][j]) > Math.abs(R[i][k])) k = j; return k; });
+  return new Set(ax).size === 3 ? ax : [0, 1, 2];
+}
+const stretchAligned = () => modelMat().every(r => r.every(v => Math.abs(v) < 1e-6 || Math.abs(Math.abs(v) - 1) < 1e-6));
+// Faktoren in Maschinenachsen setzen (1 = 100 %)
+export function applyStretch(mf) {
+  const p = S.project, m = p.model; if (!m || S.nestOn || (p.sides && p.side > 0)) return;
+  const ax = stretchAxes(), f = (m.stretch || [1, 1, 1]).slice();
+  ax.forEach((k, i) => { f[k] = Math.max(0.01, +mf[i] || 1); });
+  setStretch(m, f);
+  if (p.rotary) delete p.rotary.center;
+  applyModelTransform(); S.results.clear(); for (const op of p.ops) op.ver++;
+  modelChanged(true); markDirty(); renderScaleBox();
+}
+const stretchNow = () => { const m = S.project.model, f = m?.stretch || [1, 1, 1]; return stretchAxes().map(k => f[k]); };
+// Fenster „Modell skalieren“ neben den Ansichtsknöpfen: X, Y, Z in %, neue Größe in mm, Haken „Alle Achsen gleich“
+let scaleUniform = true;
+function toggleScaleBox(force) {
+  let el = document.getElementById('scalebox');
+  const on = force !== undefined ? force : !el;
+  if (!on) { el?.remove(); $('#nav-skalieren')?.classList.remove('on'); return; }
+  const p = S.project;
+  if (!p.model) { toast(tr('Zuerst ein Modell importieren.'), 'warn'); return; }
+  if (S.nestOn || (p.sides && p.side > 0)) { toast(tr('Skalieren geht in der ersten Aufspannung (Teil 1) – es gilt für alle Aufspannungen und die Aufnahme.'), 'warn', 6000); return; }
+  if (!el) { el = h('div', { id: 'scalebox' }); $('#view').append(el); }
+  $('#nav-skalieren')?.classList.add('on');
+  renderScaleBox();
+}
+function renderScaleBox() {
+  const el = document.getElementById('scalebox'); if (!el) return;
+  const p = S.project, m = p.model; if (!m || S.nestOn || (p.sides && p.side > 0)) { toggleScaleBox(false); return; }
+  const mb = modelBox(), f = stretchNow(), pc = f.map(v => Math.round(v * 100000) / 1000);
+  const btn = $('#nav-skalieren'), vb = $('#view').getBoundingClientRect(), br = btn?.getBoundingClientRect();
+  if (br) { el.style.top = Math.max(8, br.top - vb.top - 60) + 'px'; el.style.left = (br.right - vb.left + 10) + 'px'; }
+  el.innerHTML = '';
+  const uni = h('input', { type: 'checkbox', id: 'scale-uni' }); uni.checked = scaleUniform;
+  uni.onchange = () => { scaleUniform = uni.checked; if (scaleUniform && !(f[0] === f[1] && f[1] === f[2])) applyStretch([f[0], f[0], f[0]]); else renderScaleBox(); };
+  const size = [mb.xmax - mb.xmin, mb.ymax - mb.ymin, mb.zmax - mb.zmin];
+  const row = (i, ax) => {
+    const inp = h('input', { class: 'text', id: 'scale-' + ax.toLowerCase(), value: fmt(pc[i], 3), inputmode: 'decimal' });
+    const set = () => { const v = parseNum(inp.value); if (!(v > 0)) { inp.value = fmt(pc[i], 3); return; } const k = v / 100; applyStretch(scaleUniform ? [k, k, k] : f.map((o, j) => (j === i ? k : o))); };
+    inp.onchange = set; inp.onkeydown = (e) => { if (e.key === 'Enter') inp.blur(); };
+    // Größe in mm (wie im Slicer): Faktor dieser Achse so, dass das Modell genau so groß wird; mit Haken alle im gleichen Verhältnis
+    const mm = h('input', { class: 'text', id: 'scale-' + ax.toLowerCase() + 'mm', value: fmt(size[i], 3), inputmode: 'decimal' });
+    const setMm = () => { const v = parseNum(mm.value); if (!(v > 0) || !(size[i] > 1e-9)) { mm.value = fmt(size[i], 3); return; } const r = v / size[i]; applyStretch(scaleUniform ? f.map(o => o * r) : f.map((o, j) => (j === i ? o * r : o))); };
+    mm.onchange = setMm; mm.onkeydown = (e) => { if (e.key === 'Enter') mm.blur(); };
+    return h('div', { class: 'sb-row' }, h('b', {}, ax), inp, h('span', { class: 'unit' }, '%'), mm, h('span', { class: 'unit' }, 'mm'));
+  };
+  el.append(...[h('div', { class: 'sb-h' }, h('b', {}, tr('Modell skalieren')), h('button', { class: 'btn small', title: tr('Schließen'), onclick: () => toggleScaleBox(false) }, '✕')),
+    h('label', { class: 'sb-uni' }, uni, tr('Alle Achsen gleich')),
+    h('div', { class: 'sb-cap' }, h('span'), h('span', { style: 'text-align:right' }, tr('Skalierung')), h('span'), h('span', { style: 'text-align:right' }, tr('Größe')), h('span')),
+    row(0, 'X'), row(1, 'Y'), row(2, 'Z'),
+    !stretchAligned() ? h('div', { class: 'note warn' }, tr('Das Modell ist schräg gedreht: gestreckt wird entlang der Achsen der Datei, die X, Y und Z am nächsten liegen.')) : null,
+    h('div', { class: 'btnrow' }, h('button', { class: 'btn small', id: 'scale-reset', onclick: () => applyStretch([1, 1, 1]) }, tr('Zurücksetzen (100 %)')))].filter(Boolean));
+}
 export function modelHoles() {
   const m = S.project.model; if (!m) return [];
   if (!m.holes) m.holes = findHoles(m.pos, m.groups);
@@ -1384,16 +1451,21 @@ function sideStockFor(j, derived) {
 //   Simulation und Prüfung sehen alle Teile. Gewählte Flächen, Bohrungen, Kanten und Formen am ersten Teil gelten für alle.
 const copyN = (c) => [Math.max(1, Math.round(+c?.nx || 1)), Math.max(1, Math.round(+c?.ny || 1))];
 export const copyMode = (p = S.project) => p?.copies?.mode === 'model' ? 'model' : 'stock';
-export function copiesOn(p = S.project) { const c = p?.copies; return !!(c && c.on && copyMode(p) === 'stock' && !S.nestOn && !rotOn(p) && (Math.round(+c.nx) > 1 || Math.round(+c.ny) > 1)); }
+export function copiesOn(p = S.project) { const ni = nestCopyInfo(p); if (ni) return ni.offs.length > 1 || ni.offs.some(o => o[0] || o[1]); const c = p?.copies; return !!(c && c.on && copyMode(p) === 'stock' && !S.nestOn && !rotOn(p) && (Math.round(+c.nx) > 1 || Math.round(+c.ny) > 1)); }
 export function copyPitch(p = S.project) { const st = stockBox(), c = p.copies; return st ? [st.xmax - st.xmin + Math.max(0, +c.gapX || 0), st.ymax - st.ymin + Math.max(0, +c.gapY || 0)] : [0, 0]; }
 const gridOffsets = (c, px, py) => { const [nx, ny] = copyN(c), out = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) out.push([i * px, j * py]); return out; };
 export function copyOffsets(p = S.project) {
+  const ni = nestCopyInfo(p); if (ni) return copiesOn(p) ? ni.offs : [];
   if (!copiesOn(p)) return [];
   const [px, py] = copyPitch(p);
   return gridOffsets(p.copies, px, py);
 }
 // nur das Modell kopieren: nicht bei 4-Achs, Negativ-Aufnahme und mehreren Aufspannungen
-export function modelCopiesAllowed(p = S.project) { return !!p?.model && !S.nestOn && !rotOn(p) && !p.sides; }
+export function modelCopiesAllowed(p = S.project) { return !!p?.model && !S.nestOn && !rotOn(p) && (!p.sides || p.side === 0); }
+// Aufspannung 1 hat mehrere Teile in einem Rohteil (unabhängig davon, welche Aufspannung gerade offen ist). Die folgenden
+// Aufspannungen bearbeiten je ein einzelnes, herausgetrenntes Teil (z. B. in der Negativ-Aufnahme): ihr Rohteil ist nur
+// der Bereich des ersten Teils (Umriss + halber Abstand), nicht das ganze Brett mit den Nachbarteilen.
+function side0ModelCopies(p = S.project) { const c = p?.copies; if (!p?.model || !c?.on || copyMode(p) !== 'model' || rotOn(p)) return false; const [nx, ny] = copyN(c); return nx * ny > 1; }
 export function modelCopiesOn(p = S.project) { const c = p?.copies; if (!c?.on || copyMode(p) !== 'model' || !modelCopiesAllowed(p)) return false; const [nx, ny] = copyN(c); return nx * ny > 1; }
 // Versatz aus dem echten Umriss von oben (src/core/arrange.js), wahlweise jedes zweite Teil um 180° gedreht (flip).
 // Profile je Netz zwischengespeichert, Versätze je Einstellung.
@@ -1521,6 +1593,26 @@ function copiesFit(p, fill) {
   }
   if (res.length) toast(res.join(' '), 'warn', 6000);
 }
+// Aufspannung 2 … in der Aufnahme mit mehreren Taschen: welche Teile bearbeitet werden (je Tasche ein Knopf, Anordnung
+// wie von oben gesehen: hinten oben, Tasche 1 vorne links)
+function nestPartsGroup(p) {
+  const g = h('div', { class: 'grp', id: 'nestparts-grp' }, h('div', { class: 'gt' }, 'Teile in der Aufnahme'));
+  if (!p.originNest) { g.append(h('div', { class: 'note warn', id: 'nestparts-origin' }, 'Die Negativ-Aufnahme hat mehrere Taschen. Damit die Teile darin bearbeitet werden, unten beim Werkstück-Nullpunkt „Nullpunkt der Aufnahme“ einschalten.')); return g; }
+  const ni = nestCopyInfo(p);
+  if (!ni) { const r = nestOriginFor(); g.append(h('div', { class: 'note warn' }, r.ok ? tr('Die Aufnahme hat nur eine Tasche.') : r.err)); return g; }
+  const { nm, sel } = ni, t = nm.tile, n = sel.length;
+  const set = (s2) => { p.nestSel = s2; markDirty(); showCopies(); renderProps(); };
+  const grid = h('div', { class: 'nestsel', style: `grid-template-columns:repeat(${t.nx},minmax(34px,1fr))` });
+  for (let j = t.ny - 1; j >= 0; j--) for (let i = 0; i < t.nx; i++) {
+    const k = i + j * t.nx;
+    grid.append(h('button', { class: 'btn small' + (sel[k] ? ' on' : ''), id: 'nestsel-' + (k + 1), title: tr('Tasche {0}: anklicken = bearbeiten an/aus').replace('{0}', k + 1),
+      onclick: () => { const s2 = sel.slice(); s2[k] = !s2[k]; if (!s2.some(Boolean)) { toast(tr('Mindestens ein Teil muss bearbeitet werden.'), 'warn'); return; } set(s2); } }, String(k + 1)));
+  }
+  g.append(h('div', { class: 'note' }, tr('Gerechnet wird das Teil in Tasche 1 – die Bahnen gelten für jedes gewählte Teil (Tasche 1 vorne links, von oben gesehen). Anklicken schaltet ein Teil an oder aus.')), grid);
+  g.append(h('div', { class: 'btnrow' }, h('button', { class: 'btn small', id: 'nestsel-all', onclick: () => set(new Array(n).fill(true)) }, tr('Alle')),
+    h('span', { class: 'tsub', id: 'nestsel-n', style: 'align-self:center' }, tr('{0} von {1} Teilen werden bearbeitet.').replace('{0}', sel.filter(Boolean).length).replace('{1}', n))));
+  return g;
+}
 function copiesGroup(p) {
   const c = p.copies || { on: false, mode: 'model', nx: 2, ny: 1, gapX: 5, gapY: 5, order: 'op' };
   const g = h('div', { class: 'grp', id: 'copies-grp' }, h('div', { class: 'gt' }, 'Mehrere Teile (Kopien)'));
@@ -1534,7 +1626,7 @@ function copiesGroup(p) {
   if (c.on) {
     const model = copyMode(p) === 'model';
     g.append(field({ key: 'mode', label: 'Was wird kopiert', type: 'sel', options: [['model', 'Nur das Modell (alle Teile in einem Rohteil)'], ['stock', 'Modell mit Rohteil (je Teil ein Rohteil)']], tip: '„Nur das Modell“: Die Teile liegen nebeneinander in dem einen Rohteil; die Bahnen werden für alle Teile zusammen gerechnet, Simulation und Prüfung zeigen alle Teile. „Modell mit Rohteil“: Jedes Teil hat sein eigenes Rohteil (z. B. mehrere Rohteile nebeneinander gespannt); die Bahnen des ersten Teils werden kopiert.' }, { mode: copyMode(p) }, (k, v) => ch(k, v)));
-    if (model && !modelCopiesAllowed(p)) g.append(h('div', { class: 'note warn' }, 'Nur das Modell kopieren geht nur mit einer Aufspannung, nicht in der Negativ-Aufnahme und nicht bei 4-Achs.'));
+    if (model && !modelCopiesAllowed(p)) g.append(h('div', { class: 'note warn' }, 'Nur das Modell kopieren gilt für Aufspannung 1 (alle Teile in einem Rohteil) – nicht in der Negativ-Aufnahme und nicht bei 4-Achs. Weitere Aufspannungen bearbeiten je ein herausgetrenntes Teil.'));
     g.append(field({ key: 'nx', label: 'Anzahl in X', type: 'num', step: 1, min: 1, tip: 'So viele Teile nebeneinander (nach rechts, +X).' }, c, ch));
     g.append(field({ key: 'ny', label: 'Anzahl in Y', type: 'num', step: 1, min: 1, tip: 'So viele Teile hintereinander (nach hinten, +Y).' }, c, ch));
     g.append(field({ key: 'gapX', label: 'Abstand zwischen den Teilen X', type: 'num', unit: 'mm', step: 0.5, min: 0, tip: model ? 'Kürzester Abstand zwischen den Umrissen zweier Teile in X (von oben gesehen). Damit der Fräser zwischen den Teilen durchkommt, mindestens so groß wie sein Durchmesser.' : 'Lücke zwischen zwei Rohteilen in X (von Rohteilkante zu Rohteilkante).' }, c, ch));
@@ -1607,7 +1699,7 @@ const allOps = (p = S.project) => {
 // Fingerabdruck der Grundlage einer Aufspannung (k > 1: Lagen und Bahnen aller vorherigen)
 function sideKey(i) {
   const p = S.project, m = p.model; if (!m) return '';
-  const s0 = side0Of(p), base = [s0.stock, s0.modelRot, m.scale || 1, m.placeOnBed !== false, p.accuracy, supportItems()];
+  const s0 = side0Of(p), base = [s0.stock, s0.modelRot, m.scale || 1, m.stretch || null, m.placeOnBed !== false, p.accuracy, supportItems()];
   if (i === 0 || !p.sides) return JSON.stringify(base);
   const prev = [];
   for (let j = 1; j <= i; j++) prev.push(sideTurn(p.sides[j]), stockSrcOf(j) || 0);
@@ -1639,7 +1731,12 @@ function stockBody(st) {
 // Achsparallel bleibt das Rohteil ein einfacher Quader bzw. Rundstab, sonst ein gedrehter Körper.
 function deriveSide(s0, turn) {
   const m = S.project.model;
-  const t0 = transformedModel(m, s0.modelRot, +s0.stock.rot || 0), mb0 = meshBounds(t0.pos), st0 = stockBoxOf(s0.stock, mb0);
+  const t0 = transformedModel(m, s0.modelRot, +s0.stock.rot || 0), mb0 = meshBounds(t0.pos);
+  let st0 = stockBoxOf(s0.stock, mb0);
+  if (side0ModelCopies() && !['cyl', 'cylx', 'cyly', 'solid'].includes(st0.type)) {
+    const c = S.project.copies, gx = Math.max(0, +c.gapX || 0) / 2, gy = Math.max(0, +c.gapY || 0) / 2;
+    st0 = Object.assign({}, st0, { xmin: Math.max(st0.xmin, mb0.xmin - gx), xmax: Math.min(st0.xmax, mb0.xmax + gx), ymin: Math.max(st0.ymin, mb0.ymin - gy), ymax: Math.min(st0.ymax, mb0.ymax + gy) });
+  }
   const rot = matEuler(mmul(turn, eulerMat([s0.modelRot[0], s0.modelRot[1], t0.rzEff]))).map(cleanAng);
   const t1 = transformedModel(m, rot, 0), mb1 = meshBounds(t1.pos);
   const B = stockBody(st0), d = B.c.map((v, i) => v - t0.shift[i]);
@@ -1850,7 +1947,7 @@ function nestBuild() {
   nestDepGet();
   // Netz merken (Wechsel Teil ↔ Aufnahme ohne neu zu rechnen); neu nur bei anderen Block-Einstellungen
   const mk = JSON.stringify(p.nest.cfg);
-  if (S.nestDep.meshKey !== mk) { S.nestDep.N = nestMesh(S.nestDep.dep, p.nest.cfg); S.nestDep.meshKey = mk; }
+  if (S.nestDep.meshKey !== mk) { S.nestDep.N = nestMesh(nestTile(S.nestDep.dep, p.nest.cfg), p.nest.cfg); S.nestDep.meshKey = mk; }
   const N = S.nestDep.N;
   const stock = nestStockOf(N.block || { shape: 'box', sizeX: 10, sizeY: 10, sizeZ: 10 });
   const model = { name: `${b.model.name.replace(/\.[^.]+$/, '')} – Aufnahme`, orig: N.pos, origGroups: N.groups || (N.groups = N.pos.length ? computeFaceGroups(N.pos) : new Int32Array(0)), rot: [0, 0, 0], scale: 1, placeOnBed: true, nest: N };
@@ -1940,12 +2037,12 @@ function nestOriginFor() {
   if (nestOrgCache && nestOrgCache.key === key) return nestOrgCache.res;
   const res = (() => {
     const nd = nestDepGet(); if (!nd) return { ok: false, err: tr('Aufnahme nicht berechenbar.') };
-    const dep = nd.dep, pl = nestPlace(dep, cfg); if (!pl) return { ok: false, err: tr('Die Aufnahme hat keine Tasche.') };
+    const nm = nestMap(nd, cfg); if (!nm) return { ok: false, err: tr('Die Aufnahme hat keine Tasche.') };
+    const pl = nm.pl;
     // Seite 1: Modell → Maschinenraum
     const t0 = transformedModel(m, s0.modelRot, +s0.stock.rot || 0), R0 = eulerMat([s0.modelRot[0], s0.modelRot[1], t0.rzEff]), sc = m.scale || 1;
     const w0 = (q) => [0, 1, 2].map(i => (R0[i][0] * q[0] + R0[i][1] * q[1] + R0[i][2] * q[2]) * sc + t0.shift[i]);
-    const g = dep.grid, xc = g.x0 + g.nx * g.h / 2, yc = g.y0 + g.ny * g.h / 2, zcut = nd.zTop - dep.info.depth, gapZ = Math.max(0, +cfg.gapZ || 0);
-    const wN = (w) => [(cfg.flip === 'y' ? 2 * xc - w[0] : w[0]) - pl.pcx, (cfg.flip === 'y' ? w[1] : 2 * yc - w[1]) - pl.pcy, pl.block.sizeZ - (w[2] - zcut) - gapZ];
+    const wN = (w) => nm.toNest(w[0], w[1], w[2], 0);   // erste Tasche (vorne links)
     const b = meshBounds(m.orig), Q = [[b.xmin, b.ymin, b.zmin], [b.xmax, b.ymin, b.zmin], [b.xmin, b.ymax, b.zmin], [b.xmin, b.ymin, b.zmax], [b.xmax, b.ymax, b.zmax]];
     const dl = Q.map(q => { const a = modelToWorld(q), c = wN(w0(q)); return [a[0] - c[0], a[1] - c[1], a[2] - c[2]]; });
     if (dl.some(d => Math.hypot(d[0] - dl[0][0], d[1] - dl[0][1], d[2] - dl[0][2]) > 0.01)) {
@@ -2011,6 +2108,7 @@ export function modelChanged(fit = false) {
   if (m?.nest?.lines?.length) { const sh = m.shift || [0, 0, 0]; lines = m.nest.lines.slice(); for (let i = 0; i < lines.length; i += 3) { lines[i] += sh[0]; lines[i + 1] += sh[1]; lines[i + 2] += sh[2]; } }
   viewer.setModel(m ? m.pos : null, m ? m.groups : null, { edges: !m?.nest, lines, tint: !!m?.nest });
   viewer.setGhost(nestGhostPos());
+  renderScaleBox();
   const gl = document.getElementById('vis-ghost')?.parentElement; if (gl) gl.style.display = S.nestOn ? '' : 'none';
   stockChanged(fit);
 }
@@ -2020,18 +2118,46 @@ function nestGhostPos() {
   const p = S.project, m = p.model, b = S.nestBack;
   if (!S.nestOn || !m?.nest || !b?.model?.orig?.length) return null;
   const nd = nestDepGet(); if (!nd) return null;
-  const cfg = Object.assign({}, NEST_DEFAULTS, p.nest.cfg), pl = nestPlace(nd.dep, cfg); if (!pl) return null;
+  const nm = nestMap(nd, Object.assign({}, NEST_DEFAULTS, p.nest.cfg)); if (!nm) return null;
   const src = transformedModel(b.model, b.s0.modelRot, +b.s0.stock.rot || 0).pos;
-  const g = nd.dep.grid, xc = g.x0 + g.nx * g.h / 2, yc = g.y0 + g.ny * g.h / 2, zcut = nd.zTop - nd.dep.info.depth, gapZ = Math.max(0, +cfg.gapZ || 0);
-  const sh = m.shift || [0, 0, 0], fy = cfg.flip === 'y', out = new Float32Array(src.length);
-  // gewendet = um X bzw. Y gedreht (zwei Achsen gespiegelt): Umlaufsinn der Dreiecke bleibt
-  for (let i = 0; i < src.length; i += 3) {
-    out[i] = (fy ? 2 * xc - src[i] : src[i]) - pl.pcx + sh[0];
-    out[i + 1] = (fy ? src[i + 1] : 2 * yc - src[i + 1]) - pl.pcy + sh[1];
-    out[i + 2] = pl.block.sizeZ - (src[i + 2] - zcut) - gapZ + sh[2];
-  }
+  const sh = m.shift || [0, 0, 0], n = src.length, out = new Float32Array(n * nm.pockets.length);
+  // gewendet = um X bzw. Y gedreht (zwei Achsen gespiegelt): Umlaufsinn der Dreiecke bleibt; ein Teil je Tasche
+  nm.pockets.forEach((_, k) => {
+    for (let i = 0; i < n; i += 3) { const q = nm.toNest(src[i], src[i + 1], src[i + 2], k); out[k * n + i] = q[0] + sh[0]; out[k * n + i + 1] = q[1] + sh[1]; out[k * n + i + 2] = q[2] + sh[2]; }
+  });
   return out;
 }
+// Lage in der Aufnahme: Punkt (Maschinenraum Seite 1) → Raum der Aufnahme (Blockmitte unten), im Teil in Tasche k.
+// Mehrere Taschen: Tasche (i, j) um (i · px, j · py) gegenüber der ersten (vorne links); pockets[k] = [i, j, dx, dy].
+let nestMapCache = null;
+function nestMap(nd, cfg) {
+  const key = JSON.stringify([nd.key, nd.zTop, cfg]);
+  if (nestMapCache?.key === key) return nestMapCache.v;
+  const v = nestMapCalc(nd, cfg); nestMapCache = { key, v }; return v;
+}
+function nestMapCalc(nd, cfg) {
+  const dep = nd.dep, T = nestTile(dep, cfg), pl = nestPlace(T, cfg); if (!pl) return null;
+  const t = T.info?.tile || { nx: 1, ny: 1, px: 0, py: 0 }, pockets = [];
+  for (let j = 0; j < t.ny; j++) for (let i = 0; i < t.nx; i++) pockets.push([i, j, i * t.px, j * t.py]);
+  const g = dep.grid, xc = g.x0 + g.nx * g.h / 2, yc = g.y0 + g.ny * g.h / 2, zcut = nd.zTop - dep.info.depth, gapZ = Math.max(0, +cfg.gapZ || 0), fy = cfg.flip === 'y';
+  const toNest = (x, y, z, k = 0) => { const o = pockets[k]; return [(fy ? 2 * xc - x : x) + o[2] - pl.pcx, (fy ? y : 2 * yc - y) + o[3] - pl.pcy, pl.block.sizeZ - (z - zcut) - gapZ]; };
+  return { pl, tile: t, pockets, toNest };
+}
+// Aufspannung 2 … in der Aufnahme mit mehreren Taschen (Nullpunkt der Aufnahme): je gewählter Tasche ein Teil. Gerechnet
+// wird das Teil in der ersten Tasche; die Bahnen gelten für jedes gewählte Teil, versetzt um den Abstand der Taschen
+// (wie „Modell mit Rohteil“ bei mehreren Teilen). null = keine solche Lage.
+function nestCopyInfo(p = S.project) {
+  if (!p?.sides || !(p.side > 0) || !p.nest || !p.originNest || S.nestOn || rotOn(p) || !p.nest.cfg?.multi) return null;
+  const r = nestOriginFor(); if (!r.ok) return null;
+  const nd = nestDepGet(); if (!nd) return null;
+  const nm = nestMap(nd, Object.assign({}, NEST_DEFAULTS, p.nest.cfg)); if (!nm || nm.pockets.length < 2) return null;
+  const sel = nestSelOf(p, nm.pockets.length);
+  return { nm, sel, offs: nm.pockets.filter((_, k) => sel[k]).map(o => [o[2], o[3]]) };
+}
+// für das NC-Fenster: Teile in der Aufnahme (Anzahl, Liste der Taschennummern) oder null
+export function nestCopies(p = S.project) { const ni = nestCopyInfo(p); if (!ni) return null; const ks = ni.sel.map((v, k) => (v ? k + 1 : 0)).filter(Boolean); return { n: ks.length, total: ni.sel.length, list: ks.join(', ') }; }
+// gewählte Taschen (Teile, die bearbeitet werden); Standard: alle
+function nestSelOf(p, n) { const s = Array.isArray(p.nestSel) && p.nestSel.length === n ? p.nestSel.map(Boolean) : new Array(n).fill(true); return s.some(Boolean) ? s : new Array(n).fill(true); }
 // Simulation passend zur Einrichtung (3-Achs: Höhenraster, 4-Achs: Rundmaterial mit kreisendem Werkzeug)
 function ensureSim() {
   const want = rotOn(S.project) ? RotSimPlayer : SimPlayer;
@@ -2129,7 +2255,7 @@ async function unpackNestDep(z) {
   const raw = await gzip(b64.dec(z.D, Uint8Array), false), U = new Uint32Array(raw.buffer, raw.byteOffset, raw.byteLength >> 2);
   return { key: z.key, dep: { D: Float32Array.from(U, v => v / 1000), grid: z.grid, info: z.info, warnings: z.warnings || [] } };
 }
-async function saveProject(as = false) {
+async function projectText() {
   const p = S.project;
   const usedTools = [...new Set(allOps(p).flatMap(o => [o.toolId, o.finish && o.finishToolId ? o.finishToolId : null]).filter(Boolean))].map(getTool).filter(Boolean);
   const ids = new Set(allOps(p).map(o => o.id)), act = new Set(p.ops.map(o => o.id));
@@ -2144,11 +2270,22 @@ async function saveProject(as = false) {
     sideKeys: v.sides ? v.sides.map((_, i) => i === v.side ? (S.nestOn ? S.partKey : sideKey(i)) : S.sideKeys[i]) : null,
     nest, nestKey: p.nest ? (S.nestOn ? nestKey() : S.nestKey) : null,
     nestDepth: p.nest && S.nestDep && S.nestDep.key === nestDepKey() ? await packNestDep(S.nestDep) : null,
-    model: v.model ? { name: v.model.name, rot: v.model.rot, scale: v.model.scale, placeOnBed: v.model.placeOnBed, orig: b64.enc(v.model.orig), groups: b64.enc(v.model.origGroups), sketch: v.model.sketch || undefined } : null,
+    model: v.model ? { name: v.model.name, rot: v.model.rot, scale: v.model.scale, placeOnBed: v.model.placeOnBed, orig: b64.enc(v.model.origRaw || v.model.orig), stretch: v.model.stretch || null, groups: b64.enc(v.model.origGroups), sketch: v.model.sketch || undefined } : null,
     results: Object.fromEntries([...S.results].filter(([id, r]) => r.moves && !r.error && ids.has(id)).map(([id, r]) => [id, { ver: r.ver, chainSig: r.chainSig, moves: b64.enc(new Float32Array(r.moves)), A: r.A ? b64.enc(new Float32Array(r.A)) : undefined, stats: r.stats, warnings: r.warnings, info: r.info ? { finishFrom: r.info.finishFrom, finishTool: r.info.finishTool, chamferAllow: r.info.chamferAllow, loadChecked: r.info.loadChecked, viewLift: r.info.viewLift, mode: r.info.mode, range: r.info.range } : undefined,
       fresh: act.has(id) ? opStatus(p.ops.find(o => o.id === id)) === 'fertig' : !!r.sideFresh, fx: 2 }])),
   };
-  const text = JSON.stringify(data);
+  return JSON.stringify(data);
+}
+// Kopie des Projekts als Datei (z. B. zum Anhängen an eine Fehlermeldung) – das offene Projekt bleibt, wie es ist
+export async function saveProjectCopy() {
+  if (!S.project.model) { toast(tr('Kein Projekt zum Speichern.'), 'warn'); return null; }
+  const path = await window.fw.save({ kind: 'projekt', title: tr('Kopie des Projekts speichern'), defaultPath: (S.project.name || 'Projekt') + '-Meldung.fwk', filters: [{ name: 'Frezari-Projekt', extensions: ['fwk'] }], data: await projectText() });
+  if (path) savedToast(path, tr('Kopie gespeichert.'));
+  return path;
+}
+async function saveProject(as = false) {
+  const p = S.project;
+  const text = await projectText();
   let path = p.file;
   if (as || !path) {
     path = await window.fw.save({ kind: 'projekt', title: 'Projekt speichern', defaultPath: (p.name || 'Projekt') + '.fwk', filters: [{ name: 'Frezari-Projekt', extensions: ['fwk'] }], data: text });
@@ -2164,7 +2301,7 @@ async function loadProject(file) {
   const d = JSON.parse(new TextDecoder().decode(new Uint8Array(file.data)));
   if (!['frezari-1', 'opencam-1', 'fraeswerk-1'].includes(d.format)) throw new Error('Kein Frezari-Projekt.');
   const p = newProject();
-  Object.assign(p, { name: d.name, stock: d.stock, origin: d.origin, originOffset: d.originOffset || [0, 0, 0], originEdge: d.originEdge, originPick: d.originPick ?? null, originPickZ: d.originPickZ, originStock: d.originStock ?? null, originNest: d.originNest || null,
+  Object.assign(p, { name: d.name, stock: d.stock, origin: d.origin, originOffset: d.originOffset || [0, 0, 0], originEdge: d.originEdge, originPick: d.originPick ?? null, originPickZ: d.originPickZ, originStock: d.originStock ?? null, originNest: d.originNest || null, nestSel: d.nestSel || null,
     accuracy: d.accuracy, material: d.material, cutSet: d.cutSet || null, post: d.post || p.post, ops: d.ops, file: file.path, sides: d.sides || null, side: d.sides ? (d.side || 0) : 0, rotary: d.rotary || null, supports: d.supports || null, hold: d.hold || null, mods: d.mods || [], holderD: +d.holderD || 16, copies: d.copies || null,
     nest: d.nest ? Object.assign({}, d.nest, { cfg: Object.assign({}, NEST_DEFAULTS, d.nest.cfg || {}), ops: d.nest.ops || [] }) : null });
   migrateHold(p);
@@ -2202,6 +2339,7 @@ async function loadProject(file) {
   for (const id of [...viewer.pathObjs.keys()]) viewer.removePath(id);
   if (d.model) {
     p.model = { name: d.model.name, rot: d.model.rot, scale: d.model.scale || 1, placeOnBed: d.model.placeOnBed !== false, orig: b64.dec(d.model.orig, Float32Array), origGroups: b64.dec(d.model.groups, Int32Array), sketch: d.model.sketch || null };
+    if (Array.isArray(d.model.stretch)) setStretch(p.model, d.model.stretch);
     applyModelTransform();
   }
   // gespeicherte Bahnen übernehmen (gelten für das gleiche Raster); die der anderen Seite gelten, wenn ihre Grundlage gleich bleibt.
@@ -2315,6 +2453,7 @@ function buildToolbar() {
     h('div', { style: 'flex:1' }),
     h('div', { class: 'tbright' },
       ibtn('messen', 'Messen (M)', () => toggleMeasure(), 'tb-messen'),
+      ibtn('melden', 'Problem melden: Fehler, Idee oder Frage', () => openBugReport(), 'tb-melden'),
       ibtn('zahnrad', 'Einstellungen', () => openSettings(), 'tb-settings'),
       ibtn('hilfe', 'Hilfe', () => openAbout(), 'tb-hilfe')),
   );
@@ -2803,6 +2942,17 @@ function renderNestSetup(el) {
     if (nestPartAuto(c) && !c.partRoundCustom && !(autoP > 0)) g.append(h('div', { class: 'note warn' }, 'Auf Seite 1 ist keine Fräsbearbeitung mit Wänden angelegt – Radius bitte selbst wählen.'));
     else if (N?.info?.partR > 0) g.append(h('div', { class: 'note' }, tr('Platz für gerundete Innenecken am Teil: R {0} mm.').replace('{0}', fmt(N.info.partR, 3))));
   }
+  // mehrere Taschen in einem Opferblock (mehrere Teile auf einmal); Anzahl beim Einschalten wie die Teile auf Seite 1
+  g.append(field({ key: 'multi', label: 'Mehrere Taschen', type: 'bool', img: 'nestMulti', tip: 'An: mehrere gleiche Taschen nebeneinander (X) und hintereinander (Y) in einem Opferblock – für mehrere Teile auf einmal. In Teil 2 wählst du dann, welche Teile bearbeitet werden.' }, c, (k, v) => {
+    if (v && !c.multiSet) { const pc = p.copies?.on ? copyN(p.copies) : [2, 1]; if (pc[0] * pc[1] < 2) pc[0] = 2; c.multiX = pc[0]; c.multiY = pc[1]; c.multiSet = true; }
+    ch('multi', v);
+  }));
+  if (c.multi) {
+    g.append(field({ key: 'multiX', label: 'Taschen in X', type: 'num', step: 1, min: 1, img: 'nestMulti', tip: 'So viele Taschen nebeneinander (nach rechts, +X).' }, c, (k, v) => ch(k, Math.max(1, Math.min(20, Math.round(v))))));
+    g.append(field({ key: 'multiY', label: 'Taschen in Y', type: 'num', step: 1, min: 1, img: 'nestMulti', tip: 'So viele Taschen hintereinander (nach hinten, +Y).' }, c, (k, v) => ch(k, Math.max(1, Math.min(20, Math.round(v))))));
+    g.append(field({ key: 'multiGap', label: 'Abstand zwischen den Taschen', type: 'num', unit: 'mm', step: 0.5, min: 1, img: 'nestMulti', tip: 'So viel Material bleibt zwischen zwei Taschen stehen (von Taschenrand zu Taschenrand). Mindestens etwa 3 mm, damit die Wand hält.' }, c, (k, v) => ch(k, Math.max(1, v))));
+    if (N?.info?.tile) g.append(h('div', { class: 'note' }, tr('{0} Taschen ({1} × {2}), Raster {3} × {4} mm.').replace('{0}', N.info.tile.nx * N.info.tile.ny).replace('{1}', N.info.tile.nx).replace('{2}', N.info.tile.ny).replace('{3}', fmt(N.info.tile.px)).replace('{4}', fmt(N.info.tile.py))));
+  }
   g.append(h('div', { class: 'btnrow' }, h('button', { class: 'btn small', id: 'nest-export', title: tr('Die Aufnahme (Opferblock mit Tasche) als 3D-Datei speichern – OBJ oder STL –, z. B. um sie in einem anderen Programm zu ändern. Mit dem Projekt wird sie ohnehin gespeichert.'), onclick: () => exportNest() }, 'Aufnahme exportieren (OBJ/STL) …')));
   body.append(g);
   const gb = h('div', { class: 'grp', id: 'nest-block' }, h('div', { class: 'gt' }, 'Opferblock'));
@@ -2867,7 +3017,7 @@ function renderSetup(el) {
       h('button', { class: 'btn small', id: 'side-del', onclick: () => deleteSide(p.side) }, tr('{0} löschen').replace('{0}', sideName(p.side)))));
     if (supportItems().length) gS.append(h('div', { class: 'note' }, tr('{0} Stützbolzen von Aufspannung 1 drehen mit und werden auch hier nicht gefräst (ändern in Aufspannung 1).').replace('{0}', supportItems().length)));
     body.append(g1, gS, sideStockGroup(p));
-    if (!rotOn(p)) body.append(copiesGroup(p));
+    if (!rotOn(p)) body.append(p.nest?.cfg?.multi ? nestPartsGroup(p) : copiesGroup(p));
     if (st && modsActive()) body.append(modsGroup(p));
     body.append(originGroup(p, st));
     return;
@@ -4454,6 +4604,10 @@ function renderBoundary(grp, op) {
     grp.append(field({ key: 'outer', label: 'Außen bearbeiten', type: 'bool', img: 'sides', tip: 'Alles, was von der Seite zugänglich ist: um das Modell herum, Absätze und Flansche außen, offene Nuten.' }, sv, chS),
       field({ key: 'inner', label: 'Innen bearbeiten', type: 'bool', img: 'sides', tip: 'Vom Modell ringsum umschlossene Bereiche: Taschen, Nuten und Vertiefungen im Modell. Der Fräser muss dort hineinpassen (Ø + 2 × Aufmaß seitlich).' }, sv, chS));
     if (!sv.outer && !sv.inner) grp.append(h('div', { class: 'note warn' }, 'Außen und innen aus: Es wird nichts bearbeitet.'));
+    // nur innen: wie weit „innen“ reicht (Taschen / mit engen Ausläufern / alles innerhalb des Randes)
+    if (sv.inner && !sv.outer) grp.append(field({ key: 'innerMode', label: 'Innen fräsen', type: 'sel', img: 'innerMode', options: [['pocket', 'nur Taschen'], ['free', 'Taschen mit engen Ausläufern'], ['all', 'alles innerhalb des Randes']],
+      tip: 'Wie weit „innen“ reicht. „nur Taschen“ (Standard): nur über Vertiefungen, in die der Fräser bis zum Boden kommt. „Taschen mit engen Ausläufern“: dazu schmale Ecken und Zacken der Tasche, in die der Fräser nicht ganz hineinkommt – dort bis auf Randhöhe. „alles innerhalb des Randes“: auch der Rand selbst und erhöhte flache Stellen innerhalb (z. B. Blatt mit breitem Rand). Niedrigere Flansche außen und alles außerhalb des Umrisses bleiben immer stehen.' },
+      { innerMode: ['pocket', 'free', 'all'].includes(b.innerMode) ? b.innerMode : 'pocket' }, (k, v) => { b.innerMode = v; bumpOp(op); renderProps(); }));
   }
   // Schnellwahl: nur um das Modell herum (3D-Modell-Umriss von oben + Abstand), z. B. wenn das Rohteil viel größer ist.
   // Abstand 0 = genau der Umriss, negativ = Umriss nach innen verkleinert (z. B. nur die Oberseite).
@@ -4834,6 +4988,7 @@ const NAV = {
   ortho: NS('<rect x="5" y="5" width="14" height="14"/><path d="M5 12h14M12 5v14" stroke-dasharray="2 2"/>'),
   ruler: NS('<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>'),
   move: NS('<path d="M12 3v18M3 12h18"/><path d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>'),
+  scale: NS('<rect x="3" y="11" width="10" height="10" rx="1"/><path d="M13 11L21 3M15 3h6v6"/><path d="M3 7V3h4" stroke-dasharray="2 2"/>'),
 };
 function buildViewControls() {
   // Ansichtswürfel und Knöpfe wie bei Tinkercad (oben links)
@@ -4856,7 +5011,8 @@ function buildViewControls() {
     nb(NAV.minus, 'Verkleinern (−)', () => viewer.zoomBy(1.25)),
     orthoBtn,
     Object.assign(nb(NAV.ruler, 'Messen (M)', () => toggleMeasure()), { id: 'nav-messen' }),
-    Object.assign(nb(NAV.move, 'Rohteil im Bild verschieben oder drehen', () => stockMoveFromView()), { id: 'nav-rohteil' })));
+    Object.assign(nb(NAV.move, 'Rohteil im Bild verschieben oder drehen', () => stockMoveFromView()), { id: 'nav-rohteil' }),
+    Object.assign(nb(NAV.scale, 'Modell skalieren: X, Y, Z einzeln oder alle gleich', () => toggleScaleBox()), { id: 'nav-skalieren' })));
   const prevR = viewer.onRender;
   viewer.onRender = () => { prevR?.(); if (MEAS.on) { placeMeasureLabel(); } };
   cube.update();
@@ -4892,12 +5048,13 @@ function noWebGL(err) {
     h('ul', {}, h('li', {}, 'Grafiktreiber aktualisieren und den Rechner neu starten.'),
       h('li', {}, 'In einer virtuellen Maschine die 3D-Beschleunigung einschalten.'),
       h('li', {}, 'Bleibt es so: bitte über „Fehler melden“ Bescheid geben.')),
-    h('div', { class: 'btnrow' }, h('button', { class: 'btn primary', id: 'nogl-bug', onclick: () => openBugReport() }, 'Fehler melden'),
+    h('div', { class: 'btnrow' }, h('button', { class: 'btn primary', id: 'nogl-bug', onclick: () => openBugReport() }, 'Problem melden'),
       h('button', { class: 'btn', id: 'nogl-update', onclick: () => manualUpdateCheck() }, 'Nach Updates suchen'))));
   startupUpdateCheck();
 }
 async function init() {
   watchErrors();
+  setTimeout(() => { checkLastCrash().catch(() => {}); }, 2500);
   await loadSettings();
   initI18n(SETTINGS.lang);
   window.fw?.setLang?.(SETTINGS.lang === 'en' ? 'en' : 'de');
@@ -4923,7 +5080,7 @@ async function init() {
     const dp = (a, b, path) => { if (JSON.stringify(a) === JSON.stringify(b)) return null; if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const r = dp(a[k], b[k], path + '.' + k); if (r) return r; } } return path + ' ' + JSON.stringify(a)?.slice(0, 40) + ' → ' + JSON.stringify(b)?.slice(0, 40); };
     const r = top.k === histKey(s) ? 'Modell' : dp(JSON.parse(top.k), JSON.parse(histKey(s)), '');
     if (!look) pushHistory(); return r;
-  }, loadHolePlate: () => { const pos = holePlate(); setModel({ name: 'Lochplatte.stl', orig: pos, origGroups: computeFaceGroups(pos), rot: [0, 0, 0], scale: 1, placeOnBed: true }); }, loadMesh: (arr, name = 'Teil.stl') => { const pos = new Float32Array(arr); setModel({ name, orig: pos, origGroups: computeFaceGroups(pos), rot: [0, 0, 0], scale: 1, placeOnBed: true }); }, modelHoles, selectedHoles, addOp, computeOp, openAutoPlan, stockSnapPts, computeAll, verifyAll, loadDemo, selectNode, openFile, saveProject, stockChanged, setModel, opStatus, toggleMeasure, setStockRotation, MEAS, setModelRot, rotateModelWorld, axisMat, orientFace, faceNormal, deleteOp, duplicateOp, moveOp, moveOpTo, toggleOpEnabled, roughingWarning, getTool, opParts, get MEM() { return MEM; }, toolSig, createSide2, switchSide, originPoint, modelToWorld, originLabel, stockBox, createNest, enterNest, exitNest, deleteNest, nestChanged, exportNest, nestDepKey, addMod, deleteMod: (id) => deleteMod(id), CUTS, setCutSet, toolCut, modMesh, addSide, deleteSide: (i) => deleteSide(i), turnSide: (k) => turnSide(k), setTurn: (t) => setTurn(t), fromPrev: (k) => fromPrev(k), sideKey: (i) => sideKey(i), holdToggleAt, startHoldPick, savedToast, allOps: () => allOps() } };
+  }, loadHolePlate: () => { const pos = holePlate(); setModel({ name: 'Lochplatte.stl', orig: pos, origGroups: computeFaceGroups(pos), rot: [0, 0, 0], scale: 1, placeOnBed: true }); }, loadMesh: (arr, name = 'Teil.stl') => { const pos = new Float32Array(arr); setModel({ name, orig: pos, origGroups: computeFaceGroups(pos), rot: [0, 0, 0], scale: 1, placeOnBed: true }); }, modelHoles, selectedHoles, addOp, computeOp, openAutoPlan, stockSnapPts, computeAll, verifyAll, loadDemo, selectNode, openFile, saveProject, stockChanged, setModel, opStatus, toggleMeasure, setStockRotation, MEAS, setModelRot, rotateModelWorld, axisMat, orientFace, faceNormal, deleteOp, duplicateOp, moveOp, moveOpTo, toggleOpEnabled, roughingWarning, getTool, opParts, get MEM() { return MEM; }, toolSig, createSide2, switchSide, originPoint, modelToWorld, originLabel, stockBox, createNest, enterNest, exitNest, deleteNest, nestChanged, exportNest, nestDepKey, addMod, deleteMod: (id) => deleteMod(id), CUTS, setCutSet, toolCut, modMesh, addSide, deleteSide: (i) => deleteSide(i), turnSide: (k) => turnSide(k), setTurn: (t) => setTurn(t), fromPrev: (k) => fromPrev(k), sideKey: (i) => sideKey(i), holdToggleAt, startHoldPick, savedToast, allOps: () => allOps(), copyOffsets: () => copyOffsets(), modelCopyOffsets: () => modelCopyOffsets(), nestCopies: () => nestCopies() } };
   simCtx = { S, getTool, opParts, selectedHoles, helpOn, stockBox, toast, status, verifyAll, verifyFresh, computeAll, fmtTime, fmt, h, progress, renderProps, opStatus, refreshTree, tr };
   sim = new SimPlayer(viewer, simCtx);
   try { const m = await window.fw?.storeGet('gemerkt'); if (m && m.last) MEM = Object.assign({ last: {}, byTool: {}, project: null }, m); } catch { /* ohne Gedächtnis */ }

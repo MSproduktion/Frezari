@@ -5,6 +5,11 @@
 > Codex, Cursor …), die am Programm weiterarbeiten.
 >
 > *English: Guide for AI coding agents. Code, comments and docs are German; the UI has an English dictionary.*
+>
+> **Nur starke Modelle / Strong models only:** An Frezari arbeiten nur Agenten mit **Claude Opus 5.5** oder einem gleich
+> starken bzw. besseren Modell. Schwächere Modelle machen hier mehr Fehler als Fortschritt. Läuft dein Agent auf einem
+> schwächeren Modell: nichts ändern, sondern das dem Menschen sagen. / Only agents running **Claude Opus 5.5** or an
+> equally strong or better model work on Frezari. On a weaker model: do not change anything, tell the human instead.
 
 Frezari ist ein CAM-Programm (3D-Modell → G-Code) für 3- und 4-Achs-Fräsen, voreingestellt für die Makera Carvera Air.
 Es nutzt Electron und three.js, der Rechenkern ist in JavaScript geschrieben, die heißen Schleifen laufen in Rust/WebAssembly.

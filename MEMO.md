@@ -4,6 +4,77 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 
 ---
 
+## 02.12.2026 (2) – Mehrere Teile mit Negativ-Aufnahme (Taschen im Raster, Teil 2 mit Auswahl)
+
+Nutzer: „für die Negativaufnahme eine Funktion, um mehrere Teile und mehrere Aufnahmen zu fräsen … Teil 2 soll darauf
+reagieren … wählbar, welche Modelle ich bearbeiten möchte“. Plan vorgestellt, Nutzer: „genau dein plan passt“.
+- **Lücke gefunden:** „Mehrere Teile – nur das Modell“ war bei mehreren Aufspannungen ganz aus (`modelCopiesAllowed`
+  verlangte `!p.sides`) → Brett mit mehreren Armen + Rückseite ging nicht. Jetzt erlaubt in Aufspannung 1; folgende
+  Aufspannungen bearbeiten ein Teil: `deriveSide` schneidet das Rohteil auf Umriss des ersten Teils + halber Abstand zu.
+- **Mehrere Taschen** (`nestTile` in `src/core/nest.js`): Tiefenbild einer Tasche im Raster wiederholt (Abstand Rand zu
+  Rand `multiGap`, Standard 6 mm), ein Block; `info.tile = { nx, ny, px, py }`. Haken „Mehrere Taschen“, Anzahl X/Y
+  (beim Einschalten wie die Teile auf Seite 1), Abstand; Erklärzeichnung `nestMulti`. Abbildung Teil → Aufnahme
+  zentral in `nestMap` (zwischengespeichert; Nullpunkt Teil 2 = Tasche 1, Anzeige „Teil“ = je Tasche ein Teil).
+- **Teil 2:** mit „Nullpunkt der Aufnahme“ und mehreren Taschen → `copiesOn`/`copyOffsets` liefern die gewählten Taschen
+  (Versatz i·px, j·py) – gerechnet/geprüft wird Tasche 1, NC wiederholt die Bahnen je gewählter Tasche (wie „Modell mit
+  Rohteil“). Gruppe „Teile in der Aufnahme“: Knopf je Tasche (Anordnung von oben), „Alle“, mindestens eins an; Auswahl
+  `nestSel` je Aufspannung (bei den Nullpunkt-Schlüsseln, gespeichert). NC-Fenster nennt „Teile in der Aufnahme: n von m“.
+- Tests: `tests/nest.js` (3 × 2 Taschen: jede gleich tief, Raster = Tasche + Abstand, ein Block, Haken aus = wie vorher);
+  neu `tests/ui-nest-mehrfach.cjs` (Seite 1 zwei Teile, Aufnahme 2 Taschen, Teil 2: Rohteil nur ein Teil, **Zapfen jedes
+  gewählten Teils liegt in NC-Koordinaten genau auf dem Taschenboden** – unabhängig von der Rechnung, NC beide / nur
+  Tasche 2 um den Taschenabstand versetzt, Prüfung ohne Verletzung, Seite 1 behält zwei Teile, Speichern/Laden).
+- **Neu: Modell skalieren** (Nutzerwunsch, Bild der Seitenknöpfe): Knopf an der Seite → Fenster X/Y/Z in %, Größe in mm,
+  Haken „Alle Achsen gleich“. Umsetzung: `m.stretch` (Faktoren je Dateiachse), `m.origRaw` = Netz der Datei, `m.orig` =
+  gestrecktes Netz (alles andere unverändert). X/Y/Z im Bild → Dateiachse über die Drehung (`stretchAxes`). Nur in der
+  ersten Aufspannung (gilt für alle). Speichern (Netz der Datei + Faktoren), Verlauf (Rückgängig), `sideKey` mit Faktoren.
+  Nachgebessert (Nutzer: „wie bei Orca Slicer“): je Achse auch die Größe in mm eingebbar (mit Haken alle im gleichen
+  Verhältnis). Test neu `tests/ui-skalieren.cjs` (alle gleich, einzeln, mm mit/ohne Haken, Zurücksetzen, Adaptiv ohne Verletzung, Rückgängig/Wiederholen,
+  Laden, gedreht um Z 90°: X im Bild gestreckt, Aufspannung 2 gesperrt).
+- **Problem melden nach Vorbild SolidCraft** (Nutzer: „feedback funktion … von solidcraft abschauen“). SolidCraft
+  0.53 ist ein fertiges Programm ohne Quelltext – nur die Oberflächentexte im Programm angesehen (Report a problem:
+  Typ Bug/Feature/Question, Titel, „What were you trying to do?“, Anhänge mit „Show what is sent“: Screenshot der
+  3D-Ansicht, Modell, System info, Log, Failed operation details, Crash report; „Closed unexpectedly“ beim nächsten
+  Start), eigene Umsetzung, kein Code übernommen. Unterschied: SolidCraft schickt an einen eigenen Server (private
+  Tickets); Frezari bleibt bei „sendet nichts selbst“ → GitHub-Formular im Browser. Neu: Art Fehler/Idee/Frage
+  (`frage.yml` neu, `details` in `fehler-melden.yml`), Beschreibung → Feld `was`, Anhänge Systemangaben (mit Grafikkarte
+  aus WebGL), Protokoll (40 Zeilen, jetzt auch Hinweise), Angaben zur Operation, Bildschirmfoto (Zwischenablage, Strg+V),
+  Projekt-Kopie (`saveProjectCopy`), Knopf „⚑ Problem melden“ unten rechts, Markierung `laeuft.json` im Datenordner
+  (unerwartet beendet / Oberfläche abgestürzt → Hinweis mit „Melden …“; im Test nur mit `FW_TEST_CRASH`).
+  Tests: `ui-fehler-melden.cjs` erweitert, neu `ui-absturz.cjs` (3 Starts: Absturz → Hinweis → normal beendet → keiner).
+- **GitHub (Nutzer: „Ja, sicher mal das bitte“):** main geschützt – nicht löschbar, kein force push, gilt auch für
+  Admins; direktes Pushen bleibt erlaubt (kein Pflicht-PR, keine Pflicht-Prüfung). Zweig `release-pruefung` gelöscht.
+  Dependabot-PRs #1/#2 bleiben offen (nicht ungeprüft übernehmen).
+- **„Innen bearbeiten“ ließ Teile des Blatts unbearbeitet** (Nutzer, zweimal mit Bild; Projekt `OP.fwk`: Blatt mit Rand
+  5,1, Boden 4,2, Adern, erhöhte Flächen 5,1, Schrift 7,8, Rohteil bis 8, nur innen, Bereich Umriss + 4 mm, Bohrungen
+  ignorieren bis Ø8): Nachgerechnet – über Zacken, Rand, erhöhten Flächen blieb das Rohteil in voller Höhe (8).
+  Ursache `filterRule` (nur innen): Säule über einer Tasche zählte nur, wo die Fräserspitze (CL samt Aufmaß) unter der
+  Überlaufhöhe liegt. Jetzt `enclosedCols` (region.js): je Tasche, in die der Fräser hineinkommt, der ganze Bereich
+  innerhalb ihres Randes am Modell (Hc, Überlaufhöhe des Modells) – Zacken, Rand, erhöhte Flächen; Fräsermitten
+  mindestens R vom Außenbereich weg. Dazu die **Wandbahn je Ebene** (opAdaptive, Konturen CL = z): bei nur innen/außen
+  sind Stellen der anderen Seite wie Wände – sonst lief sie außen um das Teil (Einfahr-Rampe und Schnitte außerhalb,
+  im Flansch-Test gefunden). Irrwege: Umriss an CL gemessen (um R zu weit außen), Wände ganz weg (erhöhte Flächen
+  blieben stehen). Ergebnis am Projekt: ganzes Blatt bis Randhöhe/Boden geräumt, außen 0 abgetragen.
+  **Rest durch Einstellung:** „Bohrungen ignorieren bis Ø8“ füllt die 6–8 mm breiten Felder zwischen Adern und erhöhten
+  Flächen auf (Schließen mit Ø8) → dort nur bis 5,1. Ohne den Haken (oder kleinerer Ø) wird alles geräumt; übrig dann nur
+  zwei Stellen < Ø3,175 + 2 × 0,1 (Hinweis kommt) und 0,1 Bodenaufmaß („Ebene Böden“ beim Schlichten aus).
+  Test `tests/sides.js` „Rand + Rinne“: Rand, Rinne, breite erhöhte Fläche innen bis Randhöhe (vorher 8), außen 8,
+  außerhalb des Umrisses 0 mm³; Flansch-Test (24.11.) weiter grün.
+- **Neue Auswahl „Innen fräsen“** (Reiter Bereich, nur bei nur innen; Nutzer: bei anderen Modellen räumt „innen“ jetzt
+  unnötig flache Flächen, Bild Pleuel): `boundary.innerMode` = `pocket` (nur Taschen, **Standard** = Verhalten bis
+  02.12.), `free` (dazu enge Ausläufer, nur freie Zellen unter der Überlaufhöhe), `all` (auch Rand und erhöhte Flächen,
+  Fräsermitten ≥ R vom Außenbereich). `enclosedCols(…, walls)` rechnet beide Flutungen; die Erosion um R gilt immer am
+  Umriss mit Rand (sonst bei `free` 247 mm³ außerhalb im Test). Pleuel2 nur innen: pocket = nur Augen, free = Augen +
+  Kerben am geteilten Auge, all = zusätzlich Teil des Schafts bis 9,5 (daher nicht Standard). Blatt `OP.fwk`: braucht `all`.
+  Test `sides.js`: alle drei Stufen (Rinne, breite Fläche, außen 0 mm³). Erklärbild `innerMode`.
+- **GitHub-Hinweis „nur starke KI-Modelle“** (Nutzer): README DE/EN (Mitentwickeln/Contributing), AGENTS.md (oben,
+  DE/EN: mindestens Claude Opus 5.5 oder gleich stark; auf schwächerem Modell nichts ändern), CONTRIBUTING.md DE/EN;
+  dort auch „Problem melden“ statt „Fehler melden“.
+- **„wtf“ Bild Blatt 16 h** (außen + innen, Umriss + 3 mm, Ø2, Optimale Last 0,1 mm, Zustellung 4): kein Fehler –
+  Stand HEAD und neu bitgleich (4 822 466 Bewegungen, 970,7 min, davon 4,07 Mio. Rampen/Helix: 4 mm tief mit Ø2 je
+  Eintauchen). Mit Last 0,5: 151 min, 428 000 Bewegungen. Vorschlag an Nutzer: Ø3,175 Last 0,4–0,6 Zustellung 2,
+  Umriss ≥ 6 mm, Ø2 als Rest. Offen (Nutzer gefragt): Warnung bei sehr kleiner Optimaler Last.
+- `npm test` vollständig (02.12., mit „Innen fräsen“, Mehrfach-Aufnahmen, Skalieren, Problem melden): **2327 OK, 0 FEHLER**.
+
 ## 02.12.2026 – Schlichten: dünne Gabelzinken oben nicht geschlichtet, Wandaufmaß neben Innenecken stehen geblieben
 
 Nutzer (Bild, Drohnenrahmen `Body1`, Adaptiv mit Schlichten, T21 Ø3,175, Aufmaß 0,3/0,3, Schlicht-Bahnabstand 3,

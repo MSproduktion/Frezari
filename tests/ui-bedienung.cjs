@@ -234,6 +234,14 @@ module.exports = async (win, app) => {
     await js("(() => { const c = [...document.querySelectorAll('#props .fld')].find(f => f.textContent.includes('Innen bearbeiten')).querySelector('input'); c.checked = false; c.dispatchEvent(new Event('change')); })()"); await wait(300);
     await check("__fw.S.project.ops.find(o => o.type === 'adaptive').boundary.inner === false && __fw.S.project.ops.find(o => o.type === 'adaptive').boundary.outer !== false", 'Innen aus wird am Bereich gespeichert');
     await js("(() => { const c = [...document.querySelectorAll('#props .fld')].find(f => f.textContent.includes('Innen bearbeiten')).querySelector('input'); c.checked = true; c.dispatchEvent(new Event('change')); })()"); await wait(300);
+    // „Innen fräsen“ nur bei nur innen; Standard „nur Taschen“, Auswahl wird gespeichert
+    const imSel = "[...document.querySelectorAll('#props .fld')].find(f => f.querySelector('label')?.textContent.trim() === 'Innen fräsen')?.querySelector('select')";
+    await check(`!${imSel}`, '„Innen fräsen“ fehlt, solange auch außen bearbeitet wird');
+    await js("(() => { const c = [...document.querySelectorAll('#props .fld')].find(f => f.textContent.includes('Außen bearbeiten')).querySelector('input'); c.checked = false; c.dispatchEvent(new Event('change')); })()"); await wait(300);
+    await check(`${imSel}?.value === 'pocket'`, 'nur innen: „Innen fräsen“ erscheint, Standard „nur Taschen“');
+    await js(`(() => { const e = ${imSel}; e.value = 'all'; e.dispatchEvent(new Event('change')); })()`); await wait(300);
+    await check("__fw.S.project.ops.find(o => o.type === 'adaptive').boundary.innerMode === 'all'", '„alles innerhalb des Randes“ wird am Bereich gespeichert');
+    await js("(() => { const o = __fw.S.project.ops.find(o => o.type === 'adaptive'); delete o.boundary.innerMode; o.boundary.outer = true; o.ver++; __fw.api.selectNode({ kind: 'op', id: o.id }); })()"); await wait(300);
     // Tiefe je Seite begrenzen: Schalter, Feld erscheint, Wert wird am Bereich gespeichert
     const fld = (t) => `[...document.querySelectorAll('#props .fld')].find(f => f.querySelector('label')?.textContent.trim() === '${t}')`;
     await check(`!${fld('Außen Tiefe begrenzen')}`, 'Tiefe je Seite nicht im Reiter Bereich');
