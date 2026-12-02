@@ -61,12 +61,12 @@ export class Viewer {
     const d2 = new THREE.DirectionalLight(0xbfd4ff, 0.6); d2.position.set(-2, 1.5, 1); this.scene.add(d2);
     this.groups = {
       bed: new THREE.Group(), model: new THREE.Group(), stock: new THREE.Group(), sim: new THREE.Group(),
-      paths: new THREE.Group(), tool: new THREE.Group(), overlay: new THREE.Group(), origin: new THREE.Group(), supports: new THREE.Group(), hold: new THREE.Group(),
+      paths: new THREE.Group(), tool: new THREE.Group(), overlay: new THREE.Group(), origin: new THREE.Group(), supports: new THREE.Group(), hold: new THREE.Group(), ghost: new THREE.Group(),
     };
     for (const g of Object.values(this.groups)) this.scene.add(g);
     this.pathObjs = new Map();
     this.hideTypes = new Set();   // ausgeblendete Bahnarten (MOVE.*)
-    this.vis = { model: true, stock: true, paths: true, tool: true };
+    this.vis = { model: true, stock: true, paths: true, tool: true, ghost: true };
     this.mode = 'orbit';
     this.raycaster = new THREE.Raycaster();
     this.raycaster.params.Line.threshold = 0.5;
@@ -837,6 +837,20 @@ export class Viewer {
     if (key === 'stock') { this.groups.stock.visible = v && !this.simActive; this.groups.sim.visible = v && this.simActive; }
     if (key === 'paths') this.groups.paths.visible = v;
     if (key === 'tool') this.groups.tool.visible = v;
+    if (key === 'ghost') this.groups.ghost.visible = v;
+    this.render();
+  }
+  // Negativ-Aufnahme: das gewendete Teil halb durchsichtig in der Tasche (null = keins)
+  setGhost(pos) {
+    clear(this.groups.ghost);
+    this.groups.ghost.visible = this.vis.ghost;
+    if (pos && pos.length) {
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x6fa8ff, metalness: 0.1, roughness: 0.6, transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide }));
+      mesh.renderOrder = 4; this.groups.ghost.add(mesh);
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), new THREE.LineBasicMaterial({ color: 0x9cc4ff, transparent: true, opacity: 0.6, depthWrite: false }));
+      e.renderOrder = 5; this.groups.ghost.add(e);
+    }
     this.render();
   }
   setSimActive(on) {

@@ -528,6 +528,72 @@ table.kv{width:auto}table.kv th{width:170px}@media print{body{margin:10mm}}</sty
     h('button', { class: 'btn', id: 'nc-sheet', title: 'Druckbare Übersicht für die Maschine: Rohteil, Nullpunkt, Werkzeuge mit Ausspannlänge, Operationen mit Drehzahl, Vorschub und Zeit', onclick: sheet }, 'Einrichteblatt …'),
     h('button', { class: 'btn', onclick: () => { navigator.clipboard.writeText(last?.text || ''); toast('In die Zwischenablage kopiert.', 'ok'); } }, 'Kopieren'),
     h('button', { class: 'btn primary big', onclick: save }, 'NC-Datei speichern …')), { width: 1180 });
+  // zuerst kurz: welche Fräser in welcher Reihenfolge – erst nach „Stimmt so“ das NC-Fenster (Schutz vor Überraschungen
+  // wie einem vergessenen zweiten Schlichtfräser)
+  const tc = toolCheckCard(ops.filter(o => sel.has(o.id) && S.results.get(o.id)?.moves).flatMap(o => opParts(o).map(pt => Object.assign(pt, { op: o }))));
+  if (tc) $('#modalbox').append(tc);
+}
+// Werkzeugübersicht vor dem NC-Code: je Werkzeugwechsel der Fräser (Kreis in Größe des Durchmessers), Nummer, Ø und die
+// Operationen dazu; dazwischen „Werkzeugwechsel“. Eine Operation mit zwei Fräsern (Schruppen + eigener Schlichtfräser)
+// steht in einem eigenen Rahmen mit Überschrift. Größter/kleinster Fräser markiert. Abschaltbar (Haken unten,
+// Einstellungen → Allgemein).
+function toolCheckCard(parts) {
+  if (SETTINGS.ncToolCheck === false) return null;
+  const steps = [];
+  for (const pt of parts) {
+    const t = pt.tool; if (!t) continue;
+    const two = parts.some(q => q.op === pt.op && q !== pt && q.tool && q.tool.id !== t.id);
+    // wofür der Fräser in dieser Strategie da ist (Ausräumen mit Schlichtgang: Schruppen, Schlichten oder beides)
+    const o = pt.op, rf = ['adaptive', 'pocket', 'rest'].includes(o.type);
+    const role = two ? tr(pt.part ? 'Schlichten' : 'Schruppen')
+      : rf ? (o.rough === false ? tr('Schlichten') : o.finish ? tr('Schruppen') + ' + ' + tr('Schlichten') : tr('Schruppen')) : '';
+    const entry = { name: tr(pt.name), role, two, op: pt.op };
+    const last = steps[steps.length - 1];
+    if (last && last.t.id === t.id && last.t.number === t.number) last.ops.push(entry);
+    else steps.push({ t, ops: [entry] });
+  }
+  if (!steps.length) return null;
+  const dias = steps.map(s => +s.t.diameter || 0), dmax = Math.max(...dias), dmin = Math.min(...dias), distinct = new Set(dias).size > 1;
+  const close = () => card.remove();
+  const row = (s, i, inGroup) => {
+    const d = +s.t.diameter || 0, px = Math.max(8, Math.round(44 * Math.sqrt(d / (dmax || 1))));
+    const tags = [];
+    if (distinct && d === dmax) tags.push(h('span', { class: 'tc-tag big' }, tr('größter Fräser')));
+    if (distinct && d === dmin) tags.push(h('span', { class: 'tc-tag small' }, tr('kleinster Fräser')));
+    const ops = s.ops.map(e => (inGroup && e.op === inGroup ? null : e.role ? `${e.name} (${e.role})` : e.name)).filter(Boolean);
+    const role = inGroup ? s.ops.find(e => e.op === inGroup)?.role : '';
+    return h('div', { class: 'tc-row' + (role ? ' tc-role' : '') },
+      h('span', { class: 'tc-n' }, String(i + 1)),
+      h('span', { class: 'tc-ic' }, h('span', { class: 'tc-dot', style: `width:${px}px;height:${px}px` })),
+      h('div', { class: 'tc-main' },
+        h('div', { class: 'tc-t' }, role ? h('span', { class: 'tc-rl' }, role) : null, h('b', {}, `T${s.t.number}`), h('span', { class: 'tc-d' }, `Ø ${fmt(d, 3)} mm`), ...tags),
+        h('div', { class: 'tc-name' }, tr(s.t.name || '')),
+        ops.length ? h('div', { class: 'tc-ops' }, (role ? tr('außerdem') + ': ' : '') + ops.join(' · ')) : null));
+  };
+  const chg = () => h('div', { class: 'tc-chg' }, tr('⇅ Werkzeugwechsel'));
+  // Operationen mit zwei Fräsern: aufeinanderfolgende Schritte, die dieselbe Operation enthalten, in einen Rahmen
+  const items = [];
+  for (let i = 0; i < steps.length; i++) {
+    const op2 = steps[i].ops.find(e => e.two)?.op;
+    if (op2 && i + 1 < steps.length && steps[i + 1].ops.some(e => e.op === op2)) {
+      if (items.length) items.push(chg());
+      items.push(h('div', { class: 'tc-grp' },
+        h('div', { class: 'tc-gh' }, tr('{0}: 2 Fräser in einer Operation').replace('{0}', steps[i].ops.find(e => e.op === op2).name)),
+        row(steps[i], i, op2), chg(), row(steps[i + 1], i + 1, op2)));
+      i++;
+    } else { if (items.length) items.push(chg()); items.push(row(steps[i], i, null)); }
+  }
+  const off = h('input', { type: 'checkbox', id: 'tc-off' });
+  const card = h('div', { id: 'toolcheck' }, h('div', { class: 'tc-box' },
+    h('h3', {}, tr('Werkzeuge in diesem Programm')),
+    h('div', { class: 'tc-sub' }, tr('{0} Werkzeug(e), {1} Werkzeugwechsel an der Maschine – bitte prüfen, ob die Fräser passen.').replace('{0}', new Set(steps.map(s => s.t.id)).size).replace('{1}', Math.max(0, steps.length - 1))),
+    h('div', { class: 'tc-list' }, ...items),
+    h('div', { class: 'tc-foot' },
+      h('label', { class: 'tc-off', title: tr('Wieder einschalten: Einstellungen → Allgemein') }, off, tr('Diese Übersicht nicht mehr anzeigen')),
+      h('span', { style: 'flex:1' }),
+      h('button', { class: 'btn', onclick: () => { close(); document.querySelector('#modalbox .mh .btn')?.click(); } }, tr('Abbrechen')),
+      h('button', { class: 'btn primary big', id: 'tc-ok', onclick: () => { if (off.checked) { SETTINGS.ncToolCheck = false; saveSettings(); } close(); } }, tr('✓ Stimmt so – weiter')))));
+  return card;
 }
 
 // ---------------------------------------------------------------------------
@@ -632,6 +698,8 @@ export function openSettings(startTab = 'general') {
         row('Fensterrahmen des Systems', (() => { const e = h('input', { type: 'checkbox' }); e.checked = !!SETTINGS.nativeFrame; e.onchange = () => { SETTINGS.nativeFrame = e.checked; saveSettings(); render(); }; return e; })(),
           'Aus: einheitliche Titelleiste von Frezari. An: Titelleiste des Betriebssystems.'),
         (!!SETTINGS.nativeFrame === !!window.fw?.frame?.custom) ? h('div', { class: 'btnrow' }, h('span', { class: 'tsub', style: 'align-self:center' }, 'Wird nach einem Neustart wirksam.'), h('button', { class: 'btn small', onclick: () => window.fw.relaunch?.() }, 'Jetzt neu starten')) : null,
+        row('Vor dem NC-Code die Werkzeuge zeigen', (() => { const e = h('input', { type: 'checkbox', id: 'set-toolcheck' }); e.checked = SETTINGS.ncToolCheck !== false; e.onchange = () => { SETTINGS.ncToolCheck = e.checked; saveSettings(); }; return e; })(),
+          'Beim Klick auf „NC-Code“ zuerst die Übersicht: welche Fräser in welcher Reihenfolge, wie groß, für welche Operation.'),
         row('Automatisch nach neuen Versionen suchen', (() => { const e = h('input', { type: 'checkbox', id: 'set-update' }); e.checked = SETTINGS.updateCheck !== false; e.onchange = () => { SETTINGS.updateCheck = e.checked; SETTINGS.updateNext = 0; saveSettings(); }; return e; })(),
           'Einmal am Tag fragt Frezari GitHub nach der neuesten Versionsnummer – sonst wird nichts gesendet. Heruntergeladen wird nur, wenn du es im Hinweis anklickst.'),
         h('div', { class: 'btnrow' }, h('button', { class: 'btn small', id: 'set-update-now', onclick: () => manualUpdateCheck() }, 'Jetzt nach Updates suchen')),

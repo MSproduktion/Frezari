@@ -80,6 +80,16 @@ module.exports = async (win, app) => {
     await js('__fw.api.computeAll()'); await idle();
     await check("__fw.S.results.get(__fw.S.project.ops.at(-1).id).info.edges === 1", 'manuell gerechnet: genau eine Kante gefast');
     await shot('c7_kanten_manuell_bahn');
+    // „Manuell“ anklicken (ohne laufende Auswahl): Kanten erscheinen sofort, unten „Auswahl fertig“ beendet
+    await js("__fw.S.tab = 'chamfer'; __fw.api.selectNode({ kind: 'op', id: __fw.S.project.ops.at(-1).id })"); await wait(400);
+    await js("document.getElementById('edge-auto').click()"); await wait(400);
+    await check('!__fw.S.pickMode', 'Automatisch: keine Auswahl im Bild');
+    await js("document.getElementById('edge-manual').click()"); await wait(400);
+    { const t = Date.now(); while (Date.now() - t < 60000 && !(await js('!!(__fw.viewer._edges && __fw.viewer._edges.length)'))) await wait(300); }
+    await check("__fw.S.pickMode === 'edges' && __fw.viewer._edges.length > 4 && document.getElementById('pickbar').classList.contains('on') && /1 Kante/.test(document.querySelector('#pickbar .pb-n').textContent)", 'Manuell: Kanten sofort im Bild, unten „1 Kante(n) gewählt“ + „Auswahl fertig“');
+    await shot('c8_manuell_sofort');
+    await js("document.getElementById('pick-done').click()"); await wait(300);
+    await check("!__fw.S.pickMode && !__fw.viewer._edges && !document.getElementById('pickbar').classList.contains('on')", '„Auswahl fertig“: Auswahl beendet');
     console.log(fails ? `${fails} FEHLER` : 'Fasen-Oberflächentest bestanden.');
   } catch (e) { console.error('Abbruch:', e); fails++; }
   app.exit(fails ? 1 : 0);

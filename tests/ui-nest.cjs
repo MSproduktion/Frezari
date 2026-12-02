@@ -26,6 +26,16 @@ module.exports = async (win, app) => {
     await js("document.getElementById('nest-create').click()"); await wait(1500); await idle();
     await check('__fw.S.nestOn && /Aufnahme/.test(__fw.S.project.model.name)', 'Aufnahme aktiv, Modell = Opferblock mit Tasche');
     const blk = JSON.parse(await js('JSON.stringify(__fw.S.project.model.nest.block)'));
+    // Anzeige „Teil“: das gewendete Teil halb durchsichtig in der Tasche (nur in der Aufnahme)
+    const gb = JSON.parse(await js(`(() => { const gr = __fw.viewer.groups.ghost, m = gr.children[0]; if (!m) return 'null'; m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox; const mg = __fw.viewer.modelMesh.geometry; mg.computeBoundingBox(); const mb = mg.boundingBox; return JSON.stringify({ vis: gr.visible, lbl: getComputedStyle(document.getElementById('vis-ghost').parentElement).display !== 'none', b: [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z], mb: [mb.min.x, mb.min.y, mb.min.z, mb.max.x, mb.max.y, mb.max.z] }); })()`));
+    console.log('  Teil in der Tasche', JSON.stringify(gb));
+    await check(`${!!gb && gb.vis && gb.lbl}`, 'Anzeige „Teil“: Haken sichtbar, Teil halb durchsichtig eingeblendet');
+    // Teil steckt mit der Oberseite (Seite 1) in der Tasche: liegt im Block, ragt oben heraus, unten nicht unter den Taschenboden
+    await check(`${!!gb && gb.b[0] > gb.mb[0] && gb.b[3] < gb.mb[3] && gb.b[1] > gb.mb[1] && gb.b[4] < gb.mb[4] && gb.b[5] > gb.mb[5] && gb.b[2] > gb.mb[2] + 0.5 && gb.b[2] < gb.mb[5]}`, 'Teil liegt gewendet in der Tasche (im Block, oben heraus, über dem Boden)');
+    await js("(() => { const c = document.getElementById('vis-ghost'); c.checked = false; c.dispatchEvent(new Event('change')); })()"); await wait(200);
+    await check('!__fw.viewer.groups.ghost.visible', 'Haken „Teil“ aus: ausgeblendet');
+    await js("(() => { const c = document.getElementById('vis-ghost'); c.checked = true; c.dispatchEvent(new Event('change')); })()"); await wait(200);
+    await shot('n0_teil_in_tasche');
     console.log('  Opferblock', JSON.stringify(blk));
     await check(`(() => { const b = __fw.api.stockBox(); return Math.abs(b.xmax - b.xmin - ${blk.sizeX}) < 0.01 && Math.abs(b.zmax - b.zmin - ${blk.sizeZ}) < 0.01; })()`, 'Rohteil = Opferblock');
     await check("!!document.getElementById('side-nest') && /Aufnahme/.test(document.getElementById('side-nest').textContent)", 'Baum: Umschalter Teil / Aufnahme');
@@ -54,6 +64,20 @@ module.exports = async (win, app) => {
     await shot('n1b_freistich_klein');
     await js(`(() => { const s = ${selRel}; s.value = 'auto'; s.dispatchEvent(new Event('change')); })()`); await wait(1500); await idle();
     await check(`Math.abs(__fw.S.project.model.nest.info.cornerR * 2 - ${d}) < 1e-6 && __fw.S.project.nest.cfg.reliefDia === 'auto'`, `wieder automatisch: Freistiche für Ø${d}`);
+    // Innenecken am Teil gerundet: Haken an → Radius automatisch vom Fräser der Teil-Bearbeitung, eigener Radius, wieder aus
+    const fldOf = (lbl) => `[...document.querySelectorAll('#nest-grp .fld')].find(x => x.querySelector('label').textContent === '${lbl}')`;
+    await check(`!!${fldOf('Innenecken am Teil gerundet')} && !${fldOf('Radius der Innenecken')} && __fw.S.project.model.nest.info.partR === 0`, 'Haken „Innenecken am Teil gerundet“ (Standard aus)');
+    await js(`(() => { const c = ${fldOf('Innenecken am Teil gerundet')}.querySelector('input'); c.checked = true; c.dispatchEvent(new Event('change')); })()`); await wait(1500); await idle();
+    const pr = await js("(() => { const o = __fw.S.nestBack.ops[0]; const t = __fw.api.getTool(o.finish && o.finishToolId ? o.finishToolId : o.toolId); return t.diameter / 2; })()");
+    await check(`!!${fldOf('Radius der Innenecken')} && Math.abs(__fw.S.project.model.nest.info.partR - ${pr}) < 1e-9 && /Fräser von Seite 1/.test(${fldOf('Radius der Innenecken')}.textContent)`, `Haken an: Radius automatisch vom Fräser des Teils (R ${pr})`);
+    await js(`(() => { document.querySelector('#nest-grp.shut .sec-head')?.click(); ${fldOf('Innenecken am Teil gerundet')}.dispatchEvent(new MouseEvent('mouseenter')); })()`); await wait(300);
+    await shot('n1c_innenecken');
+    await js(`${fldOf('Innenecken am Teil gerundet')}.dispatchEvent(new MouseEvent('mouseleave'))`);
+    await js(`(() => { const s = ${fldOf('Radius der Innenecken')}.querySelector('select'); s.value = 'eigen'; s.dispatchEvent(new Event('change')); })()`); await wait(1500); await idle();
+    await js(`(() => { const i = ${fldOf('Radius')}.querySelector('input'); i.value = '2,5'; i.dispatchEvent(new Event('change')); })()`); await wait(1500); await idle();
+    await check(`Math.abs(__fw.S.project.model.nest.info.partR - 2.5) < 1e-9 && __fw.S.project.nest.cfg.partRoundR === 2.5`, 'eigener Radius 2,5 mm übernommen');
+    await js(`(() => { const c = ${fldOf('Innenecken am Teil gerundet')}.querySelector('input'); c.checked = false; c.dispatchEvent(new Event('change')); })()`); await wait(1500); await idle();
+    await check(`__fw.S.project.model.nest.info.partR === 0 && !${fldOf('Radius der Innenecken')}`, 'Haken aus: scharfe Ecken wie vorher');
     await js("(() => { const o = __fw.S.project.ops[0]; o.stockRadial = 0; o.stockAxial = 0; o.ver++; })()");
     await js('__fw.api.computeAll()'); await idle();
     await check("__fw.api.opStatus(__fw.S.project.ops[0]) === 'fertig'", 'Adaptiv in der Aufnahme berechnet');
@@ -76,6 +100,7 @@ module.exports = async (win, app) => {
     // zurück zum Teil: dessen Bahn bleibt gültig
     await js("document.getElementById('nest-back').click()"); await wait(1500); await idle();
     await check(`!__fw.S.nestOn && __fw.S.project.ops[0].id === '${partOp}' && __fw.api.opStatus(__fw.S.project.ops[0]) === 'fertig'`, 'zurück zum Teil: Teil-Bahn weiterhin gültig');
+    await check("!__fw.viewer.groups.ghost.children.length && getComputedStyle(document.getElementById('vis-ghost').parentElement).display === 'none'", 'zurück zum Teil: kein Teil-Geist, Haken „Teil“ verborgen');
     await check("!/Aufnahme/.test(__fw.S.project.model.name)", 'Teil-Modell wieder aktiv');
     // wieder in die Aufnahme: Bahn gültig
     await js("document.getElementById('side-nest').click()"); await wait(1500); await idle();
@@ -139,6 +164,15 @@ module.exports = async (win, app) => {
     await js("document.getElementById('side-nest').click()"); await wait(1500); await idle();
     const pk3 = JSON.parse(await js('JSON.stringify(__fw.S.project.model.nest.info.pocket)'));
     await check(`Math.abs(${pk3[1]} - ${pk0[1]}) < 0.05`, 'M1 gelöscht: Tasche wieder vom Original');
+    // Reiter in der Reihenfolge der Arbeit: Teil 1 | Aufnahme | Teil 2; „+ Teil 2“ legt die Rückseite gewendet wie in der Aufnahme an
+    const tabs = () => js("JSON.stringify([...document.querySelectorAll('.sidesel button')].map(b => b.id + ':' + b.textContent))");
+    console.log('  Reiter', await tabs());
+    await check("(() => { const b = [...document.querySelectorAll('.sidesel button')].map(x => x.id); return b.join(',') === 'side-0,side-nest,side-add' && /Teil 2/.test(document.getElementById('side-add').textContent) && /Teil 1/.test(document.getElementById('side-0').textContent); })()", 'Reiter: Teil 1 | Aufnahme | + Teil 2');
+    await js("document.getElementById('side-add').click()"); await wait(1500); await idle();
+    console.log('  Reiter', await tabs());
+    await check("(() => { const p = __fw.S.project, b = [...document.querySelectorAll('.sidesel button')].map(x => x.id); return p.sides.length === 2 && p.side === 1 && !__fw.S.nestOn && b.slice(0, 3).join(',') === 'side-0,side-nest,side-1' && /Teil 2/.test(document.getElementById('side-1').textContent) && document.getElementById('side-1').classList.contains('on'); })()", '„+ Teil 2“: Teil 2 angelegt und aktiv, Reiter Teil 1 | Aufnahme | Teil 2');
+    await check("__fw.S.project.ops.length === 0 && __fw.S.project.sides[0].ops.length === 1", 'Teil 2 hat eigene Operationen (leer), Teil 1 behält seine');
+    await shot('n9_teil2');
     console.log(fails ? `${fails} FEHLER` : 'Aufnahme-Oberflächentest bestanden.');
   } catch (e) { console.error('Abbruch:', e); fails++; }
   app.exit(fails ? 1 : 0);

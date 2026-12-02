@@ -55,9 +55,21 @@ module.exports = async (win, app) => {
     }
     await js('__fw.sim.close()');
     await js("document.getElementById('tb-nc').click()"); await wait(800);
+    // zuerst die Werkzeugübersicht über dem NC-Fenster: je Werkzeugwechsel Fräser, Ø und Operationen
+    await check("(() => { const c = document.getElementById('toolcheck'); return !!c && c.querySelectorAll('.tc-row').length >= 1 && /T1/.test(c.textContent) && /Ø/.test(c.textContent) && !!document.getElementById('tc-ok'); })()", 'NC-Code: zuerst Werkzeugübersicht (Fräser, Ø, Operationen)');
+    await shot('09a_werkzeuge');
+    await js("document.getElementById('tc-ok').click()"); await wait(200);
+    await check("!document.getElementById('toolcheck')", '„Stimmt so – weiter“: Übersicht weg, NC-Fenster frei');
+    await check("/\\(Werkzeug T1: .* - D[0-9.]+ mm - fuer /.test(window.__fw.lastNc)", 'NC-Code: Klartext vor dem Werkzeugwechsel (Werkzeug, Ø, wofür)');
     await shot('09_nc_dialog');
     await check("document.querySelector('textarea.code').value.includes('T1M6')", 'G-Code enthält Werkzeugwechsel T1M6');
     await js("document.querySelector('#modal').hidden = true");
+    // Haken „Diese Übersicht nicht mehr anzeigen“: danach NC-Fenster ohne Übersicht; in den Einstellungen wieder an
+    await js("document.getElementById('tb-nc').click()"); await wait(800);
+    await js("(() => { document.getElementById('tc-off').checked = true; document.getElementById('tc-ok').click(); })()"); await wait(200);
+    await js("document.querySelector('#modal').hidden = true; document.getElementById('tb-nc').click()"); await wait(800);
+    await check("__fw.SETTINGS.ncToolCheck === false && !document.getElementById('toolcheck') && !!document.querySelector('textarea.code')", '„nicht mehr anzeigen“: NC-Fenster ohne Übersicht');
+    await js("document.querySelector('#modal').hidden = true; __fw.SETTINGS.ncToolCheck = true");
     await js("document.getElementById('tb-werkzeug').click()"); await wait(500);
     await shot('10_werkzeuge');
     await js("document.querySelector('#modal').hidden = true");

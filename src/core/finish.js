@@ -277,7 +277,18 @@ export function finishGeo(G, a, b) {
     }
     if (!(hitIn && freeOut)) {
       // keine Wand in der Nähe (z. B. flache Stelle): Punkt nur behalten, wenn er frei ist
-      if (!hits(px, py, z)) return [px, py];
+      if (!hits(px, py, z)) {
+        // Innenecke (Fräser berührt zwei Wände, z. B. Arm und Gabelzinke): zu beiden Seiten der Normalen Modell. Der
+        // Rasterpunkt liegt dort etwas vor der Ecke – bis zur Berührung hineinschieben. Sonst galt er nicht als „an
+        // einer senkrechten Wand“, fiel weg und mit ihm beide angrenzenden geraden Wandstücke (blieben ungeschlichtet)
+        const a0 = 1.5 * h;
+        if (hits(px - nx * a0, py - ny * a0, z)) {
+          let lo = 0, hi = a0;
+          while (hi - lo > eps) { const m = (lo + hi) / 2; if (hits(px - nx * m, py - ny * m, z)) hi = m; else lo = m; }
+          return [px - nx * lo, py - ny * lo];
+        }
+        return [px, py];
+      }
       for (let s = 1; s <= 16; s++) if (!hits(px + nx * h * s * 0.5, py + ny * h * s * 0.5, z)) return [px + nx * h * s * 0.5, py + ny * h * s * 0.5];
       return null;
     }
@@ -591,11 +602,47 @@ export function finishGeo(G, a, b) {
               const dU = edt(um, g.nx, g.ny);
               let eMaxK = 0; for (let k = 0; k < n; k++) if (kp[k] && dU[k] <= rR && E[k] < 1e8 && E[k] > eMaxK) eMaxK = E[k];
               const lvl = Math.max(1, Math.min(eMaxK - 1, eMinU + R / h - 1)), kq = lvU.length + 1 + it;
-              for (const L of isoContoursMulti(E, g.nx, g.ny, [lvl])[0] || []) {
-                let touch = false;
-                for (let t = 0; t < L.pts.length && !touch; t += 2) { const q = Math.floor(L.pts[t + 1]) * g.nx + Math.floor(L.pts[t]); if (q >= 0 && q < n && dU[q] <= lim) touch = true; }
-                if (touch) { addRing(kq, toW(L), L.closed, keepO, !walls); added++; }
+              // Schmaler Steg (schmaler als der Fräser, z. B. Gabelspitze): Knapp unter der Kuppe zerfällt die Linie in
+              // lauter Krümel (je eine Zelle, später als zu kurz verworfen) und die Stelle bleibt stehen. Dann Zelle für
+              // Zelle tiefer, bis richtige Ringe (keine Krümel) die ganze Stelle mit dem Fräser überdecken
+              const crumb = 2 * Math.min(0.5, so) / h, rr = (R / h - 0.5) ** 2, nT = Math.ceil(R / h);
+              const ringsAt = (lv) => {
+                const all = [];
+                for (const L of isoContoursMulti(E, g.nx, g.ny, [lv])[0] || []) {
+                  let touch = false, len = 0;
+                  for (let t = 0; t < L.pts.length && !touch; t += 2) { const q = Math.floor(L.pts[t + 1]) * g.nx + Math.floor(L.pts[t]); if (q >= 0 && q < n && dU[q] <= lim) touch = true; }
+                  if (!touch) continue;
+                  for (let t = 2; t < L.pts.length; t += 2) len += Math.hypot(L.pts[t] - L.pts[t - 2], L.pts[t + 1] - L.pts[t - 1]);
+                  all.push({ L, len });
+                }
+                return all;
+              };
+              // Zellen der Stelle, die ein Ring (keine Krümel) mit dem Fräser erreicht; je Ring, ob er etwas davon erreicht
+              const coverOf = (rs) => {
+                let c = 0; const use = new Set();
+                for (const k of cells) {
+                  const cx = k % g.nx + 0.5, cy = Math.floor(k / g.nx) + 0.5;
+                  for (const r of rs) {
+                    if (r.len < crumb) continue;
+                    const P = r.L.pts; let hit = false;
+                    for (let t = 0; t < P.length; t += 2) if ((P[t] - cx) ** 2 + (P[t + 1] - cy) ** 2 <= rr) { hit = true; break; }
+                    if (hit) { c++; use.add(r); break; }
+                  }
+                }
+                return { c, use };
+              };
+              const first = ringsAt(lvl), c0 = first.length ? coverOf(first).c : cells.length;
+              let pick = null;
+              if (c0 < cells.length) {
+                let best = c0;
+                for (let tr = 1; tr <= nT && lvl - tr >= 1; tr++) {
+                  const rs = ringsAt(lvl - tr), cv = coverOf(rs);
+                  if (cv.c > best) { best = cv.c; pick = [...cv.use]; }
+                  if (cv.c === cells.length) break;
+                }
               }
+              if (pick) for (const r of pick) { addRing(kq, toW(r.L), r.L.closed, keepO, !walls); added++; }
+              else for (const r of first) { addRing(kq, toW(r.L), r.L.closed, keepO, !walls); added++; }
             }
             if (!added) break;
           }
@@ -636,7 +683,11 @@ export function finishGeo(G, a, b) {
       for (let i = 1; i < m; i++) {
         const a = P[i - 1], b = P[i], l = Math.hypot(b.x - a.x, b.y - a.y), k = Math.max(1, Math.ceil(l / Math.max(h, R / 2)));
         let ok = 1;
-        for (let s3 = 0; s3 <= k && ok; s3++) { const t = s3 / k, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t; if (!allowedAt(A, x + a.nx * h, y + a.ny * h) && !allowedAt(A, x, y)) ok = 0; }
+        // auch eine Zelle senkrecht zum Stück zur freien Seite: Die Normale des Anfangspunkts ist an einer Innenecke die
+        // Winkelhalbierende und zeigt schräg zum folgenden Stück – dort lagen die Prüfpunkte noch in der Wandzelle, und
+        // das ganze gerade Stück neben der Ecke fiel weg (Gabelzinke, blieb ungeschlichtet)
+        const snx = l > 0 ? -(b.y - a.y) / l : a.nx, sny = l > 0 ? (b.x - a.x) / l : a.ny;
+        for (let s3 = 0; s3 <= k && ok; s3++) { const t = s3 / k, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t; if (!allowedAt(A, x + a.nx * h, y + a.ny * h) && !allowedAt(A, x, y) && !allowedAt(A, x + snx * h, y + sny * h)) ok = 0; }
         segOk[i] = ok;
         // knapp im ausgeschlossenen Bereich (bis 1,5 mm): meist widersprechen sich Bereich und Aufmaß – melden
         if (!ok && marg) { const mm = marg((a.x + b.x) / 2, (a.y + b.y) / 2); if (mm < 0 && mm > -1.5) { nearLen += l; nearMin = Math.min(nearMin, mm); } }

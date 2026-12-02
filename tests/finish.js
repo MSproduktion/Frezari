@@ -194,4 +194,47 @@ for (const [name, tt, ax] of [['Ø6 Schaftfräser', 'flat', 0.2], ['Ø6 Schaftfr
   }
   ok(air === 0 && thin === 0, `Schlichten ${name}: Rampen nur in Material (${ramps} Rampen, ${air} über Luft, ${thin} Zickzack im dünnen Bodenaufmaß)`);
 }
+// Nutzermeldung 02.12.2026 (Drohnenrahmen, Arme mit dünnen Gabelzinken 1,4 mm, Fräser Ø3,175): Auf den Zinken blieben
+// oben die 0,3 mm Aufmaß stehen (die Bodenlinie zerfiel knapp unter der Kuppe in lauter verworfene Krümel), und neben
+// den Innenecken Arm/Zinke blieben 0,3 mm Wandaufmaß über die ganze Höhe stehen (Eckpunkt fiel weg, mit ihm die
+// geraden Wandstücke daneben). Vorher etwa 12 mm² oben und 33 mm² an Wand/Boden.
+{
+  const tri = [];
+  const box = (cx, cy, L, W, H, ang) => {
+    const c = Math.cos(ang), s = Math.sin(ang), P = (u, v, z) => [cx + u * c - v * s, cy + u * s + v * c, z];
+    const v = [P(-L / 2, -W / 2, 0), P(L / 2, -W / 2, 0), P(L / 2, W / 2, 0), P(-L / 2, W / 2, 0), P(-L / 2, -W / 2, H), P(L / 2, -W / 2, H), P(L / 2, W / 2, H), P(-L / 2, W / 2, H)];
+    for (const [a, b, d] of [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]]) tri.push(...v[a], ...v[b], ...v[d]);
+  };
+  for (let k = 0; k < 4; k++) { const x = k * 20, y = (k % 2) * 0.07; box(x, 5 + y, 4, 82, 6, 0); box(x - 4, 32.19 + y, 11.31, 1.414, 6, 3 * Math.PI / 4); box(x + 4, 32.19 + y, 11.31, 1.414, 6, Math.PI / 4); }
+  const gp = new Float32Array(tri), gb = meshBounds(gp);
+  const gs = { type: 'box', xmin: gb.xmin - 8, xmax: gb.xmax + 8, ymin: gb.ymin - 8, ymax: gb.ymax + 8, zmin: -10, zmax: 10 };
+  const g = Grid.around(gs.xmin, gs.ymin, gs.xmax, gs.ymax, 0.18, 8), { center: gH, cons: gK } = rasterizeMesh(gp, g);
+  const gctx = { grid: g, Hc: gH, Hk: gK, meshPos: gp, partPos: gp, stock: gs, modelBox: gb, machine: { rapidFeed: 3000 } };
+  const T = Object.assign(defaultTool('flat', 3.175), { fluteLength: 17, stickout: 30 }), prof = toolProfile(T), R = prof.R;
+  const o = Object.assign(defaultOp('adaptive', T), { stepdown: 3, optimalLoad: 1, stockRadial: 0.3, stockAxial: 0.3, finish: true, finishWalls: true, finishFloors: true, finishStepdown: 4, finishStepover: 3, finishSteepOnly: true, finishStockRadial: 0, finishStockAxial: 0, finishThick: true, bottomMode: 'model' });
+  const gS0 = initialStock(g, gs), r = await computeOperation(gctx, o, T, gS0.slice());
+  const S = gS0.slice(); new StockSim(g, S, prof).run(r.moves, [r.moves[1], r.moves[2], r.moves[3]]);
+  // erreichbar mit dem Schaftfräser: Spitzenhöhe D = höchstes Modell im Fräserkreis, Ziel = kleinstes D, das die Zelle trifft
+  const { nx, ny, h } = g, rc = Math.ceil(R / h), off = [];
+  for (let b = -rc; b <= rc; b++) for (let a = -rc; a <= rc; a++) if ((a * h) ** 2 + (b * h) ** 2 <= R * R) off.push(b * nx + a);
+  const Hm = new Float32Array(nx * ny); for (let q = 0; q < Hm.length; q++) Hm[q] = Math.max(gH[q], 0);
+  const filt = (src, mx) => { const out = new Float32Array(nx * ny); for (let j = rc; j < ny - rc; j++) for (let i = rc; i < nx - rc; i++) { const q = j * nx + i; let v = mx ? -1e9 : 1e9; for (const d of off) { const w = src[q + d]; if (mx ? w > v : w < v) v = w; } out[q] = v; } return out; };
+  const Id = filt(filt(Hm, true), false), rest = (q) => S[q] - Math.max(Id[q], Hm[q]);
+  let top = 0, wall = 0;
+  for (let j = rc + 2; j < ny - rc - 2; j++) for (let i = rc + 2; i < nx - rc - 2; i++) {
+    const q = j * nx + i; if (!(rest(q) > 0.1)) continue;
+    // nicht mitzählen: Rand der Innenrundung (Fräserradius) und einzelne Treppenzellen an schrägen Wänden (Rasterrauschen)
+    let edge = false; for (const d of [-1, 1, -nx, nx, -nx - 1, -nx + 1, nx - 1, nx + 1]) if (Id[q + d] > Hm[q + d] + 0.05) edge = true;
+    let nb = 0; for (const d of [-1, 1, -nx, nx]) if (rest(q + d) > 0.1) nb++;
+    if (edge || nb < 2) continue;
+    if (Hm[q] > 5.9) top++; else wall++;
+  }
+  const mq = new MeshQuery(gp, Object.assign({}, prof, { R: R - 0.002 })), m = r.moves;
+  let gouge = 0;
+  for (let i = STRIDE; i < m.length; i += STRIDE) { if (m[i] === MOVE.RAPID || m[i] >= MOVE.THREAD) continue; const s = Math.max(1, Math.ceil(Math.hypot(m[i + 1] - m[i - STRIDE + 1], m[i + 2] - m[i - STRIDE + 2]) / 0.1));
+    for (let q = 1; q <= s; q++) { const t = q / s; if (mq.drop(m[i - STRIDE + 1] + (m[i + 1] - m[i - STRIDE + 1]) * t, m[i - STRIDE + 2] + (m[i + 2] - m[i - STRIDE + 2]) * t) > m[i - STRIDE + 3] + (m[i + 3] - m[i - STRIDE + 3]) * t + 0.001) { gouge++; break; } } }
+  ok(top * h * h <= 0.5, `dünne Gabelzinken: oben geschlichtet (Rest ${(top * h * h).toFixed(2)} mm², vorher ~12)`);
+  ok(wall * h * h <= 1.5, `Innenecke Arm/Zinke: Wand ganz geschlichtet (Rest ${(wall * h * h).toFixed(2)} mm², vorher ~33)`);
+  ok(gouge === 0, `dünne Gabelzinken: nie ins Modell (${gouge})`);
+}
 process.exit(fails ? 1 : 0);

@@ -369,6 +369,9 @@ export function runPost(post, job, userProps = {}) {
     post.opStart?.(ctx, op, oi);
     if (toolChange) {
       if (prevCoolant !== 'off') { post.coolant?.(ctx, 'off'); prevCoolant = 'off'; }
+      // Klartext vor jedem Werkzeugwechsel: welcher Fräser, wie groß, wofür (wer in den Code oder auf die Steuerung schaut,
+      // sieht sofort, warum gewechselt wird)
+      w.comment(`Werkzeug T${tool.number}: ${tool.name || tool.typeName || tool.type} - D${fmtNum(+tool.diameter || 0, 3)} mm - fuer ${op.name}`);
       post.toolChange?.(ctx, tool, prevTool, op);
       w.resetModal();
     }

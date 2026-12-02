@@ -2,7 +2,7 @@
 // Prüft: Teil passt hinein (jede Stelle tief genug), Fräser Ø3,175 kommt überall hin (mit Freistichen, ohne nicht),
 // Blockmaße, Netz von oben dicht, und Adaptiv fräst die Aufnahme so, dass das Teil wirklich hineinpasst.
 import { Grid, rasterizeMesh, NEG, diskMax, edt } from '../src/core/grid.js';
-import { buildNest } from '../src/core/nest.js';
+import { buildNest, nestDepth } from '../src/core/nest.js';
 import { computeCL } from '../src/core/clmap.js';
 import { defaultTool, toolProfile } from '../src/core/tools.js';
 import { defaultOp, computeOperation } from '../src/core/ops.js';
@@ -166,6 +166,16 @@ const tri3 = (W, a, b, c) => W.push(...a, ...b, ...c), qd = (W, a, b, c, d) => {
   const q = cornerCheck(new Float32Array(W), 3.175 / 2);
   ok(q.over === 0, `Rohr mit Flansch: keine Nut quer durchs Material (${q.over} Stellen, ${q.reliefs} Freistiche)`);
   ok(q.miss === 0, `Rohr mit Flansch: Fräser erreicht die Ecken (${q.miss} Stellen auf ${q.lvMiss} Tiefen ohne Fräser)`);
+}
+// Innenecken am Teil gerundet (Nutzerwunsch 02.12.2026): Seite 1 mit Fräser R gefräst → das Teil hat in der Innenecke
+// des L-Absatzes (14, 14) eine Rundung R. Die Tasche muss dort tief sein (Platz für die Rundung), sonst stößt das Teil an.
+{
+  const at = (dep, x, y) => { const g = dep.grid, i = Math.floor((x - g.x0) / g.h), j = g.ny - 1 - Math.floor((y - g.y0) / g.h); return dep.D[j * g.nx + i]; };
+  const c0 = Object.assign({}, cfg, { reliefs: false });
+  const off = nestDepth(part, c0, R, R), on = nestDepth(part, Object.assign({}, c0, { partRound: true }), R, R);
+  ok(at(off, 14.25, 14.25) < 2.1 && at(on, 14.25, 14.25) > 9.9, `Innenecke gerundet: Tasche in der Rundung tief genug (aus ${at(off, 14.25, 14.25).toFixed(2)}, an ${at(on, 14.25, 14.25).toFixed(2)} mm)`);
+  ok(at(on, 14.9, 14.9) < 2.1 && Math.abs(at(on, 20, 20) - at(off, 20, 20)) < 1e-6 && Math.abs(at(on, 11, 11) - 10) < 1e-6, `Innenecke gerundet: außerhalb der Rundung unverändert (${at(on, 14.9, 14.9).toFixed(2)}, ${at(on, 20, 20).toFixed(2)} mm)`);
+  ok(on.info.partR === R && off.info.partR === 0, `Innenecke gerundet: Radius in der Auskunft (${on.info.partR})`);
 }
 console.log(fails ? `\n${fails} FEHLER` : '\nAlle Prüfungen bestanden.');
 process.exit(fails ? 1 : 0);

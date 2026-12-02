@@ -4,6 +4,72 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 
 ---
 
+## 02.12.2026 – Schlichten: dünne Gabelzinken oben nicht geschlichtet, Wandaufmaß neben Innenecken stehen geblieben
+
+Nutzer (Bild, Drohnenrahmen `Body1`, Adaptiv mit Schlichten, T21 Ø3,175, Aufmaß 0,3/0,3, Schlicht-Bahnabstand 3,
+„nur senkrechte Wände und ebene Böden“): „die dünnen Bereiche … werden in der Realität nicht geschlichtet … an der Ecke
+bleibt ein ganz kleiner Bereich übrig, zwei drei Zehntel“.
+- **Nachgemessen** (Scratchpad: Einrichtung abgegriffen, Adaptiv neu gerechnet, alle Bewegungen durchs Rohteil, Rest
+  gegen das mit dem Schaftfräser Erreichbare = Höhenkarte max-/min-gefiltert mit dem Fräserkreis): drei Fehler.
+  1. **Gabelzinken oben** (Zinke nur 1,41 mm breit, Oberseite z 6): alle 16 Zinkenenden mit 0,3 mm Aufmaß (Rest-Ring
+     für „nicht erfassten Boden“ lag knapp unter der Kuppe des Abstandsfelds → zerfiel in Ein-Zellen-Krümel, die
+     `emitFloor` als „kürzer als 0,5 mm“ verwirft). Jetzt: Erreichen die Ringe (ohne Krümel) die Stelle nicht ganz,
+     Zelle für Zelle tiefer (bis R), bis Ringe die ganze Stelle mit dem Fräser überdecken; erreicht schon die erste
+     Höhe nichts, wie bisher.
+  2. **Innenecke Arm/Zinke (Wand)**: An 2 von 8 Armen 0,3 mm Wandaufmaß über die volle Höhe (Streifen am Arm ~8 mm +
+     unter der Zinke). Der Eckpunkt der Wasserlinie (Fräser berührt beide Wände) ließ sich nicht projizieren, blieb
+     vor der Ecke, galt bei „nur senkrechte Wände“ nicht als steil → null → beide angrenzenden (langen, geraden)
+     Wandstücke fielen weg. Jetzt `project`: Punkt frei, Modell auf der Innenseite → bis zur Berührung hineinschieben.
+  3. **Gerades Stück neben Innenecke** (im Prüfmodell): Bereichsprüfung `segOk` versetzte die Prüfpunkte mit der
+     Normalen des Anfangspunkts (an der Ecke die Winkelhalbierende, schräg zum Stück) → Punkte in der Wandzelle →
+     Stück fiel weg. Jetzt zusätzlich eine Zelle senkrecht zum Stück prüfen.
+- Ergebnis am Projekt: Zinkenoberseiten und Wandstreifen weg, keine Bauteilverletzung, kein Eil-/Verbindungsgang ins
+  Material (wie vorher), Rampen nur in Material. Laufzeit 97,40 → 98,22 min. Übrig nur Bohrungen (macht die
+  Helix-/Bohr-Op) und die Innenrundungen R 1,59 (Fräser kommt nicht hin, wird gemeldet).
+- Gesehen: 3 neue senkrechte Einstiege der Wandbahn in der Innenecke (z 2, 0,3 mm Wandaufmaß im Fräserkreis) – Regel
+  „schmaler Rand ≤ ¼ R → senkrecht“ (17.10.), vorher wurde dort gar nicht geschlichtet.
+- Test: `tests/finish.js` „dünne Gabelzinken“ (4 Arme, Zinken 1,414 mm, Einstellungen wie Nutzer): alter Code
+  oben ~12 mm², Wand ~33 mm² → FEHLER; neu 0 / 0,2 mm².
+- `npm test`: 2260 OK, 0 FEHLER („Alle Tests bestanden“). Commit (nicht gepusht, kein Release – Nutzer: Update später).
+- **Neu auf Wunsch: Negativ-Aufnahme „Innenecken am Teil gerundet“** (Haken, Standard aus; Bild: Zinke/Arm-Ecke der
+  Aufnahme). Seite 1 mit rundem Fräser gefräst → Teil hat Rundungen in den Innenecken, die Tasche (scharf) passte dort
+  nicht. `nestDepth(…, partR)`: Tiefenbild schließen (diskMax, dann Minimum) mit Radius R – genau was ein Schaftfräser
+  von oben stehen lässt; vor Spiel und Freistichen. Radius: automatisch = kleinster Fräser der Wandbearbeitungen von
+  Seite 1 (Schlichtfräser, falls an; ohne Bohren/Gewinde/Fase/Gravieren/Laser/Planen), Fräser aus der Bibliothek oder
+  eigener Radius (`partRoundR`, `partRoundCustom`). DE/EN, HANDBUCH. Tests: `tests/nest.js` (L-Absatz: Rundung tief,
+  daneben unverändert), `tests/ui-nest.cjs` (Haken, automatisch R = Fräser des Teils, eigener 2,5, aus).
+  Eigene Erklärzeichnung `nestPartRound` (Draufsicht: Teil mit Rundung in der Tasche, rot die scharfe Ecke, die anstößt).
+  Hinweis Nutzerprojekt 1404_v2: auf Seite 1 nur „Planen“ → Automatik findet keinen Wandfräser (richtig), Hinweis zeigt es.
+- **Neu: Anzeige „Teil“** (nur in der Negativ-Aufnahme, Haken oben rechts neben Modell/Rohteil/…): das echte Teil von
+  Seite 1 gewendet in der Tasche, halb durchsichtig (`viewer.setGhost`, Abbildung wie `nestOriginFor`). Test: liegt im
+  Block, ragt oben heraus, über dem Taschenboden; Haken aus/an; zurück zum Teil kein Geist, Haken verborgen.
+- **Neu: Reiter Teil 1 | Aufnahme | Teil 2** (mit Aufnahme): Reihenfolge der Arbeit, Bezeichnung „Teil 1/2“ statt A1/A2,
+  Knopf „+ Teil 2“ legt die Rückseite gewendet wie in der Aufnahme an (`createSide2(flip)`, eigene Operationen; Nullpunkt
+  aus der Aufnahme wie bisher). Ohne Aufnahme unverändert (A1, A2, +). Test in `tests/ui-nest.cjs`.
+- **Neu: Auswahl im Bild ohne Zwischenschritt** (Nutzerwunsch): Fase „Manuell“ und Kontur „folgt angeklickten Kanten“
+  starten die Kantenauswahl sofort (kein Klick auf „Kanten im Bild wählen“ mehr nötig). Solange gewählt wird, steht unten
+  in der Ansicht eine Leiste mit Anzahl („2 Kante(n) gewählt“) und „✓ Auswahl fertig“ (auch bei Bohrungen anklicken);
+  der Fertig-Knopf oben im Hinweis entfällt dort. Tests: `ui-chamfer.cjs`, `ui-kontur-kante.cjs`.
+- **„Werkzeug 21 einspannen“ nach der Aufnahme:** Nutzerfrage. Ursache: In der Aufnahme schruppte Adaptiv mit T25 Ø1,
+  Schlichten war auf T21 Ø3,175 eingestellt (Nutzer: „mein Fehler“). Wie es dazu kam: gemerkte Werte der Adaptiv-Op
+  (T21, Schlichten = T21 = gleicher Fräser) → Fräser auf T25 gewechselt → Schlichtfräser blieb T21. Jetzt: Fräserwechsel
+  nimmt das Schlichten mit, wenn es vorher denselben Fräser hatte; Merken speichert „gleicher Fräser“ als leer. Baum zeigt
+  „T25 + T21“ bei eigenem Schlichtfräser (Titel mit Name). Test `ui-memory.cjs`.
+- **Sicherheit vor dem NC-Code** (Nutzer wählte aus 6 Vorschlägen 1 und 3): (1) Beim Klick auf „NC-Code“ liegt über dem
+  NC-Fenster zuerst die Werkzeugübersicht: je Werkzeugwechsel Nummer, Ø groß, Kreis in Größe des Fräsers, Name und
+  Operationen; Marken „größter/kleinster Fräser“, „eigener Schlichtfräser“; „✓ Stimmt so – weiter“ / „Abbrechen“.
+  (3) Im NC-Code vor jedem Werkzeugwechsel `(Werkzeug T21: … - D3.175 mm - fuer …)` (alle Postprozessoren, `runPost`).
+  Test `ui-smoke.cjs`.
+  Nachgebessert (Nutzer): Operation mit zwei Fräsern in eigenem Rahmen („Adaptiv: 2 Fräser in einer Operation“, Zeilen
+  mit Marke SCHRUPPEN/SCHLICHTEN), zwischen den Fräsern „⇅ Werkzeugwechsel“; hinter jeder Ausräum-Strategie die Rolle
+  („Schruppen“, „Schlichten“, „Schruppen + Schlichten“); Haken „Diese Übersicht nicht mehr anzeigen“ (wieder an:
+  Einstellungen → Allgemein, `SETTINGS.ncToolCheck`). `ui-alle.cjs`: alle 11 Operationsarten, Adaptiv mit eigenem
+  Schlichtfräser, Seite 1 und 2 – jede Operation genannt, Fräserfolge = Werkzeugwechsel im NC-Code, Rahmen für die
+  Operation mit zwei Fräsern.
+- **Schlichtfräser voreingestellt = Schruppfräser** (Nutzerwunsch, Sicherheit): `finishToolId` wird nie gemerkt (auch
+  nicht aus älteren Merk-Daten), mit eigenem Schlichtfräser auch nicht dessen Schlicht-Schnittwerte (`finOwn`). Ein
+  anderer Schlichtfräser bleibt in der Operation frei wählbar. Test `ui-memory.cjs`.
+
 ## 01.12.2026 (2) – Drohnenrahmen: unnötige Zickzack-Rampen im Adaptiv, „1 mm zu tief“ geprüft
 
 Nutzer (Bild, Projekt `Drohnenrahmen-1505-Motor.fwk`, 8 Arme, Hartholz, T21 Ø3,175, Zustellung 5, opt. Last 2): „ein

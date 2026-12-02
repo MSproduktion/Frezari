@@ -18,7 +18,7 @@ module.exports = async (win, app) => {
     await js("__fw.api.addOp('adaptive')"); await wait(300);
     // eigene Werte und anderer Fräser (Ø3,175), Werkstoff Messing
     await js(`(() => { const o = __fw.S.project.ops[0], t = __fw.S.library.find(t => t.type === 'flat' && Math.abs(t.diameter - 3.175) < 0.01) || __fw.S.library.find(t => t.type === 'flat' && t.id !== o.toolId);
-      window.__tid = t.id; o.toolId = t.id; Object.assign(o, { stepdown: 1.7, feed: 777, rpm: 11111, optimalLoad: 0.33, stockRadial: 0.15, finish: true, finishStepdown: 8, finishSlopes: false });
+      window.__tid = t.id; o.toolId = t.id; Object.assign(o, { stepdown: 1.7, feed: 777, rpm: 11111, optimalLoad: 0.33, stockRadial: 0.15, finish: true, finishStepdown: 8, finishSlopes: false, finishToolId: __fw.S.library.find(x => x.type === 'flat' && x.id !== t.id).id, finishRpm: 4321 });
       o.boundary.shapes = [{ type: 'rect', x0: 1, y0: 1, x1: 5, y1: 5 }]; __fw.S.project.material = 'brass';
       __fw.S.project.file = ${JSON.stringify(path.join(OUT, 'merken-test.fwk'))}; })()`);
     await js('__fw.api.saveProject(false)'); await wait(500);
@@ -31,6 +31,7 @@ module.exports = async (win, app) => {
     await check("(() => { const o = __fw.S.project.ops[0], t = __fw.api.getTool(o.toolId); return o.toolId === window.__tid && t.type === 'flat' && Math.abs(t.diameter - 3.175) < 0.01; })()", 'Neue Operation: gemerkter Fräser (Ø3,175)');
     await check("(() => { const o = __fw.S.project.ops[0]; return o.stepdown === 1.7 && o.feed === 777 && o.rpm === 11111 && o.optimalLoad === 0.33 && o.stockRadial === 0.15 && o.finish === true && o.finishStepdown === 8 && o.finishSlopes === false; })()", 'Neue Operation: Schnittwerte, Zustellung, Aufmaß, Schlichten gemerkt');
     await check("__fw.S.project.ops[0].boundary.shapes.length === 0", 'Gezeichneter Bereich (modellbezogen) wird nicht übernommen');
+    await check("(() => { const o = __fw.S.project.ops[0]; return o.finishToolId === '' && o.finishRpm !== 4321; })()", 'Neue Operation: Schlichten immer mit dem Schruppfräser (eigener Schlichtfräser und seine Drehzahl nicht übernommen)');
     // anderer Fräser in der Operation -> Standardwerte; zurück zum gemerkten -> gemerkte Werte
     await js("__fw.S.tab = 'tool'; __fw.api.selectNode({ kind: 'op', id: __fw.S.project.ops[0].id })"); await wait(300);
     const pick = (expr) => js(`(() => { const s = [...document.querySelectorAll('#props .fld')].find(f => f.querySelector('label')?.textContent.trim() === 'Fräser').querySelector('select'); s.value = ${expr}; s.dispatchEvent(new Event('change')); })()`);
@@ -38,6 +39,15 @@ module.exports = async (win, app) => {
     await check("__fw.S.project.ops[0].stepdown !== 1.7 && __fw.S.project.ops[0].feed !== 777", 'Anderer Fräser: Standardwerte');
     await pick('window.__tid'); await wait(300);
     await check("__fw.S.project.ops[0].stepdown === 1.7 && __fw.S.project.ops[0].feed === 777", 'Zurück zum gemerkten Fräser: gemerkte Werte');
+    // Schlichten mit demselben Fräser wie das Schruppen: Fräserwechsel nimmt das Schlichten mit (kein zweiter Fräser);
+    // ein eigener Schlichtfräser bleibt und steht im Baum („T… + T…“)
+    await js("(() => { const o = __fw.S.project.ops[0]; o.finish = true; o.finishToolId = o.toolId; o.ver++; __fw.api.selectNode({ kind: 'op', id: o.id }); })()"); await wait(300);
+    await pick("__fw.S.library.find(t => t.type === 'flat' && t.id !== window.__tid && t.diameter >= 4).id"); await wait(300);
+    await check("__fw.S.project.ops[0].finishToolId === '' && !/ \\+ T/.test(document.querySelector('#tree').textContent)", 'Fräserwechsel: Schlichten folgt (vorher gleicher Fräser), kein zweiter Fräser');
+    await js("(() => { const o = __fw.S.project.ops[0]; o.finishToolId = window.__tid; o.ver++; __fw.api.selectNode({ kind: 'op', id: o.id }); })()"); await wait(300);
+    await check("/T\\d+ \\+ T\\d+/.test(document.querySelector('#tree').textContent)", 'Eigener Schlichtfräser: im Baum „T… + T…“');
+    await pick('window.__tid'); await wait(300);
+    await js("(() => { const o = __fw.S.project.ops[0]; o.finish = true; o.finishToolId = ''; o.ver++; })()");
     // Fräser in der Bibliothek ändern -> Fingerabdruck passt nicht mehr -> Standardwerte
     await js("(() => { const t = __fw.S.library.find(t => t.id === window.__tid); t.fluteLength = (t.fluteLength || 10) + 1; })()");
     await js("__fw.api.addOp('adaptive')"); await wait(300);

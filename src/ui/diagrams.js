@@ -221,6 +221,19 @@ const D = {
   nestRelief: () => svg(rect(30, 20, 180, 100, C.mat) + rect(70, 45, 100, 55, C.air) + circle(70, 45, 11, C.air) + circle(170, 45, 11, C.air) + circle(70, 100, 11, C.air) + circle(170, 100, 11, C.air)
     + `<rect x="70" y="45" width="100" height="55" style="fill:none;stroke:${C.part}" stroke-width="2.4"/>` + ring(178, 37, 11, C.acc, 1.8) + text(120, 76, 'Tasche', 'middle', 11, C.txt, 700)
     + cap('Draufsicht: runde Freistiche in den Ecken')),
+  // Innenecken am Teil gerundet: Tasche in Form des Teils (Arm mit Abzweig); in den Innenecken des Teils steht dessen
+  // Rundung (Fräser von Seite 1) – die Tasche bekommt dort Platz (hervorgehoben), gestrichelt die scharfe Ecke ohne Haken
+  nestPartRound: () => svg(rect(30, 16, 180, 104, C.mat)
+    // Tasche: Form des Teils, in den Innenecken mit der Rundung des Fräsers von Seite 1
+    + `<path d="M60 22 H106 V28 A22 22 0 0 0 128 50 H210 V82 H128 A22 22 0 0 0 106 104 V114 H60 Z" style="fill:${C.air};stroke:${C.acc}" stroke-width="2"/>`
+    + `<path d="M64 26 H102 V28 A26 26 0 0 0 128 54 H210 V78 H128 A26 26 0 0 0 102 104 V110 H64 Z" style="fill:${C.part}" opacity=".9"/>`
+    // ohne Haken (unten gezeigt): scharfe Ecke der Tasche – das Eck stößt an die Rundung des Teils
+    + `<path d="M106 104 V82 H128 A22 22 0 0 0 106 104 Z" style="fill:var(--err)" opacity=".75"/>`
+    + `<path d="M106 104 V82 H128" style="fill:none;stroke:var(--err)" stroke-width="1.8" stroke-dasharray="4 3"/>`
+    + ring(128, 28, 22, C.tool, 1.6, '4 3') + line(128, 28, 112.4, 43.6, C.acc, 1.6) + text(132, 26, 'R', 'start', 12, C.air)
+    + text(83, 72, 'Teil', 'middle', 11, C.txt, 700) + text(175, 40, 'Fräser-Radius', 'middle', 9.5, C.air, 700)
+    + text(168, 108, 'scharf: stößt an', 'middle', 9.5, 'var(--err)', 700)
+    + cap('Draufsicht: Platz für die Rundung')),
   ignoreHoles: () => svg(`<path d="M30 120 V55 H105 V120 Z M135 120 V55 H210 V120 Z" style="fill:${C.part}"/>` + rect(105, 55, 30, 65, C.air) + line(105, 55, 135, 55, C.acc, 1.6, '6 3') + text(120, 45, 'bleibt zu', 'middle', 11) + cap('Bohrung wird nicht ausgeräumt')),
   nestHoles: () => svg(`<path d="M20 120 V60 H40 V104 H200 V60 H220 V120 Z" style="fill:${C.mat}"/>` + rect(70, 78, 12, 26, C.mat) + rect(150, 78, 12, 26, C.mat)
     + path('M64 72 L88 98 M88 72 L64 98', C.acc, 2.4) + path('M144 72 L168 98 M168 72 L144 98', C.acc, 2.4)

@@ -1353,7 +1353,9 @@ Fläche – oben am Teil, an Absätzen, Zapfen, Bohrungen, Taschen und Durchbrü
   (z. B. die Kante zwischen zwei Seitenwänden) kann ein senkrechter Fräser nicht fasen. Code `src/core/chamfer3d.js`,
   Test `tests/chamfer3d.js` (Keil mit schräger Oberseite, schräg abgeschnittener Zylinder, Kugelfräser).
 * **Kanten wählen (Reiter „Fase“):** „Automatisch“ (Standard) fast alle gefundenen Kanten; „Manuell“ nur die
-  angeklickten. Knopf **„◩ Kanten im Bild wählen“** zeigt alle fasbaren Kanten im 3D-Bild: **gold** = wird gefast,
+  angeklickten – ein Klick auf „Manuell“ zeigt die Kanten sofort zum Anklicken; solange gewählt wird, steht unten in der
+  Ansicht die Anzahl und **„✓ Auswahl fertig“** (gilt auch für Kontur ab Kante und Bohrungen anklicken).
+  Knopf **„◩ Kanten im Bild wählen“** zeigt alle fasbaren Kanten im 3D-Bild: **gold** = wird gefast,
   **hell** = nicht, **grün** = unter der Maus. Ein Klick schaltet eine Kante um (automatisch: abwählen bzw. dazunehmen,
   auch außerhalb des Höhenbereichs). Eine Kante reicht bis zur nächsten Ecke (Knick über 40°), Rundungen bleiben ein
   Stück. Gespeichert wird ein Punkt auf der Kante – das geht mit STEP, STL und OBJ gleich. „Auswahl löschen“ verwirft
@@ -1403,6 +1405,16 @@ jede hat eigene Operationen und eigenen Nullpunkt, Bahnen bleiben beim Wechseln 
   Rundungen für einen dünnen Fräser. Ist der kleinste Fräser der Aufnahme größer als die Freistiche, kommt ein Hinweis.
   Ecken, die mit der Tiefe wandern (Fase, Rundung), bekommen eine durchgehende Nut, die der Kante über die ganze Tiefe
   folgt (dazwischen wird nachgerechnet, bis die Punkte dicht liegen).
+* **Innenecken am Teil gerundet** (Haken, Standard aus): Seite 1 wurde mit einem runden Fräser gefräst, das echte Teil
+  hat in seinen Innenecken (z. B. wo ein Steg vom Arm abgeht) eine Rundung mit dessen Radius, und in Spalten schmaler
+  als der Fräser steht Material. Mit Haken lässt die Tasche dort genau diesen Platz (was ein Schaftfräser mit dem Radius
+  von oben stehen ließe), sonst stößt das Teil an der scharfen Kante der Tasche an. **Radius der Innenecken:**
+  automatisch vom Fräser der Wandbearbeitungen von Seite 1 (Schlichtfräser, falls Schlichten an; bei mehreren der
+  kleinste; Bohren, Fase, Gravieren, Planen zählen nicht), wie ein Fräser aus der Bibliothek oder ein eigener Radius.
+* **Anzeige „Teil“:** In der Aufnahme gibt es oben rechts zusätzlich den Haken „Teil“: Das echte Teil von Seite 1 steckt
+  gewendet und halb durchsichtig in der Tasche – so sieht man sofort, ob es passt.
+* **Reiter Teil 1 | Aufnahme | Teil 2:** Mit Aufnahme stehen die Reiter in der Reihenfolge der Arbeit. „+ Teil 2“ legt die
+  Rückseite an (Teil gewendet wie in der Aufnahme) – mit eigenen Operationen, getrennt von Teil 1.
 * **Gespeichert mit dem Projekt:** Die berechnete Aufnahme (Tasche mit Freistichen) wird gepackt in der Projektdatei
   abgelegt (Lagernase: 169 KB) und beim Öffnen übernommen statt neu gerechnet. Neu gerechnet wird nur, wenn sich das
   Teil oder die Taschen-Einstellungen ändern.
@@ -1591,6 +1603,20 @@ je Maschine im Projekt gemerkt. Messen: Messuhr, aus einer Richtung anfahren, Uh
 das Spiel. Hat die Steuerung selbst einen Ausgleich, nur dort einstellen. Code `compensateBacklash` in `src/core/post.js`,
 Test `tests/backlash.js` (Maschine mit Spiel simuliert: Abweichung 0,010 → 0,002 mm; im Kreis kein zusätzlicher Knick über 20°) und
 `tests/ui-backlash.cjs`.
+
+## Werkzeuge prüfen vor dem NC-Code (seit 02.12.2026)
+
+Beim Klick auf **„NC-Code“** liegt über dem NC-Fenster zuerst die **Werkzeugübersicht**: je Werkzeugwechsel (in der
+Reihenfolge an der Maschine) die Nummer, der Durchmesser groß, ein Kreis in Größe des Fräsers, der Name und die
+Operationen dazu. Markiert: **größter** und **kleinster Fräser** sowie ein **eigener Schlichtfräser** (zweiter
+Werkzeugwechsel in einer Operation – solche Operationen stehen in einem eigenen Rahmen, die Zeilen mit SCHRUPPEN bzw.
+SCHLICHTEN). Hinter jeder Ausräum-Strategie steht, wofür der Fräser da ist („Schruppen“, „Schlichten“, „Schruppen +
+Schlichten“), zwischen zwei Fräsern „⇅ Werkzeugwechsel“. Erst nach **„✓ Stimmt so – weiter“** ist das NC-Fenster frei.
+Haken „Diese Übersicht nicht mehr anzeigen“ schaltet sie ab (wieder an: Einstellungen → Allgemein). Neue Operationen
+schlichten immer mit dem Schruppfräser („gleicher Fräser wie beim Schruppen“); ein eigener Schlichtfräser wird bewusst in
+der Operation gewählt und nicht in neue Operationen übernommen. Im Baum steht bei
+einer Operation mit eigenem Schlichtfräser „T25 + T21“. Im NC-Code steht vor jedem Werkzeugwechsel ein Klartext-Kommentar,
+z. B. `(Werkzeug T21: Schaftfraeser D3,175 x 17mm - D3.175 mm - fuer Adaptives Ausraeumen - Schlichten)`.
 
 ## Carvera Air
 

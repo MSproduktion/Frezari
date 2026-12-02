@@ -17,6 +17,8 @@ module.exports = async (win, app) => {
   const addAll = async () => {
     for (const t of ['face', 'adaptive', 'rest', 'pocket', 'parallel', 'waterline', 'pencil', 'profile', 'drill', 'thread', 'chamfer']) { await js(`__fw.api.addOp('${t}')`); await wait(200); }
     await js("(() => { const p = __fw.S.project.ops.find(o => o.type === 'profile'); p.cutThrough = true; p.tabs = true; p.bottomMode = 'stock'; p.ver++; })()");
+    // Adaptiv mit eigenem Schlichtfräser (zweiter Fräser in einer Operation – Werkzeugübersicht vor dem NC-Code)
+    await js("(() => { const a = __fw.S.project.ops.find(o => o.type === 'adaptive'), t0 = __fw.api.getTool(a.toolId), f = __fw.S.library.filter(t => t.type === 'flat' && t.id !== a.toolId && t.diameter < t0.diameter).sort((x, y) => y.diameter - x.diameter)[0]; if (f) { a.finish = true; a.finishToolId = f.id; a.ver++; } })()");
   };
   const runSide = async (label) => {
     await js('__fw.api.computeAll()'); await idle();
@@ -34,6 +36,24 @@ module.exports = async (win, app) => {
     await check("!__fw.S.verify.events.some(e => e.type === 'schaft')", `${label}: keine Schaftberührung`);
     // NC ausgeben, Datei prüfen, G-Code nachsimulieren
     await js("document.getElementById('tb-nc').click()"); await wait(1500);
+    // Werkzeugübersicht: jede Operation genannt, Reihenfolge der Fräser wie die Werkzeugwechsel im NC-Code (Klartext-
+    // Kommentar vor jedem Wechsel), Operation mit zwei Fräsern im eigenen Rahmen
+    const tcx = JSON.parse(await js(`(() => {
+      const c = document.getElementById('toolcheck'); if (!c) return JSON.stringify({ none: true });
+      const rows = [...c.querySelectorAll('.tc-row')].map(r => r.querySelector('.tc-t b').textContent);
+      const ncT = [...window.__fw.lastNc.matchAll(/\\(Werkzeug (T\\d+): /g)].map(m => m[1]);
+      const ops = __fw.S.project.ops.filter(o => o.enabled !== false && __fw.S.results.get(o.id)?.moves?.length);
+      const missing = ops.filter(o => !c.textContent.includes(o.name)).map(o => o.name);
+      const two = ops.filter(o => o.finish && o.finishToolId && o.finishToolId !== o.toolId);
+      const grp = [...c.querySelectorAll('.tc-grp')].map(g => g.querySelector('.tc-gh').textContent);
+      return JSON.stringify({ rows, ncT, missing, two: two.map(o => o.name), grp });
+    })()`));
+    console.log('  Werkzeugübersicht', JSON.stringify(tcx));
+    await check(`${!tcx.none && tcx.missing.length === 0}`, `${label}: Werkzeugübersicht nennt jede Operation`);
+    await check(`${!tcx.none && JSON.stringify(tcx.rows) === JSON.stringify(tcx.ncT) && tcx.rows.length > 0}`, `${label}: Fräser in der Übersicht = Werkzeugwechsel im NC-Code (${(tcx.rows || []).join(' → ')})`);
+    await check(`${!tcx.none && tcx.two.every(n => tcx.grp.some(g => g.startsWith(n)))}`, `${label}: Operation mit zwei Fräsern im eigenen Rahmen (${(tcx.grp || []).join('; ') || '–'})`);
+    { await wait(300); const img = await wc.capturePage(); fs.writeFileSync(path.join(OUT, `alle-${label.replace(/\W+/g, '')}-werkzeuge.png`), img.toPNG()); }
+    await js("document.getElementById('tc-ok')?.click()");
     const nc = await js('window.__fw.lastNc || ""');
     await js("document.getElementById('modal').hidden = true");
     const file = path.join(OUT, `alle-${label.replace(/\W+/g, '')}.cnc`);

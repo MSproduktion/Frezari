@@ -21,7 +21,9 @@ module.exports = async (win, app) => {
     await js(`(() => { const s = ${fld('Kontur folgt')}.querySelector('select'); s.value = 'edges'; s.dispatchEvent(new Event('change')); })()`); await wait(400);
     ok(await js(`${op}.contourFrom === 'edges' && !!document.getElementById('pedge-pick') && !${fld('Welche Wände')}`), 'Kontur folgt „angeklickten Kanten“: Knopf zum Wählen, „Welche Wände“ ausgeblendet');
     ok(await js(`/Noch keine Kante/.test(document.querySelector('#props .pbody').textContent)`), 'Hinweis: noch keine Kante');
-    await js("document.getElementById('pedge-pick').click()"); await wait(500);
+    // „angeklickten Kanten“ gewählt: Auswahl im Bild startet sofort, unten die Leiste „Auswahl fertig“
+    await wait(300);
+    ok(await js("__fw.S.pickMode === 'pedges' && document.getElementById('pickbar')?.classList.contains('on') && !!document.getElementById('pick-done')"), 'Auswahl startet sofort, unten Knopf „Auswahl fertig“');
     const n = await js('__fw.viewer._edges?.length || 0');
     ok(await js("__fw.S.pickMode === 'pedges'") && n === 8, `Kanten im Bild: ${n} (4 Außenkanten, 3 Bohrungen, Zapfen)`);
     // Zapfen (Kreis um 48,20 nach Weltkoordinaten) und eine Bohrung Ø5 anklicken
@@ -39,8 +41,9 @@ module.exports = async (win, app) => {
     await js(`(() => { const i = ${fld('Bohrung Ø5')}.querySelector('input'); i.value = '4'; i.dispatchEvent(new Event('change')); })()`); await wait(200);
     ok(!(await js(`!!${fld('Tiefe ab Kante')}`)), 'Reiter Bereich: nur die Kantenliste, die gemeinsame Tiefe steht im Reiter Höhen');
     await shot('kk1_kanten_gewaehlt');
-    await js("document.getElementById('pedge-pick').click()"); await wait(300);
-    ok(await js("!__fw.S.pickMode && !__fw.viewer._edges"), 'Fertig: Kantenansicht aus');
+    ok(await js("/2 Kante\\(n\\) gewählt/.test(document.querySelector('#pickbar .pb-n').textContent)"), 'Leiste unten: „2 Kante(n) gewählt“');
+    await js("document.getElementById('pick-done').click()"); await wait(300);
+    ok(await js("!__fw.S.pickMode && !__fw.viewer._edges && !document.getElementById('pickbar').classList.contains('on')"), '„Auswahl fertig“: Kantenansicht und Leiste aus');
     // gemeinsame Tiefe im Reiter Höhen; dort keine zweite Kantenliste
     await js(`__fw.S.tab = 'heights'; __fw.api.selectNode({ kind: 'op', id: ${op}.id })`); await wait(400);
     ok(await js(`!${fld('Zapfen Ø8')} && !${fld('Bohrung Ø5')} && document.querySelector('#props .pbody').textContent.includes('2 Kante(n) gewählt, davon 1 mit eigener Tiefe')`), 'Reiter Höhen: keine Kantenliste, nur Anzahl (2 Kanten, 1 mit eigener Tiefe)');

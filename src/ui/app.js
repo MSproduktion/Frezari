@@ -93,7 +93,7 @@ let jobSeq = 1;
 // in der Bibliothek geändert oder ist er neu, gelten wieder die Standardwerte. Modellbezogenes (gezeichnete Bereiche,
 // Bohrungen, feste Z-Werte) wird nicht gemerkt.
 let MEM = { last: {}, byTool: {}, project: null };
-const MEM_SKIP = new Set(['id', 'name', 'ver', 'visible', 'enabled', 'toolId', 'holes', 'holeData', 'top', 'bottom', 'bottomDepth', 'topDepth', 'boundary', 'edgeMode', 'edgePick', 'edgeSkip', 'contourFrom', 'edgeSel', 'body', 'ignoreStock']);
+const MEM_SKIP = new Set(['id', 'name', 'ver', 'visible', 'enabled', 'toolId', 'finishToolId', 'holes', 'holeData', 'top', 'bottom', 'bottomDepth', 'topDepth', 'boundary', 'edgeMode', 'edgePick', 'edgeSkip', 'contourFrom', 'edgeSel', 'body', 'ignoreStock']);
 // Werte, die vom Fräser abhängen (beim Fräserwechsel in einer Operation)
 const TOOL_KEYS = ['rpm', 'feed', 'plunge', 'rampFeed', 'linkFeed', 'optimalLoad', 'stepdown', 'helixDiameter', 'helixMinDiameter', 'rampAngle', 'stepover', 'peck', 'passStepover', 'leadRadius', 'finishStepdown', 'finishStepover'];
 export function toolSig(t) { return t ? JSON.stringify([t.type, t.diameter, t.fluteLength, t.cornerRadius, t.tipDiameter, t.angle, t.taper, t.shankDiameter, t.stickout, t.flutes, t.rpm, t.feed, t.plunge, t.ramp]) : ''; }
@@ -104,6 +104,8 @@ function memSnapshot(op) {
   if (['value', 'stockTop', 'modelTop'].includes(v.bottomMode)) delete v.bottomMode;
   const b = op.boundary || {};
   v.boundary = { containment: b.containment, offset: b.offset, inner: b.inner, outer: b.outer };
+  // eigener Schlichtfräser: weder er noch seine Schnittwerte werden gemerkt (neue Operationen: Schruppfräser)
+  if (op.finishToolId && op.finishToolId !== op.toolId) { v.finOwn = true; for (const k of ['finishRpm', 'finishFeed', 'finishPlunge', 'finishRampFeed', 'finishStepover']) delete v[k]; }
   return v;
 }
 function rememberProject(p) {
@@ -116,18 +118,19 @@ function rememberProject(p) {
   window.fw?.storeSet('gemerkt', MEM);
 }
 function memFor(type, tool) { const e = tool && MEM.byTool[type + '|' + tool.id]; return e && e.sig === toolSig(tool) ? e : null; }
+// Schlichtfräser wird nie gemerkt (Nutzerwunsch 02.12.2026, Sicherheit): neue Operationen schlichten immer mit dem
+// Schruppfräser; ein eigener Schlichtfräser wird bewusst in der Operation gewählt. Kamen die gemerkten Schlicht-
+// Schnittwerte von einem eigenen Schlichtfräser, gelten sie nicht – dann aus dem Schruppfräser.
+const FIN_CUT_KEYS = ['finishRpm', 'finishFeed', 'finishPlunge', 'finishRampFeed', 'finishStepover'];
 function memApply(op, e, keys = null) {
-  const v = e.vals;
+  const v = e.vals, ownFin = !!(v.finOwn || (v.finishToolId && v.finishToolId !== e.toolId));
   for (const [k, x] of Object.entries(v)) {
     if (keys && !keys.includes(k)) continue;
+    if (k === 'finishToolId' || k === 'finOwn' || (ownFin && FIN_CUT_KEYS.includes(k))) continue;
     if (k === 'boundary') { Object.assign(op.boundary, Object.fromEntries(Object.entries(x).filter(([, y]) => y !== undefined))); continue; }
     op[k] = JSON.parse(JSON.stringify(x));
   }
-  // eigener Schlichtfräser nur, wenn er noch so in der Bibliothek steht
-  if (!keys && op.finishToolId) {
-    const ft = getTool(op.finishToolId);
-    if (!ft || toolSig(ft) !== e.finishSig) { op.finishToolId = ''; setFinishCutting(op); }
-  }
+  if (ownFin && (!keys || keys.some(k => FIN_CUT_KEYS.includes(k)))) setFinishCutting(op);
 }
 
 function newProject() {
@@ -1788,9 +1791,27 @@ function nestCornerR(ops) {
 // Radius der Freistiche: eingestellter Fräser-Ø oder automatisch der kleinste Fräser der Aufnahme
 const nestAutoR = (c) => !c.reliefDia || c.reliefDia === 'auto';
 function nestReliefR(p, ops) { const c = p.nest.cfg; return nestAutoR(c) ? nestCornerR(ops) : Math.max(0.05, +c.reliefDia / 2); }
+// Innenecken am Teil: Radius des Fräsers, der Seite 1 gefräst hat (Wände: Schlichtfräser, sonst Schruppfräser), kleinster
+// der Bearbeitungen mit Wänden – oder eingestellter Radius. Bohren, Gewinde, Fase, Gravieren, Laser, Planen zählen nicht.
+const NEST_NOWALL = ['drill', 'bore', 'thread', 'chamfer', 'engrave', 'laser', 'face'];
+function nestPartOps(p) {
+  if (p.sides && p.side !== 0 && p.sides[0]?.ops) return p.sides[0].ops;
+  return S.nestOn ? S.nestBack.ops : p.ops;
+}
+function nestPartAutoR(p) {
+  let r = Infinity;
+  for (const o of nestPartOps(p) || []) {
+    if (o.enabled === false || NEST_NOWALL.includes(o.type)) continue;
+    const id = o.finish && o.finishToolId ? o.finishToolId : o.toolId, t = id && getTool(id);
+    if (t && NEST_CUT.includes(t.type)) r = Math.min(r, t.diameter / 2);
+  }
+  return isFinite(r) ? r : 0;
+}
+const nestPartAuto = (c) => !c.partRoundR || c.partRoundR === 'auto';
+function nestPartR(p) { const c = p.nest.cfg; if (!c.partRound) return 0; return nestPartAuto(c) ? nestPartAutoR(p) : Math.max(0, +c.partRoundR || 0); }
 // Tiefenbild der Aufnahme (Tasche mit Freistichen) hängt nur am Teil und an den Taschen-Einstellungen. Es bleibt erhalten
 // – beim Wechsel Teil ↔ Aufnahme und im Projekt gespeichert –, solange sich daran nichts ändert.
-const NEST_DEP_KEYS = ['depth', 'gap', 'gapZ', 'flip', 'reliefs', 'reliefDia', 'fillHoles', 'fillDia', 'body'];
+const NEST_DEP_KEYS = ['depth', 'gap', 'gapZ', 'flip', 'reliefs', 'reliefDia', 'partRound', 'partRoundR', 'fillHoles', 'fillDia', 'body'];
 // Form der Tasche aus einer Modifikation (M1, M2 …): gelöscht → Original
 const nestBodyId = (p) => p.nest?.cfg?.body && modOf(p.nest.cfg.body) ? p.nest.cfg.body : null;
 // Fingerabdruck der gewählten Modifikation (Flächen, Füllungen; „bis Rohteilrand“ hängt am Rohteil von Seite 1)
@@ -1800,7 +1821,7 @@ function nestDepKey() {
   if (!m || !p.nest) return '';
   const s0 = S.nestOn ? S.nestBack.s0 : side0Of(p), o = m.orig;
   let hs = o.length; for (let i = 0; i < o.length; i += Math.max(1, (o.length / 997) | 0)) hs = (hs * 31 + Math.round(o[i] * 1000)) % 2147483647;
-  return JSON.stringify([NEST_DEP_KEYS.map(k => p.nest.cfg[k]), nestReliefR(p, S.nestOn ? p.ops : p.nest.ops), s0.modelRot, +s0.stock.rot || 0, m.scale || 1, hs, ...(nestBodyKey(p, s0) ? [nestBodyKey(p, s0)] : [])]);
+  return JSON.stringify([NEST_DEP_KEYS.map(k => p.nest.cfg[k]), nestReliefR(p, S.nestOn ? p.ops : p.nest.ops), nestPartR(p), s0.modelRot, +s0.stock.rot || 0, m.scale || 1, hs, ...(nestBodyKey(p, s0) ? [nestBodyKey(p, s0)] : [])]);
 }
 // Rohteil der Aufnahme = Opferblock (Quader oder Rundmaterial)
 function nestStockOf(bl) {
@@ -1819,7 +1840,7 @@ function nestDepGet() {
   const m = S.nestOn ? S.nestBack.model : p.model, s0 = S.nestOn ? S.nestBack.s0 : side0Of(p);
   if (!S.nestDep || S.nestDep.key !== key) {
     const pos = nestSrcPos(p, m, s0);
-    S.nestDep = { key, dep: nestDepth(pos, p.nest.cfg, nestReliefR(p, S.nestOn ? p.ops : p.nest.ops)), zTop: meshBounds(pos).zmax };
+    S.nestDep = { key, dep: nestDepth(pos, p.nest.cfg, nestReliefR(p, S.nestOn ? p.ops : p.nest.ops), nestPartR(p)), zTop: meshBounds(pos).zmax };
   }
   if (S.nestDep.zTop === undefined) S.nestDep.zTop = meshBounds(nestSrcPos(p, m, s0)).zmax;
   return S.nestDep;
@@ -1989,7 +2010,27 @@ export function modelChanged(fit = false) {
   let lines = null;
   if (m?.nest?.lines?.length) { const sh = m.shift || [0, 0, 0]; lines = m.nest.lines.slice(); for (let i = 0; i < lines.length; i += 3) { lines[i] += sh[0]; lines[i + 1] += sh[1]; lines[i + 2] += sh[2]; } }
   viewer.setModel(m ? m.pos : null, m ? m.groups : null, { edges: !m?.nest, lines, tint: !!m?.nest });
+  viewer.setGhost(nestGhostPos());
+  const gl = document.getElementById('vis-ghost')?.parentElement; if (gl) gl.style.display = S.nestOn ? '' : 'none';
   stockChanged(fit);
+}
+// Negativ-Aufnahme: das echte Teil (Seite 1) gewendet in der Tasche, so wie es hineingesteckt wird – zum Ansehen, ob es
+// passt (Anzeige „Teil“ oben rechts). Gleiche Abbildung wie beim Nullpunkt für Aufspannung 2 (nestOriginFor).
+function nestGhostPos() {
+  const p = S.project, m = p.model, b = S.nestBack;
+  if (!S.nestOn || !m?.nest || !b?.model?.orig?.length) return null;
+  const nd = nestDepGet(); if (!nd) return null;
+  const cfg = Object.assign({}, NEST_DEFAULTS, p.nest.cfg), pl = nestPlace(nd.dep, cfg); if (!pl) return null;
+  const src = transformedModel(b.model, b.s0.modelRot, +b.s0.stock.rot || 0).pos;
+  const g = nd.dep.grid, xc = g.x0 + g.nx * g.h / 2, yc = g.y0 + g.ny * g.h / 2, zcut = nd.zTop - nd.dep.info.depth, gapZ = Math.max(0, +cfg.gapZ || 0);
+  const sh = m.shift || [0, 0, 0], fy = cfg.flip === 'y', out = new Float32Array(src.length);
+  // gewendet = um X bzw. Y gedreht (zwei Achsen gespiegelt): Umlaufsinn der Dreiecke bleibt
+  for (let i = 0; i < src.length; i += 3) {
+    out[i] = (fy ? 2 * xc - src[i] : src[i]) - pl.pcx + sh[0];
+    out[i + 1] = (fy ? src[i + 1] : 2 * yc - src[i + 1]) - pl.pcy + sh[1];
+    out[i + 2] = pl.block.sizeZ - (src[i + 2] - zcut) - gapZ + sh[2];
+  }
+  return out;
 }
 // Simulation passend zur Einrichtung (3-Achs: Höhenraster, 4-Achs: Rundmaterial mit kreisendem Werkzeug)
 function ensureSim() {
@@ -2351,12 +2392,17 @@ export function refreshTree() {
     p.model && !rotOn(p) ? h('button', { id: 'auto-plan', onclick: (e) => { e.stopPropagation(); openAutoPlan(); }, title: 'Operationen automatisch vorschlagen lassen (Schruppen, Rest, Schlichten, Bohrungen)' }, 'Auto') : null,
     h('button', { onclick: (e) => { e.stopPropagation(); computeAll(); }, title: 'Alle geänderten berechnen' }, 'alle rechnen'))));
   if (p.sides || p.nest) {
-    // Aufspannungen 1, 2, 3 … und Negativ-Aufnahme
-    const n = p.sides ? p.sides.length : 1;
-    t.append(h('div', { class: 'seg sidesel' },
-      ...Array.from({ length: n }, (_, i) => h('button', { class: !S.nestOn && p.side === i ? 'on' : '', id: 'side-' + i, title: sideName(i) + (i ? ' – ' + tr('Werkstück in anderer Lage') : ' – ' + tr('erste Aufspannung')), onclick: () => { if (S.nestOn) { if (!exitNest()) return; } switchSide(i); } }, `${p.sides ? 'A' + (i + 1) : tr('Teil')} · ${sideOps(p, i).length}`)),
-      p.sides && !S.nestOn && !rotOn(p) ? h('button', { id: 'side-add', title: tr('Neue Aufspannung (Werkstück gewendet)'), onclick: () => addSide('x180') }, '+') : null,
-      p.nest ? h('button', { class: S.nestOn ? 'on' : '', id: 'side-nest', title: 'Negativ-Aufnahme: Opferblock mit Tasche für das gewendete Teil', onclick: enterNest }, `${tr('Aufnahme ⊔')} · ${(S.nestOn ? p.ops : p.nest.ops).length}`) : null));
+    // Aufspannungen 1, 2, 3 … und Negativ-Aufnahme. Mit Aufnahme in der Reihenfolge der Arbeit: Teil 1 | Aufnahme |
+    // Teil 2 … (Teil 2 = gewendet in der Aufnahme, eigene Operationen) – dazu „+ Teil 2“, solange es noch keine gibt
+    const n = p.sides ? p.sides.length : 1, ne = !!p.nest;
+    const sideBtn = (i) => h('button', { class: !S.nestOn && p.side === i ? 'on' : '', id: 'side-' + i, title: sideName(i) + (i ? ' – ' + tr(ne ? 'Teil gewendet in der Aufnahme' : 'Werkstück in anderer Lage') : ' – ' + tr('erste Aufspannung')), onclick: () => { if (S.nestOn) { if (!exitNest()) return; } switchSide(i); } },
+      `${ne ? tr('Teil') + ' ' + (i + 1) : p.sides ? 'A' + (i + 1) : tr('Teil')} · ${sideOps(p, i).length}`);
+    const nestBtn = ne ? h('button', { class: S.nestOn ? 'on' : '', id: 'side-nest', title: 'Negativ-Aufnahme: Opferblock mit Tasche für das gewendete Teil', onclick: enterNest }, `${tr('Aufnahme ⊔')} · ${(S.nestOn ? p.ops : p.nest.ops).length}`) : null;
+    const canAdd = p.model && !rotOn(p) && (ne || !S.nestOn);
+    const addBtn = !canAdd ? null : ne && n < 2
+      ? h('button', { id: 'side-add', title: tr('Teil 2 anlegen: das Teil gewendet wie in der Aufnahme – eigene Operationen für die Rückseite'), onclick: () => createSide2(p.nest.cfg.flip) }, tr('+ Teil 2'))
+      : p.sides ? h('button', { id: 'side-add', title: tr('Neue Aufspannung (Werkstück gewendet)'), onclick: () => addSide('x180') }, '+') : null;
+    t.append(h('div', { class: 'seg sidesel' }, ...(ne ? [sideBtn(0), nestBtn, ...Array.from({ length: n - 1 }, (_, i) => sideBtn(i + 1))] : Array.from({ length: n }, (_, i) => sideBtn(i))), addBtn));
   }
   if (!p.ops.length) t.append(h('div', { class: 'note' }, p.model ? 'Oben eine Bearbeitung wählen, z. B. „Adaptiv“ – oder alles vorschlagen lassen:' : 'Zuerst ein Modell importieren (STEP, STL, OBJ) – oder das Beispielteil laden.', h('div', { style: 'margin-top:8px' }, !p.model ? h('button', { class: 'btn small', onclick: loadDemo }, 'Beispielteil laden') : !rotOn(p) ? h('button', { class: 'btn small primary', id: 'auto-plan-empty', onclick: openAutoPlan }, 'Automatisch planen …') : null)));
   const icons = { adaptive: ICON.adaptiv, rest: ICON.rest, face: ICON.planen, parallel: ICON.parallel, waterline: ICON.wasserlinie, pencil: ICON.ecken, engrave: ICON.gravur, laser: ICON.laser, pocket: ICON.tasche, profile: ICON.kontur, chamfer: ICON.fase, drill: ICON.bohren, bore: ICON.helix, thread: ICON.gewinde, rotRough: ICON.rot3p1, rotRoughSim: ICON.rotsim, rotAdaptive: ICON.rotadapt, rotRadial: ICON.umfang, rotFlank: ICON.flanken, rotThread: ICON.rotgewinde, rotDrill: ICON.rotbohren, rotBore: ICON.rothelix, rotPart: ICON.abstechen };
@@ -2370,14 +2416,15 @@ export function refreshTree() {
   p.ops.forEach((op, i) => {
     const tool = getTool(op.toolId);
     const r = S.results.get(op.id);
-    t.append(node({ kind: 'op', id: op.id }, icons[op.type], `${i + 1}. ${op.name}`, tool ? `T${tool.number}` : '–', {
+    const ftl = finishToolOf(op);   // eigener Schlichtfräser: im Baum gleich sichtbar (zweiter Werkzeugwechsel)
+    t.append(node({ kind: 'op', id: op.id }, icons[op.type], `${i + 1}. ${op.name}`, tool ? `T${tool.number}${ftl ? ' + T' + ftl.number : ''}` : '–', {
       badge: opStatus(op), disabled: !live(op), depth: 0, chip: bodyChip(op),
-      title: `${OP_TYPES[op.type].name}${tool ? ' – ' + tool.name : ''}${r?.stats ? ' – ' + fmtTime(r.stats.timeMin) : ''}`,
+      title: `${OP_TYPES[op.type].name}${tool ? ' – ' + tool.name : ''}${ftl ? ' – ' + tr('Schlichten') + ': ' + ftl.name : ''}${r?.stats ? ' – ' + fmtTime(r.stats.timeMin) : ''}`,
       eye: op.visible !== false, onEye: () => toggleOpVisible(op),
       menu: () => opMenu(op), drag: op,
     }));
   });
-  if (p.model && !p.sides && !S.nestOn && p.ops.length && !rotOn(p)) t.append(h('div', { class: 'treeact' }, h('button', { class: 'btn small', id: 'side2-btn', onclick: () => addSide('x180'), title: 'Teil wenden: Aufspannung 2 anlegen. Rohteil und Modell werden zusammen umgedreht (gleicher Versatz) – für die Bearbeitung der Rückseite. Weitere Lagen in der Einrichtung unter „Aufspannungen“.' }, '⇅ Aufspannung 2 anlegen (Teil wenden)')));
+  if (p.model && !p.sides && !S.nestOn && p.ops.length && !rotOn(p)) t.append(h('div', { class: 'treeact' }, h('button', { class: 'btn small', id: 'side2-btn', onclick: () => p.nest ? createSide2(p.nest.cfg.flip) : addSide('x180'), title: 'Teil wenden: Aufspannung 2 anlegen. Rohteil und Modell werden zusammen umgedreht (gleicher Versatz) – für die Bearbeitung der Rückseite. Weitere Lagen in der Einrichtung unter „Aufspannungen“.' }, '⇅ Aufspannung 2 anlegen (Teil wenden)')));
   if (p.model && !p.nest && p.ops.length && !rotOn(p)) t.append(h('div', { class: 'treeact' }, h('button', { class: 'btn small', id: 'nest-btn', onclick: createNest, title: 'Negativ-Aufnahme anlegen: Opferblock mit einer Tasche in Form des gewendeten Teils – zum sicheren Spannen für die andere Seite.' }, '⊔ Negativ-Aufnahme anlegen')));
   t.append(h('div', { class: 'tsec' }, 'Ergebnis'));
   const tot = p.ops.reduce((a, op) => a + (live(op) ? (S.results.get(op.id)?.stats?.timeMin || 0) : 0), 0);
@@ -2742,6 +2789,19 @@ function renderNestSetup(el) {
     if (N?.info) g.append(h('div', { class: 'note' }, tr(nestAutoR(c) ? 'Freistiche für Fräser Ø{0} mm (kleinster Fräser der Aufnahme) – {1} Stellen.' : 'Freistiche für Fräser Ø{0} mm – {1} Stellen.').replace('{0}', fmt(2 * N.info.cornerR, 3)).replace('{1}', N.info.reliefs)));
     // eingestellt kleiner als der kleinste Fräser der Operationen: der kommt nicht ganz in die Ecken
     if (!nestAutoR(c) && p.ops.length && auto > +c.reliefDia / 2 + 1e-9) g.append(h('div', { class: 'note warn' }, tr('Dein kleinster Fräser in der Aufnahme ist Ø{0} mm – größer als die Freistiche. Er kommt nicht ganz in die Ecken; dafür einen Fräser Ø{1} mm oder kleiner nehmen.').replace('{0}', fmt(2 * auto, 3)).replace('{1}', fmt(+c.reliefDia, 3))));
+  }
+  // Innenecken am Teil: Seite 1 wurde mit einem runden Fräser gefräst – das Teil hat dort Rundungen, keine scharfen Ecken
+  g.append(field({ key: 'partRound', label: 'Innenecken am Teil gerundet', type: 'bool', img: 'nestPartRound', tip: 'Seite 1 wurde mit einem runden Fräser gefräst. Deshalb hat das Teil in seinen Innenecken (z. B. wo ein Steg vom Arm abgeht) eine Rundung mit dem Radius dieses Fräsers – und in Spalten, die schmaler als der Fräser sind, steht Material. An: Die Tasche lässt dort genau so viel Platz, damit das Teil ganz hineingeht. Aus: Die Tasche hat die scharfen Ecken des 3D-Modells.' }, c, ch));
+  if (c.partRound) {
+    const autoP = nestPartAutoR(p), libR = [...new Set(S.library.filter(t => NEST_CUT.includes(t.type)).map(t => +t.diameter))].filter(d => d > 0).sort((a, b) => a - b);
+    const mode = nestPartAuto(c) && !c.partRoundCustom ? 'auto' : (!c.partRoundCustom && libR.some(d => Math.abs(d / 2 - +c.partRoundR) < 1e-9) ? String(+c.partRoundR) : 'eigen');
+    const opts = [['auto', autoP > 0 ? tr('Automatisch (R {0} mm, Fräser von Seite 1)').replace('{0}', fmt(autoP, 3)) : tr('Automatisch (kein Fräser auf Seite 1)')],
+      ...libR.map(d => [String(d / 2), tr('wie Fräser Ø{0} mm (R {1} mm)').replace('{0}', fmt(d, 3)).replace('{1}', fmt(d / 2, 3))]), ['eigen', tr('eigener Radius')]];
+    g.append(field({ key: 'partRoundR', label: 'Radius der Innenecken', type: 'sel', options: opts, img: 'nestPartRound', tip: 'So groß sind die Rundungen in den Innenecken des Teils. „Automatisch“ nimmt den Fräser, mit dem die Wände auf Seite 1 gefräst wurden (beim Schlichten der Schlichtfräser; bei mehreren der kleinste). Oder einen Fräser aus der Bibliothek bzw. einen eigenen Radius wählen.' }, { partRoundR: mode },
+      (k, v) => { if (v === 'eigen') { c.partRoundCustom = true; if (nestPartAuto(c)) c.partRoundR = autoP > 0 ? autoP : 1.5; } else { c.partRoundCustom = false; c.partRoundR = v === 'auto' ? 'auto' : +v; } nestChanged(); renderProps(); }));
+    if (mode === 'eigen') g.append(field({ key: 'partRoundR', label: 'Radius', type: 'num', unit: 'mm', step: 0.05, min: 0, img: 'nestPartRound', tip: 'Radius der Rundung in den Innenecken des Teils (halber Fräser-Durchmesser).' }, { partRoundR: nestPartAuto(c) ? autoP : +c.partRoundR }, (k, v) => ch('partRoundR', Math.max(0, +v || 0))));
+    if (nestPartAuto(c) && !c.partRoundCustom && !(autoP > 0)) g.append(h('div', { class: 'note warn' }, 'Auf Seite 1 ist keine Fräsbearbeitung mit Wänden angelegt – Radius bitte selbst wählen.'));
+    else if (N?.info?.partR > 0) g.append(h('div', { class: 'note' }, tr('Platz für gerundete Innenecken am Teil: R {0} mm.').replace('{0}', fmt(N.info.partR, 3))));
   }
   g.append(h('div', { class: 'btnrow' }, h('button', { class: 'btn small', id: 'nest-export', title: tr('Die Aufnahme (Opferblock mit Tasche) als 3D-Datei speichern – OBJ oder STL –, z. B. um sie in einem anderen Programm zu ändern. Mit dem Projekt wird sie ohnehin gespeichert.'), onclick: () => exportNest() }, 'Aufnahme exportieren (OBJ/STL) …')));
   body.append(g);
@@ -3501,9 +3561,12 @@ function renderOp(el, op) {
   const negA = Math.min(+op.finishStockRadial || 0, +op.finishStockAxial || 0);
   if (S.tab === 'finish' && op.finish && negA < -0.1) body.append(h('div', { class: 'note warn', id: 'neg-allow', style: 'margin:8px 10px 0' }, tr('Aufmaß nach dem Schlichten ist negativ ({0} mm): Wände bzw. Böden werden so viel tiefer als das 3D-Modell gefräst – das Teil wird kleiner. Steht noch Rohmaterial auf dem Modell, das bei „Rohmaterial am Modell“ eintragen und das Aufmaß hier auf 0 lassen.').replace('{0}', fmt(negA))));
   const onChange = (k, v) => {
-    const prevBM = op.bottomMode, prevTM = op.topMode, prevRegSel = regSelOf(op);
+    const prevBM = op.bottomMode, prevTM = op.topMode, prevRegSel = regSelOf(op), prevTool = op.toolId;
     setKey(op, k, v);
     if (k === 'toolId') {
+      // Schlichten lief mit demselben Fräser wie das Schruppen: es folgt dem neuen Fräser (sonst blieb der alte als
+      // eigener Schlichtfräser stehen – z. B. Aufnahme mit Ø1 geschruppt, mit Ø3,175 geschlichtet, Werkzeugwechsel)
+      if (op.finishToolId && op.finishToolId === prevTool) op.finishToolId = '';
       const t = getTool(v);
       const mem = memFor(op.type, t);
       if (t && mem) { memApply(op, mem, TOOL_KEYS.concat(op.finishToolId ? [] : ['finishRpm', 'finishFeed', 'finishPlunge', 'finishRampFeed'])); applyToolCut(op); }   // gemerkte Werte für diesen Fräser, Schnittwerte aus dem Preset
@@ -4155,7 +4218,7 @@ function edgeStates(op) {
     e.picked = st.picked; e.skipped = st.skipped;
     e.on = e.sharp.map((sh, k) => (sh && (sel.manual ? st.picked : (e.auto[k] && !st.skipped) || st.picked) ? 1 : 0));
   }
-  viewer.setEdgeView(EDGES.list);
+  viewer.setEdgeView(EDGES.list); updatePickBar();
 }
 function loadEdges(op) {
   const tool = getTool(op.toolId);
@@ -4183,8 +4246,9 @@ async function startEdgePick(op) {
   S.pickMode = 'edges'; EDGES.opId = op.id; EDGES.list = null;
   const hint = $('#hint');
   hint.innerHTML = '';
-  hint.append(tr('Kanten anklicken: gold = wird gefast, hell = nicht. Erneut klicken schaltet um.'), h('button', { class: 'btn small primary', onclick: () => { endPick(); renderProps(); } }, 'Fertig'));
+  hint.append(tr('Kanten anklicken: gold = wird gefast, hell = nicht. Erneut klicken schaltet um.'));
   hint.classList.add('on');
+  showPickBar(() => !EDGES.list ? tr('Kanten werden gesucht …') : tr('{0} Kante(n) gewählt').replace('{0}', EDGES.list.filter(e => e.on.some(v => v)).length));
   viewer.setMode('edges', { onEdge: (i) => toggleEdge(op, i), onCancel: () => { endPick(); renderProps(); } });
   loadEdges(op);
   renderProps();
@@ -4209,13 +4273,14 @@ function renderChamferPick(grp, op) {
     const nOn = L.filter(e => e.on.some(v => v)).length;
     lines.push(tr('{0} von {1} Kanten werden gefast.').replace('{0}', nOn).replace('{1}', L.length));
   } else if (on) lines.push(tr('Kanten werden gesucht …'));
-  if (manual) lines.push(nPick ? tr('{0} Kante(n) angeklickt.').replace('{0}', nPick) : tr('Noch keine Kante gewählt – „Kanten im Bild wählen“ und Kanten anklicken.'));
+  if (manual) lines.push(nPick ? tr('{0} Kante(n) angeklickt.').replace('{0}', nPick) : tr('Noch keine Kante gewählt – Kanten im Bild anklicken, unten „Auswahl fertig“.'));
   else {
     if (nSkip) lines.push(tr('{0} Kante(n) abgewählt.').replace('{0}', nSkip));
     if (nPick) lines.push(tr('{0} Kante(n) dazu gewählt.').replace('{0}', nPick));
     if (!nSkip && !nPick && !L) lines.push(tr('Alle gefundenen Kanten im Höhenbereich werden gefast. Im Bild lassen sich einzelne Kanten ab- oder dazuwählen.'));
   }
-  const setMode = (v) => { op.edgeMode = v; bumpOp(op); if (on) edgeStates(op); renderProps(); };
+  // „Manuell“: Kanten gleich im Bild zeigen und wählen (ohne extra „Kanten im Bild wählen“)
+  const setMode = (v) => { op.edgeMode = v; bumpOp(op); if (on) edgeStates(op); renderProps(); if (v === 'manual' && !on) startEdgePick(op); };
   const thumb = h('span', { class: 'dthumb', html: diagram('chamferEdges').replace(/<text[^>]*>[^<]*<\/text>/g, '') });
   grp.append(helpOn(h('div', { class: 'fld wide widesel hasimg' }, h('label', {}, thumb, 'Auswahl'), h('div', { class: 'seg areamode' },
     h('button', { class: manual ? '' : 'on', id: 'edge-auto', onclick: () => setMode('auto') }, tr('Automatisch')),
@@ -4241,7 +4306,7 @@ function profileEdgeChains(op) {
 function pedgeStates(op) {
   const sel = new Set((op.edgeSel || []).map(s => profileEdgeOf(s, PEDGE.list)));
   for (const e of PEDGE.list || []) e.on = e.sharp.map(() => (sel.has(e) ? 1 : 0));
-  viewer.setEdgeView(PEDGE.list);
+  viewer.setEdgeView(PEDGE.list); updatePickBar();
 }
 function startProfileEdgePick(op) {
   if (S.pickMode === 'pedges') { endPick(); renderProps(); return; }
@@ -4250,8 +4315,9 @@ function startProfileEdgePick(op) {
   S.pickMode = 'pedges'; PEDGE.opId = op.id; PEDGE.list = profileEdgeList();
   const hint = $('#hint');
   hint.innerHTML = '';
-  hint.append(tr('Kanten anklicken: gold = wird gefräst, hell = nicht. Erneut klicken = abwählen.'), h('button', { class: 'btn small primary', onclick: () => { endPick(); renderProps(); } }, 'Fertig'));
+  hint.append(tr('Kanten anklicken: gold = wird gefräst, hell = nicht. Erneut klicken = abwählen.'));
   hint.classList.add('on');
+  showPickBar(() => tr('{0} Kante(n) gewählt').replace('{0}', (op.edgeSel || []).length));
   viewer.setMode('edges', { onEdge: (i) => toggleProfileEdge(op, i), onCancel: () => { endPick(); renderProps(); } });
   pedgeStates(op);
   status(tr('Kontur: {0} Kanten gefunden.').replace('{0}', PEDGE.list.length));
@@ -4325,7 +4391,7 @@ function renderBoundary(grp, op) {
   const hasInc = b.shapes.some(s => s.mode !== 'exclude') || b.faces.length;
   if (op.type === 'profile') {
     // Kontur: woher die Linie kommt und auf welcher Seite der Fräser fährt – direkt hier, wo gezeichnet wird
-    const chP = (k, v) => { op[k] = v; bumpOp(op); renderProps(); };
+    const chP = (k, v) => { op[k] = v; bumpOp(op); renderProps(); if (k === 'contourFrom' && v === 'edges' && S.pickMode !== 'pedges') startProfileEdgePick(op); };
     const pv = { contourFrom: op.contourFrom || 'model', shapeSide: op.shapeSide || 'outside' };
     grp.append(field(PROFILE_FROM, pv, chP));
     if (pv.contourFrom === 'shape') grp.append(field(PROFILE_SIDE, pv, chP));
@@ -4468,7 +4534,7 @@ function holeStates(op) {
   if (!HOLEV.list) return;
   const sel = new Set(selectedHoles(op));
   for (const e of HOLEV.list) e.on = e.sharp.map(() => (sel.has(e.hole) ? 1 : 0));
-  viewer.setEdgeView(HOLEV.list);
+  viewer.setEdgeView(HOLEV.list); updatePickBar();
 }
 function toggleHole(op, hh) {
   const set = new Set(op.holes || []);
@@ -4488,8 +4554,9 @@ function startHolePick(op) {
   });
   const hint = $('#hint');
   hint.innerHTML = '';
-  hint.append(tr('Bohrungen anklicken: gold = wird gebohrt, hell = nicht. Erneut klicken schaltet um.'), h('button', { class: 'btn small primary', onclick: () => { endPick(); renderProps(); } }, 'Fertig'));
+  hint.append(tr('Bohrungen anklicken: gold = wird gebohrt, hell = nicht. Erneut klicken schaltet um.'));
   hint.classList.add('on');
+  showPickBar(() => tr('{0} Bohrung(en) gewählt').replace('{0}', selectedHoles(op).length));
   viewer.setMode('edges', {
     onEdge: (i) => toggleHole(op, HOLEV.list[i].hole),
     // daneben: Wand der Bohrung anklicken wie bisher
@@ -4581,7 +4648,24 @@ function beginPick(mode, op, exclude) {
     onCancel: endPick,
   });
 }
+// Auswahl im Bild (Kanten, Bohrungen): unten in der Ansicht eine Leiste mit der Anzahl und „Auswahl fertig“ – solange
+// gewählt wird. count() liefert den Text (z. B. „3 Kanten gewählt“).
+const PICKBAR = { count: null };
+function showPickBar(count) {
+  PICKBAR.count = count;
+  let el = document.getElementById('pickbar');
+  if (!el) { el = h('div', { id: 'pickbar' }); $('#hint').after(el); }
+  el.innerHTML = '';
+  el.append(h('span', { class: 'pb-n' }, ''), h('button', { class: 'btn primary', id: 'pick-done', title: tr('Auswahl beenden (Esc)'), onclick: () => { endPick(); renderProps(); } }, tr('✓ Auswahl fertig')));
+  el.classList.add('on'); updatePickBar();
+}
+function updatePickBar() {
+  const el = document.getElementById('pickbar'); if (!el || !PICKBAR.count) return;
+  const n = el.querySelector('.pb-n'); if (n) n.textContent = PICKBAR.count();
+}
+function hidePickBar() { PICKBAR.count = null; document.getElementById('pickbar')?.classList.remove('on'); }
 export function endPick() {
+  hidePickBar();
   if (!S.pickMode) return;
   if (S.pickMode === 'edges') { viewer.setEdgeView(null); EDGES.opId = null; EDGES.list = null; }
   if (S.pickMode === 'pedges') { viewer.setEdgeView(null); PEDGE.opId = null; PEDGE.list = null; }
@@ -4782,6 +4866,9 @@ function buildViewControls() {
     c.onchange = () => viewer.setVisible(k, c.checked);
     vis.append(h('label', { title: `${t} ein-/ausblenden` }, c, t));
   }
+  // nur in der Negativ-Aufnahme: das gewendete Teil halb durchsichtig in der Tasche
+  { const c = h('input', { type: 'checkbox', id: 'vis-ghost' }); c.checked = true; c.onchange = () => viewer.setVisible('ghost', c.checked);
+    vis.append(h('label', { title: tr('Das Teil (Seite 1) gewendet in der Tasche zeigen, halb durchsichtig – so sieht man, ob es passt.'), style: S.nestOn ? '' : 'display:none' }, c, 'Teil')); }
   const lg = $('#legend');
   // Legende anklickbar: Bahnart ein-/ausblenden (z. B. nur die Schnitte ansehen)
   for (const t of [MOVE.CUT, MOVE.RAPID, MOVE.LINK, MOVE.RAMP, MOVE.PLUNGE, MOVE.THREAD]) {

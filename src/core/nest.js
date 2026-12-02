@@ -7,7 +7,7 @@
 import { Grid, rasterizeMesh, NEG, edt, diskMax, fillClosedHoles } from './grid.js';
 import { isoContours } from './contour.js';
 
-export const NEST_DEFAULTS = { depth: 10, gap: 0.05, gapZ: 0, flip: 'x', reliefs: true, reliefDia: 'auto', fillHoles: true, fillDia: 10, shape: 'box', size: 'auto', margin: 10, floor: 5, sizeX: 80, sizeY: 60, sizeZ: 20, diameter: 80 };
+export const NEST_DEFAULTS = { depth: 10, gap: 0.05, gapZ: 0, flip: 'x', reliefs: true, reliefDia: 'auto', partRound: false, partRoundR: 'auto', fillHoles: true, fillDia: 10, shape: 'box', size: 'auto', margin: 10, floor: 5, sizeX: 80, sizeY: 60, sizeZ: 20, diameter: 80 };
 
 function bounds(pos) {
   const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
@@ -15,12 +15,13 @@ function bounds(pos) {
   return b;
 }
 
-// pos: Teil in Maschinenlage (wie auf Seite 1), cfg: Einstellungen, cornerR: Radius des kleinsten Fräsers (0 = keine Freistiche)
-export function buildNest(pos, cfg0, cornerR = 0) { return nestMesh(nestDepth(pos, cfg0, cornerR), cfg0); }
+// pos: Teil in Maschinenlage (wie auf Seite 1), cfg: Einstellungen, cornerR: Radius des kleinsten Fräsers (0 = keine Freistiche),
+// partR: Radius der Innenecken am Teil selbst (Fräser von Seite 1; 0 = scharfe Ecken angenommen)
+export function buildNest(pos, cfg0, cornerR = 0, partR = 0) { return nestMesh(nestDepth(pos, cfg0, cornerR, partR), cfg0); }
 
 // Schritt 1: Tiefenbild der Tasche (gewendetes Teil, Spiel, aufgefüllte Bohrungen, Freistiche) – das ist die Aufnahme;
 // es wird mit dem Projekt gespeichert. D: Tiefe je Zelle (mm, auf 0,001 gerundet), grid: Raster.
-export function nestDepth(pos, cfg0, cornerR = 0) {
+export function nestDepth(pos, cfg0, cornerR = 0, partR = 0) {
   const cfg = Object.assign({}, NEST_DEFAULTS, cfg0 || {});
   const warnings = [];
   const b = bounds(pos), H = b[5] - b[2];
@@ -29,7 +30,8 @@ export function nestDepth(pos, cfg0, cornerR = 0) {
   const gap = Math.max(0, +cfg.gap || 0), gapZ = Math.max(0, +cfg.gapZ || 0), R = cfg.reliefs !== false ? Math.max(0, cornerR) : 0;
   // Raster: fein genug für die Passung (höchstens 3 Mio. Zellen)
   const fillR = cfg.fillHoles !== false && +cfg.fillDia > 0 ? +cfg.fillDia / 2 : 0;
-  const W = b[3] - b[0], L = b[4] - b[1], pad = gap + 2 * R + 1 + (fillR > 0 ? fillR + 1 : 0);   // Rand: Auffüllen braucht Platz um das Teil
+  const PR = cfg.partRound ? Math.max(0, +partR || 0) : 0;
+  const W = b[3] - b[0], L = b[4] - b[1], pad = gap + 2 * R + 1 + PR + (fillR > 0 ? fillR + 1 : 0);   // Rand: Auffüllen braucht Platz um das Teil
   let h = Math.max(0.025, Math.min(0.05, gap > 0 ? gap : 0.05));
   h = Math.max(h, Math.sqrt((W + 2 * pad) * (L + 2 * pad) / 3e6));
   const g = Grid.around(b[0], b[1], b[3], b[4], h, pad);
@@ -47,6 +49,16 @@ export function nestDepth(pos, cfg0, cornerR = 0) {
   // Bohrungen ignorieren: Bohrungen und schmale Vertiefungen bis Ø fillDia auffüllen (in der Aufnahme sonst Zapfen, die
   // nichts halten, aber viel Fräsarbeit machen). Schließen = Maximum, dann Minimum über eine Kreisscheibe mit Radius Ø/2.
   const filled = fillR > 0 ? fillClosedHoles(D, nx, ny, fillR / h + 0.5) : 0;
+  // Innenecken am Teil gerundet: Seite 1 wurde mit einem runden Fräser (Radius PR) gefräst, das Teil hat in seinen
+  // Innenecken (und in Spalten schmaler als der Fräser) Material stehen. Die Tasche bekommt dort Platz dafür: genau das,
+  // was ein Schaftfräser mit Radius PR von oben stehen lässt (Schließen: Maximum, dann Minimum über die Kreisscheibe).
+  // Sonst stößt das Teil mit dieser Rundung an die scharfe Kante der Tasche und geht nicht ganz hinein.
+  if (PR > h) {
+    const r = PR / h, dil = diskMax(D, nx, ny, r), neg = new Float32Array(n);
+    for (let k = 0; k < n; k++) neg[k] = -dil[k];
+    const ero = diskMax(neg, nx, ny, r);
+    for (let k = 0; k < n; k++) { const v = -ero[k]; if (v > D[k]) D[k] = v; }
+  }
   // Spiel seitlich (Tasche größer) und unten (tiefer)
   if (gap > 0) { const r = gap / h; if (r >= 0.5) D = diskMax(D, nx, ny, Math.max(1, Math.round(r))); }
   if (gapZ > 0) for (let k = 0; k < n; k++) if (D[k] > 1e-6) D[k] += gapZ;
@@ -210,7 +222,7 @@ export function nestDepth(pos, cfg0, cornerR = 0) {
   if (narrow > 0) warnings.push(`Stellen schmaler als der Fräser Ø${fmt(2 * R)} – dort passt er nicht hinein (${fmt(narrow * h * h)} mm²). Kleineren Fräser nehmen.`);
   // auf 0,001 mm runden: gleich hohe Stellen sind dann genau gleich (keine Mini-Wände im Netz)
   for (let k = 0; k < n; k++) D[k] = Math.round(D[k] * 1000) / 1000;
-  return { D, grid: { x0: g.x0, y0: g.y0, h, nx, ny }, warnings, info: { h, depth: d, reliefs, filled: filled * h * h, cornerR: R } };
+  return { D, grid: { x0: g.x0, y0: g.y0, h, nx, ny }, warnings, info: { h, depth: d, reliefs, filled: filled * h * h, cornerR: R, partR: PR } };
 }
 
 // Schritt 2: Opferblock und Netz (Block mit Tasche) aus dem Tiefenbild; Ursprung = Blockmitte unten
@@ -403,7 +415,7 @@ export function nestMesh(dep, cfg0) {
   }
   return {
     pos: Float32Array.from(out), lines: Float32Array.from(lines), warnings,
-    block, info: { h, depth: d, maxDepth: dmax, reliefs, filled, cornerR: R, pocket: [pw, pl], center: [pcx, pcy], triangles: out.length / 9 },
+    block, info: { h, depth: d, maxDepth: dmax, reliefs, filled, cornerR: R, partR: dep.info.partR || 0, pocket: [pw, pl], center: [pcx, pcy], triangles: out.length / 9 },
   };
 }
 // Schließen (Maximum, dann Minimum über eine Kreisscheibe): füllt Vertiefungen, in die die Scheibe nicht passt
