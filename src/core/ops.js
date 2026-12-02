@@ -827,6 +827,15 @@ export async function computeOperation(ctx, op, tool, Sin, cb = {}) {
     case 'chamfer': res = opChamfer(ctx, op, tool, Sin, cb); break;
     default: throw new Error('Unbekannte Operation: ' + op.type);
   }
+  // Rest mit „Bohrungen ignorieren“: Vertiefungen unter dem Ø gelten als Bohrung und werden zugefüllt – auch der Innenraum
+  // von Buchstaben („o“, „e“) oder schmale Taschen. Steht dort nachher noch Material, sagen, woran es liegt (der Hinweis
+  // „Fräser kommt nicht hin“ wäre falsch; Nutzermeldung 02.12.2026: Innenraum im Schriftzug blieb stehen).
+  if (op.type === 'rest' && ctx.holeMask && ctx.holeBase && res.Sout) {
+    const M = ctx.holeMask, Hb = ctx.holeBase.Hc, S = res.Sout, g = ctx.grid, cm = centerMask(op.boundary, g, ctx.meshPos, 0);
+    let cells = 0; for (let k = 0; k < g.n; k++) if (M[k] && (!cm || cm[k]) && S[k] > Hb[k] + 0.3) cells++;
+    const a = cells * g.h * g.h;
+    if (a >= 1) res.warnings = [...(res.warnings || []), `In Vertiefungen, die „Bohrungen ignorieren bis Ø${fmtN(+op.holeDia || 0)}“ als Bohrung zufüllt, bleiben etwa ${Math.round(a)} mm² Material stehen (z. B. Innenraum von Buchstaben, schmale Taschen). Soll die Restbearbeitung dort hinein: „Bohrungen ignorieren“ ausschalten oder einen kleineren Ø einstellen.`];
+  }
   // Eintauchen schneller als Fräsen (z. B. Eintauchvorschub 4000 bei Schlichtvorschub 500): Das senkrechte Absenken auf die
   // Bahn läuft dann teils schneller als der Eilgang. Nur Hinweis – die Einstellung bleibt, wie sie ist.
   {
@@ -972,8 +981,18 @@ async function opAdaptive(ctx, op, tool, Sin, cb) {
   const sagC = 0.0015 / h;
   const climb = op.climb !== false;
   let simPos = null, levelsDone = 0, passes = 0, unreachCells = 0, matCells = 0, cleanups = 0, vertPlunges = 0, frayed = 0;
+  let restDropped = 0;
   const minTh = Math.max(0, +op.minThickness || 0);
   const minH = Math.max(0.005, +op.minHeight || 0);
+  // Rest (vom bearbeiteten Rohteil aus): „Rest ignorieren unter“ (minThickness) gilt auch für die Dicke – Material ist
+  // nur, was mehr als Aufmaß + diesen Wert über dem Modell steht. Sonst nahm die Restbearbeitung z. B. das Bodenaufmaß
+  // der vorigen Operation (0,1) bis aufs eigene (0,05) ab: Hunderte Mini-Stücke über den Buchstaben, Verbindungen
+  // dazwischen (Nutzermeldung 02.12.2026: 247 Stücke à 0,06 mm, „unnötige grüne Linien“). Die Breite prüft openMask.
+  const restMin = op.restFromPrevious && !ctx.CL ? Math.max(0.02, Math.max(0, +op.stockAxial || 0) + minTh) : 0;
+  // ebenso über der Ebene: dünner als „Rest ignorieren unter“ (z. B. 0,05 über dem Aufmaß einer Oberseite) ist kein Rest
+  // Modellhöhe dafür: die höhere aus Zellmitte und ganzer Zelle (Hk) – an Kanten liegt die Zellmitte unten, der Rand der
+  // Zelle schon auf dem Teil; dort „steht“ im Raster Material, das kein Fräser erreicht (leere Mini-Stücke)
+  const restTop = restMin ? (ctx.Hk ? ctx.Hc.map((v, k) => Math.max(v, ctx.Hk[k])) : ctx.Hc) : null;
   // ctx.noMat: Zellen, deren Material hier nie bearbeitet wird (4-Achs: Reste über der Schicht, die der Fräser nicht berührt)
   const noMat = ctx.noMat || null;   // dünnere Reste über einer Ebene gelten als frei (4-Achs: nach anderem Schruppen)
   const helixR = Math.max(0, (+op.helixDiameter || 0) / 2), helixRMin = Math.max(0, (+op.helixMinDiameter || 0) / 2);
@@ -1025,7 +1044,7 @@ async function opAdaptive(ctx, op, tool, Sin, cb) {
     } else reach = edt(A, g.nx, g.ny);
     let M = new Uint8Array(n);
     let cntM = 0;
-    for (let k = 0; k < n; k++) { const m = (Sin[k] > z + minH && reach[k] <= rr && !(noMat && noMat[k])) ? 1 : 0; M[k] = m; cntM += m; }
+    for (let k = 0; k < n; k++) { const m = (Sin[k] > z + (restMin ? Math.max(minH, minTh) : minH) && reach[k] <= rr && !(noMat && noMat[k]) && !(restMin && !(Sin[k] > restTop[k] + restMin))) ? 1 : 0; M[k] = m; cntM += m; }
     if (!cntM) continue;
     if (minTh > 0) { M = openMask(M, g, minTh / 2 / h); cntM = 0; for (let k = 0; k < n; k++) cntM += M[k]; if (!cntM) continue; }
     if (lv.flat) {
@@ -1274,9 +1293,40 @@ async function opAdaptive(ctx, op, tool, Sin, cb) {
         acc += d; px = x; py = y;
       }
     };
+    // Rest (vom bearbeiteten Rohteil): Bahnstücke, unter deren Fräserkreis kein Material mehr steht (mehr als restMin über
+    // dem Modell, über der Ebene), weglassen – sonst entstanden Hunderte Mini-Schnitte mit Eilgängen und Verbindungen
+    // dazwischen (Nutzermeldung 02.12.2026: 247 Stücke à 0,06 mm, nichts abgetragen).
+    const keepSeg = (s) => {
+      if (!restMin || s.type !== 'cut') return true;
+      // nur Zellen, die der Fräser wirklich überstreicht (Rasterreste knapp außerhalb an Wänden zählen nicht)
+      const rc = Math.max(1, R / h - 0.5), rc2 = rc * rc, zt = z + Math.max(0.01, minH, minTh), p = s.pts;
+      const matAt = (fx, fy) => {
+        const i0 = Math.max(0, Math.floor(fx - rc)), i1 = Math.min(g.nx - 1, Math.ceil(fx + rc)), j0 = Math.max(0, Math.floor(fy - rc)), j1 = Math.min(g.ny - 1, Math.ceil(fy + rc));
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = i + 0.5 - fx, dy = j + 0.5 - fy; if (dx * dx + dy * dy > rc2) continue; const k = j * g.nx + i; if (S[k] > zt && S[k] > restTop[k] + restMin) return true; }
+        return false;
+      };
+      for (let t = 0; t < p.length; t += 2) {
+        if (matAt(p[t], p[t + 1])) return true;
+        if (t + 2 < p.length) { const L = Math.hypot(p[t + 2] - p[t], p[t + 3] - p[t + 1]), m = Math.ceil(L / Math.max(1, rc / 2)); for (let u = 1; u < m; u++) if (matAt(p[t] + (p[t + 2] - p[t]) * u / m, p[t + 1] + (p[t + 3] - p[t + 1]) * u / m)) return true; }
+      }
+      return false;
+    };
+    // laufend geprüft (Stand nach allen schon ausgegebenen Stücken): Verbindungen, Helix, Eintauchen vor einem leeren Stück
+    // fallen mit weg; „unten bleiben“-Verbindungen nach einem weggelassenen Stück werden zu Abheben + sicherem Anfahren
+    let restSkip = false, keepMemo = -1, keepVal = true;
     const emitSegs = (segs) => { for (let si = 0; si < segs.length; si++) {
       flushSim();
-      const s = segs[si];
+      let s = segs[si];
+      if (restMin) {
+        let jn = si; while (jn < segs.length && segs[jn].type !== 'cut') jn++;
+        if (jn >= segs.length) { if (restSkip) continue; }
+        else {
+          if (keepMemo !== jn) { keepMemo = jn; keepVal = keepSeg(segs[jn]); }
+          if (!keepVal) { restSkip = true; restDropped++; continue; }
+          if (restSkip && s.type === 'link' && s.mode === 'stay') s = Object.assign({}, s, { mode: 'lift' });
+        }
+        if (s.type === 'cut') { restSkip = false; keepMemo = -1; }
+      }
       if (s.type === 'link') {
         const p = s.pts;
         const tx = W(p[p.length - 2]), ty = Wy(p[p.length - 1]);
@@ -1376,7 +1426,7 @@ async function opAdaptive(ctx, op, tool, Sin, cb) {
       const rFull = (R / h) * (R / h);
       const resid = new Uint8Array(n);
       let cntR = 0;
-      for (let k = 0; k < n; k++) if (S[k] > z + Math.max(0.02, minH) && reach[k] <= rFull && !(noMat && noMat[k])) { resid[k] = 1; cntR++; }
+      for (let k = 0; k < n; k++) if (S[k] > z + Math.max(0.02, minH) && reach[k] <= rFull && !(noMat && noMat[k]) && !(restMin && !(S[k] > restTop[k] + restMin))) { resid[k] = 1; cntR++; }
       if (cntR > 0) {
         const dR = edt(resid, g.nx, g.ny);
         const lim = (R / h + 1.5) ** 2;
@@ -1463,7 +1513,7 @@ async function opAdaptive(ctx, op, tool, Sin, cb) {
     // adaptiv nachräumen. Sonst nähme es erst die nächste Ebene mit – mit doppelter Schnitttiefe.
     {
       let M2 = new Uint8Array(n), c2 = 0;
-      for (let k = 0; k < n; k++) if (S[k] > z + Math.max(0.05, minH) && reach[k] <= rr && !(noMat && noMat[k])) { M2[k] = 1; c2++; }
+      for (let k = 0; k < n; k++) if (S[k] > z + Math.max(0.05, minH) && reach[k] <= rr && !(noMat && noMat[k]) && !(restMin && !(S[k] > restTop[k] + restMin))) { M2[k] = 1; c2++; }
       if (minTh > 0 && c2) { M2 = openMask(M2, g, minTh / 2 / h); c2 = 0; for (let k = 0; k < n; k++) c2 += M2[k]; }
       if (c2 * h * h > 0.5) {
         const r2 = adaptiveClear(Object.assign({}, params, { A, M: M2, start: pb.hasPos ? [(pb.x - g.x0) / h, (pb.y - g.y0) / h] : null, liftCost: liftCostAt(z) }));

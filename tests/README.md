@@ -88,6 +88,7 @@ Nach jeder bestandenen Gruppe merkt sich `tests/auswahl.js`, was sie benutzt hat
 | `leerfahrt.js` | Leerfahrten im Adaptiv (Verbindung, dünne Reste, Leerdurchgang) |
 | `einfahren.js` | Einfahren ins Material (Kontur-Rampe offener Stücke, Bogen nie ins Modell, Tasche, Schicht über dem Modell, Einfahren mit Vorschub) |
 | `rest-axial.js` | Restmaterial auch axial (feine Zustellung an Schrägen, Bodenaufmaß) |
+| `rest-nur-rest.js` | Restmaterial nur echter Rest: Schriftzug im Rechteck, keine leeren Stücke, Bodenaufmaß der vorigen Operation kein Rest, derselbe Fräser = leer, Hinweis bei „Bohrungen ignorieren“ |
 | `schlicht-mass.js` | Parallel und Wasserlinie maßhaltig, schnell nur frei von Flächen |
 | `region.js` | Bereich bearbeiten / nicht bearbeiten (alle Fräsarten) |
 | `lift.js` | Abhebehöhe begrenzen (alle Fräsarten) |

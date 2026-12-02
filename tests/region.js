@@ -54,6 +54,24 @@ for (const type of ['adaptive', 'parallel']) {
   let leftCut = 0; for (let k = 0; k < grid.n; k++) if (grid.cx(k % grid.nx) < 18 && a.S[k] < S0[k] - 0.01) leftCut++;
   ok(touched(a.S, m) === 0 && leftCut === 0 && removedOutside(a.S, m) > 1, 'Adaptiv gemischt: nur rechts gefräst, der Kreis darin bleibt stehen (auch bei Begrenzung „außerhalb“)');
 }
+// 4. Modell-Umriss + gezeichnetes Rechteck: der Umriss ist die äußere Grenze, das Rechteck wählt darin aus
+//    (Schnittmenge, nicht Summe – Nutzermeldung 02.12.2026: Rechteck um die Schrift, trotzdem ganzes Blatt gefräst)
+{
+  const { silhouetteShapes, regionMask, centerMargin, pointInRegion } = await import('../src/core/region.js');
+  const sil = silhouetteShapes(pos, 3).map(pts => ({ type: 'poly', mode: 'include', pts, silhouette: true }));
+  const rect = { type: 'rect', mode: 'include', x0: 30, y0: 5, x1: 70, y1: 25 };
+  const mS = regionMask({ shapes: sil, faces: [], facesEx: [] }, grid, pos), mB = regionMask({ shapes: [...sil, rect], faces: [], facesEx: [] }, grid, pos);
+  let nS = 0, nB = 0, outR = 0, beyond = 0;
+  for (let k = 0; k < grid.n; k++) { const x = grid.cx(k % grid.nx), y = grid.cy(Math.floor(k / grid.nx)); nS += mS[k]; nB += mB[k];
+    if (mB[k] && (x < 29.9 || y < 4.9 || y > 25.1)) outR++; if (mB[k] && !mS[k]) beyond++; }
+  ok(sil.length > 0 && nB > 0 && nB < nS * 0.6 && outR === 0 && beyond === 0, `Umriss + Rechteck: nur das Rechteck innerhalb des Umrisses (${nB} von ${nS} Zellen, ${outR} außerhalb des Rechtecks, ${beyond} außerhalb des Umrisses)`);
+  const cm = centerMargin({ shapes: [...sil, rect] }, 1, grid.h);
+  ok(cm && cm(10, 15) < 0 && cm(40, 15) > 0 && cm(60, 15) < 0, 'Umriss + Rechteck: genaue Grenze (centerMargin) ebenso – links und rechts außerhalb des Umrisses nicht erlaubt');
+  ok(!pointInRegion({ shapes: [...sil, rect] }, 10, 15) && pointInRegion({ shapes: [...sil, rect] }, 40, 15) && !pointInRegion({ shapes: [...sil, rect] }, 65, 15), 'Umriss + Rechteck: Bohrungsmitte nur im Rechteck und im Umriss');
+  const a = await run('adaptive', { shapes: [...sil, rect], faces: [], facesEx: [], containment: 'inside' }, 6, { stepdown: 5 });
+  let cutOut = 0; for (let k = 0; k < grid.n; k++) if (grid.cx(k % grid.nx) < 29 && a.S[k] < S0[k] - 0.01) cutOut++;
+  ok(cutOut === 0, `Adaptiv Umriss + Rechteck: links vom Rechteck nichts gefräst (${cutOut} Zellen)`);
+}
 console.log(fails ? `\n${fails} FEHLER` : '\nBereichs-Test bestanden.');
 process.exit(fails ? 1 : 0);
 void STRIDE; void MOVE;

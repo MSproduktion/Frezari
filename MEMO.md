@@ -69,6 +69,31 @@ reagieren … wählbar, welche Modelle ich bearbeiten möchte“. Plan vorgestel
 - **GitHub-Hinweis „nur starke KI-Modelle“** (Nutzer): README DE/EN (Mitentwickeln/Contributing), AGENTS.md (oben,
   DE/EN: mindestens Claude Opus 5.5 oder gleich stark; auf schwächerem Modell nichts ändern), CONTRIBUTING.md DE/EN;
   dort auch „Problem melden“ statt „Fehler melden“.
+- **Restmaterial im Rechteck fuhr übers ganze Blatt** (Nutzer, Bild: Rest T3 Ø2, Bereich „3D-Modell-Umriss + 3 mm“ und
+  Rechteck um „Viktor“, rechnete ewig, Bahnen außerhalb): Alle ＋-Formen wurden vereinigt → Umriss = ganzes Blatt.
+  Jetzt ist der Umriss (`silhouette: true`) die äußere Grenze und die übrigen ＋-Formen/Flächen wählen darin aus
+  (Schnittmenge) – in `regionMasks`, `centerMargin`, `pointInRegion` (region.js); Hinweistext im Bereich. Nachgerechnet
+  am Projekt: Rest 2292 Schnittpunkte, 0 außerhalb des Rechtecks, Laufzeit 4,1 statt 63,4 min. Test `tests/region.js` 4.
+- **Restmaterial „tut nicht wirklich den Rest weg“, unnötige grüne Linien, rechnet ewig** (Nutzer, Bild Rechteck um
+  „Viktor“; Projekt OP.fwk: Op 1 Adaptiv Ø2 Aufmaß 0,1, Schlichten nur Wände (**Böden aus**), Op 2 Rest Ø2 Aufmaß 0,05,
+  „Bohrungen ignorieren bis Ø8“). Nachgerechnet (scratchpad rest2/restop.mjs, pieces.mjs: Stücke und Abtrag je Stück):
+  vorher 402 Stücke, **372 tragen < 0,01 mm³ ab** (247 Schrupp-Punkte à 0,06 mm auf Z 7,85 mit Verbindungen dazwischen,
+  117 leere Schlichtrunden), 4,1 min, Rechnen 110–130 s. Ursachen und Abhilfe:
+  1. Schruppen nahm das Bodenaufmaß der vorigen Op (0,1) bis aufs eigene (0,05) ab → `restMin` (opAdaptive, nur
+     `restFromPrevious`): Material nur > Aufmaß + „Rest ignorieren unter“ (minThickness) über dem Modell (max(Hc, Hk) –
+     Rasterzellen an Kanten) und > minThickness über der Ebene; in M, Wandumlauf, Nachräumen.
+  2. Leere Bahnstücke: `keepSeg` in emitSegs, laufend gegen den aktuellen Stand (vorab gegen den Ebenen-Anfang ließ
+     Stücke drin, die ein früheres schon leer gemacht hatte); Verbindungen/Helix davor fallen mit weg, „unten bleiben“
+     danach → Abheben (transit/enterAt, sicher).
+  3. Wandbahn beim Schlichten zählte Material bis R + ½ Zelle (Rasterreste außerhalb des Fräsers) → bei Rest R − ½ Zelle.
+  4. Großer Rest im Innenraum eines Buchstabens: kommt von „Bohrungen ignorieren bis Ø8“ (zugefüllt) → neuer Hinweis
+     bei Rest (computeOperation), statt des falschen „Fräser kommt nicht hin“. Ohne den Haken: Rest 273 → 3,7 mm².
+  5. Rechenzeit: 118 von 129 s in `centerMargin` (Umriss mit 1452 Ecken, jede Abfrage über alle Kanten) →
+     `polySdFast` (Kanten-Eimer, exakt gleich: 220 000 Zufallspunkte Abweichung 0, Bahnen bitgleich): 21 s.
+  Ergebnis am Projekt (Haken aus): 53 Stücke, Schruppen ohne leere, Laufzeit 3,9 min, erreichbarer Rest 273 → 3,7 mm².
+  Mit Haken an: Rest nur Schlichten der Wände, Hinweis zur Bohrungs-Einstellung. Neuer Test `tests/rest-nur-rest.js`
+  (Schriftzug „O“/„L“, Ø6 → Ø2 im Rechteck, gleicher Fräser = 0 Stücke, Hinweis). Bestehende Rest-Tests grün.
+- `npm test` vollständig (02.12., mit Umriss als Grenze und Rest-Korrekturen): **2345 OK, 0 FEHLER**. Lokal committet, nicht hochgeladen (Nutzer testet noch).
 - **„wtf“ Bild Blatt 16 h** (außen + innen, Umriss + 3 mm, Ø2, Optimale Last 0,1 mm, Zustellung 4): kein Fehler –
   Stand HEAD und neu bitgleich (4 822 466 Bewegungen, 970,7 min, davon 4,07 Mio. Rampen/Helix: 4 mm tief mit Ø2 je
   Eintauchen). Mit Last 0,5: 151 min, 428 000 Bewegungen. Vorschlag an Nutzer: Ø3,175 Last 0,4–0,6 Zustellung 2,

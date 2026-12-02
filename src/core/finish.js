@@ -748,6 +748,10 @@ export async function finishPass(env) {
   };
   // Restmaterial (über dem Modell) unter dem Werkzeug an (x, y) höher als z?
   const matR = R + 0.5 * h;
+  // Wandbahn: Material zählt nur, wo der Fräser es wirklich wegnimmt. Bei Rest (vom bearbeiteten Rohteil) standen
+  // knapp außerhalb des Fräserkreises Rasterreste an den schon geschlichteten Wänden – jede Wand wurde noch einmal
+  // umfahren, ohne etwas abzutragen (Nutzermeldung 02.12.2026: 117 von 147 Schlichtrunden leer)
+  const wallMatR = op.restFromPrevious ? Math.max(h, R - 0.5 * h) : matR;
   function matAbove(x, y, z, r = matR) {
     const gx = (x - g.x0) / h, gy = (y - g.y0) / h, rc = r / h;
     const j0 = Math.max(0, Math.ceil(gy - rc - 0.5)), j1 = Math.min(g.ny - 1, Math.floor(gy + rc - 0.5));
@@ -1396,7 +1400,7 @@ export async function finishPass(env) {
       void k;
       // dick: in der vom Werkzeug wirklich überstrichenen Fläche (Radius R) steht mehr als eine Schlichtzustellung
       if (capThick(a.x, a.y, b.x, b.y, thickR, z) > maxTh) { segMat[i] = 2; thickLen += l; }
-      else if (capMax(a.x, a.y, b.x, b.y, matR) > z + 0.003) segMat[i] = 1;
+      else if (capMax(a.x, a.y, b.x, b.y, wallMatR) > z + 0.003) segMat[i] = 1;
     }
     const gapMax = Math.max(3, 2 * R);
     let cur = null, gap = [], gapLen = 0;

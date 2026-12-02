@@ -4558,6 +4558,7 @@ function renderBoundary(grp, op) {
   if (!(op.type === 'profile' && op.contourFrom === 'shape')) grp.append(h('div', { class: 'note' }, holesOp
     ? (b.shapes.length ? 'Gebohrt werden nur gewählte Bohrungen, deren Mitte im orangen Bereich und nicht im roten liegt.' : 'Optional: Mit Formen eingrenzen, welche der gewählten Bohrungen gebohrt werden (orange = nur hier, rot = hier nicht).')
     : !any ? 'Kein Bereich gewählt: das ganze Rohteil wird bearbeitet. Mit „＋ bearbeiten“ eingrenzen oder mit „− nicht bearbeiten“ Stellen aussparen.'
+    : hasInc && b.shapes.some(s => s.silhouette && s.mode !== 'exclude') && (b.shapes.some(s => !s.silhouette && s.mode !== 'exclude') || b.faces.length) ? 'Bearbeitet wird nur, wo gezeichnete Formen bzw. gewählte Flächen innerhalb des 3D-Modell-Umrisses liegen (der Umriss begrenzt, die Formen wählen darin aus). Rote Stellen nicht.'
     : hasInc ? 'Bearbeitet wird nur im orangen Bereich, rote Stellen nicht (der Fräser hält dort seinen Radius Abstand).'
     : 'Bearbeitet wird alles außer den roten Stellen (der Fräser hält dort seinen Radius Abstand).'));
   // Auswahlart: positiv (bearbeiten) oder negativ (nicht bearbeiten) – gilt für Formen und Flächen

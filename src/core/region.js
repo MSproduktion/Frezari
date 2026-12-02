@@ -46,15 +46,24 @@ export function trianglesMask(pos, tris, grid) { const m = new Uint8Array(grid.n
 
 // Positive Auswahl (bearbeiten: Formen + Flächen) und negative Auswahl (nicht bearbeiten: Formen + Flächen, facesEx)
 // als getrennte Masken; inc = null: keine Einschränkung, exc = null: nichts ausgeschlossen.
+// Der „3D-Modell-Umriss + Abstand“ (silhouette) ist die äußere Grenze: gezeichnete Formen und gewählte Flächen wählen
+// darin aus (Schnittmenge), statt sich zu ihm zu addieren – sonst blieb beim Rechteck um einen Schriftzug trotzdem das
+// ganze Modell im Bereich (Nutzermeldung 02.12.2026). Nur Umriss oder nur Formen: wie bisher.
 export function regionMasks(boundary, grid, meshPos) {
   if (!boundary) return { inc: null, exc: null };
   const shapes = boundary.shapes || [], faces = boundary.faces || [], facesEx = boundary.facesEx || [];
   const incl = shapes.filter(s => s.mode !== 'exclude'), excl = shapes.filter(s => s.mode === 'exclude');
+  const sil = incl.filter(s => s.silhouette), man = incl.filter(s => !s.silhouette);
   let inc = null, exc = null;
-  if (incl.length || faces.length) {
+  if (man.length || faces.length) {
     inc = new Uint8Array(grid.n);
-    for (const s of incl) rasterPolygon(shapeToPolygon(s), grid, inc, 1);
+    for (const s of man) rasterPolygon(shapeToPolygon(s), grid, inc, 1);
     if (faces.length && meshPos) rasterTriangles(meshPos, faces, grid, inc);
+  }
+  if (sil.length) {
+    const ms = new Uint8Array(grid.n);
+    for (const s of sil) rasterPolygon(shapeToPolygon(s), grid, ms, 1);
+    if (inc) { for (let k = 0; k < grid.n; k++) if (!ms[k]) inc[k] = 0; } else inc = ms;
   }
   if (excl.length || facesEx.length) {
     exc = new Uint8Array(grid.n);
@@ -245,6 +254,48 @@ export function centerMask(boundary, grid, meshPos, toolR) {
   if (exc) { const e = offsetMask(exc, grid, toolR + 0.5 * grid.h); for (let k = 0; k < grid.n; k++) if (e[k]) m[k] = 0; }
   return m;
 }
+// Vorzeichenbehafteter Abstand zu einem Vieleck mit vielen Ecken (z. B. 3D-Modell-Umriss eines Blatts, Tausende Ecken):
+// dasselbe Ergebnis wie die einfache Schleife über alle Kanten, aber mit Kanten-Eimern – innen/außen nur über die Kanten
+// im y-Streifen des Punkts, Abstand ringweise um den Punkt, bis kein näherer Eimer mehr kommen kann. Vorher kostete die
+// Schlichtrunde einer Restbearbeitung im Rechteck um eine Schrift 118 von 129 s Rechenzeit (Nutzermeldung 02.12.2026).
+function polySdFast(p) {
+  const m = p.length;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, perim = 0;
+  for (let i = 0, j = m - 1; i < m; j = i++) { const [xi, yi] = p[i]; x0 = Math.min(x0, xi); x1 = Math.max(x1, xi); y0 = Math.min(y0, yi); y1 = Math.max(y1, yi); perim += Math.hypot(p[j][0] - xi, p[j][1] - yi); }
+  const cs = Math.max(1e-3, Math.min(Math.max(x1 - x0, y1 - y0) / 4, Math.max(4 * perim / m, Math.sqrt((x1 - x0) * (y1 - y0) / m) * 2, 0.05)));
+  const nx = Math.max(1, Math.ceil((x1 - x0) / cs) + 1), ny = Math.max(1, Math.ceil((y1 - y0) / cs) + 1);
+  const cells = new Map(), bands = Array.from({ length: ny }, () => []);
+  for (let i = 0, j = m - 1; i < m; j = i++) {
+    const [xi, yi] = p[i], [xj, yj] = p[j];
+    const ia = Math.floor((Math.min(xi, xj) - x0) / cs), ib = Math.floor((Math.max(xi, xj) - x0) / cs), ja = Math.floor((Math.min(yi, yj) - y0) / cs), jb = Math.floor((Math.max(yi, yj) - y0) / cs);
+    for (let jj = ja; jj <= jb; jj++) { bands[jj].push(i); for (let ii = ia; ii <= ib; ii++) { const k = jj * nx + ii; let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(i); } }
+  }
+  const segD = (i, x, y) => { const j = i === 0 ? m - 1 : i - 1, [xi, yi] = p[i], [xj, yj] = p[j], dx = xj - xi, dy = yj - yi, t = Math.max(0, Math.min(1, ((x - xi) * dx + (y - yi) * dy) / (dx * dx + dy * dy || 1e-12))); return Math.hypot(x - xi - t * dx, y - yi - t * dy); };
+  return (x, y) => {
+    // innen/außen: Strahl nach rechts, nur Kanten im Streifen (Kanten, die y überspannen, liegen alle in diesem Streifen)
+    let c = false;
+    const jb = Math.floor((y - y0) / cs);
+    if (jb >= 0 && jb < ny) for (const i of bands[jb]) { const j = i === 0 ? m - 1 : i - 1, [xi, yi] = p[i], [xj, yj] = p[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; }
+    // Abstand: Ringe um die Zelle des Punkts (auch außerhalb des Rasters geklemmt)
+    const gi = Math.floor((x - x0) / cs), gj = Math.floor((y - y0) / cs);
+    const ci = Math.max(0, Math.min(nx - 1, gi)), cj = Math.max(0, Math.min(ny - 1, gj));
+    const off = Math.max(0, Math.hypot(Math.max(0, x0 - x, x - (x0 + nx * cs)), Math.max(0, y0 - y, y - (y0 + ny * cs))));
+    let d = Infinity;
+    for (let r = 0; r <= nx + ny; r++) {
+      for (let jj = cj - r; jj <= cj + r; jj++) {
+        if (jj < 0 || jj >= ny) continue;
+        const edge = jj === cj - r || jj === cj + r;
+        for (let ii = ci - r; ii <= ci + r; ii += edge ? 1 : 2 * r || 1) {
+          if (ii < 0 || ii >= nx) continue;
+          const a = cells.get(jj * nx + ii); if (a) for (const i of a) { const v = segD(i, x, y); if (v < d) d = v; }
+        }
+      }
+      // weitere Ringe liegen mindestens so weit weg (Punkt außerhalb: rechter Winkel an der Projektion auf das Raster)
+      if (d * d <= off * off + (r * cs) ** 2) break;
+    }
+    return c ? d : -d;
+  };
+}
 // Genauer Abstand der Fräsermitte zur Grenze des erlaubten Bereichs (> 0 = erlaubt), dieselbe Regel wie centerMask,
 // aber ohne Raster: Kreise exakt, sonst Vieleck. Nur gezeichnete Formen – mit Modellflächen im Bereich null.
 export function centerMargin(boundary, toolR, h) {
@@ -253,6 +304,7 @@ export function centerMargin(boundary, toolR, h) {
   const sd = (s) => {   // vorzeichenbehafteter Abstand zum Rand der Form, > 0 innen
     if (s.type === 'circle') return (x, y) => s.r - Math.hypot(x - s.cx, y - s.cy);
     const p = shapeToPolygon(s); if (p.length < 3) return null;
+    if (p.length > 64) return polySdFast(p);
     return (x, y) => {
       let d = Infinity, c = false;
       for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
@@ -264,13 +316,16 @@ export function centerMargin(boundary, toolR, h) {
       return c ? d : -d;
     };
   };
-  const inc = shapes.filter(s => s.mode !== 'exclude').map(sd), exc = shapes.filter(s => s.mode === 'exclude').map(sd);
-  if (inc.some(f => !f) || exc.some(f => !f)) return null;
+  const inc = shapes.filter(s => s.mode !== 'exclude' && !s.silhouette).map(sd), exc = shapes.filter(s => s.mode === 'exclude').map(sd);
+  const sil = shapes.filter(s => s.mode !== 'exclude' && s.silhouette).map(sd);
+  if (inc.some(f => !f) || exc.some(f => !f) || sil.some(f => !f)) return null;
   const off = Number(boundary.offset || 0), mode = boundary.containment || 'inside';
   const d = mode === 'inside' ? off - toolR : mode === 'outside' ? off + toolR : off, ex = toolR + 0.5 * h;
   return (x, y) => {
     let m = Infinity;
+    // Umriss als äußere Grenze: Schnittmenge mit den gezeichneten Formen (regionMasks)
     if (inc.length) { let b = -Infinity; for (const f of inc) b = Math.max(b, f(x, y)); m = b + d; }
+    if (sil.length) { let b = -Infinity; for (const f of sil) b = Math.max(b, f(x, y)); m = Math.min(m, b + d); }
     for (const f of exc) m = Math.min(m, -f(x, y) - ex);
     return m;
   };
@@ -280,7 +335,9 @@ export function pointInRegion(boundary, x, y) {
   const shapes = boundary?.shapes || [];
   const inPoly = (p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, yi] = p[i], [xj, yj] = p[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
   const incl = shapes.filter(s => s.mode !== 'exclude'), excl = shapes.filter(s => s.mode === 'exclude');
-  if (incl.length && !incl.some(s => inPoly(shapeToPolygon(s)))) return false;
+  const sil = incl.filter(s => s.silhouette), man = incl.filter(s => !s.silhouette);
+  if (man.length && !man.some(s => inPoly(shapeToPolygon(s)))) return false;
+  if (sil.length && !sil.some(s => inPoly(shapeToPolygon(s)))) return false;
   return !excl.some(s => inPoly(shapeToPolygon(s)));
 }
 

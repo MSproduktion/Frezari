@@ -1332,6 +1332,13 @@ Eigene Einstellungen im Reiter:
   Operation gearbeitet hat, aber mehr als 0,3 mm über dem Modell bleibt, weil keine Lage des Fräsers tiefer kommt
   (Kehle zwischen schrägem Boden und Wand, Rundung enger als der Fräser) – mit Fläche, Dicke, Lage (X/Y) und dem Rat
   kleinerer Fräser oder Kugelfräser. Geprüft auf 0,2 mm; Stellen außerhalb des Bereichs zählen nicht.
+- **Restmaterial nimmt nur den echten Rest** (seit 02.12.2026): Als Rest zählt nur, was mehr als Aufmaß + „Rest
+  ignorieren unter“ über dem Modell steht und dicker als dieser Wert über der Ebene liegt – das Bodenaufmaß der vorigen
+  Operation (z. B. 0,1 bei „Böden“ aus) und dünne Schichten über Oberseiten sind kein Rest. Bahnstücke, unter deren
+  Fräser nach dem Stand bis dahin kein solches Material mehr steht, fallen samt Verbindungen weg; die Wandbahn beim
+  Schlichten zählt nur Material, das der Fräser wirklich überstreicht. Mit demselben Fräser wie vorher bleibt sie leer.
+  Steht Material in Vertiefungen, die „Bohrungen ignorieren bis Ø“ zufüllt (z. B. Innenraum eines „o“), sagt ein Hinweis
+  das. Test `tests/rest-nur-rest.js`.
 - Ergebnis zeigt „davon Schlichten“ (Zeit). Beispiele: Rückdeckel (Ø3,175) ≈ 18 min. Kurbelgehäuse (Ø6) ≈ 2 h bei
   0,05 mm Stufenhöhe – viele Rundungen mit einem Schaftfräser; dafür ist ein Kugelfräser in einer eigenen
   Schlicht-Operation schneller.
@@ -1537,6 +1544,9 @@ In jeder Operation (alle Fräsarten, auch Bohren und Gewinde), Reiter **Bereich*
   als Bereich mit Begrenzung „innen“ – bearbeitet wird nur bis dahin, auch wenn das Rohteil viel größer ist.
   0 = genau der Umriss, negativ = nach innen verkleinert (z. B. nur die Oberseite). Unter Fräser-Ø + Aufmaß + 0,2 mm
   passt der Fräser nicht ganz um das Modell (Hinweis im Bereich). Ändern des Abstands erneuert den Umriss sofort.
+  Der Umriss ist die **äußere Grenze**: Zusätzlich gezeichnete ＋-Formen oder gewählte Flächen wählen **darin** aus
+  (Schnittmenge, z. B. Umriss + Rechteck um einen Schriftzug = nur der Schriftzug), seit 02.12.2026. Vorher zählten
+  Umriss und Formen zusammen.
 * **Werkzeug-Begrenzung**: Fräser ganz innerhalb, Mitte auf der Grenze oder Radius darf hinaus.
 * Reiter **Höhen**: Unterkante als Wert – so lässt sich auch die Tiefe begrenzen.
 
