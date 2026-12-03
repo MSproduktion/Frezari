@@ -2273,7 +2273,10 @@ function opParallel(ctx, op, tool, Sin, cb) {
     }
     if (op.zigzag !== false && flip && pat !== 'spiral' && pat !== 'offset') { runs.reverse(); for (const r of runs) reverseTriples(r); }
     flip = !flip;
-    for (const r0 of runs) if (r0.length >= 6) runsAll.push({ li, r: simplify(Float64Array.from(r0), 3, tol * 0.5) });   // halbe Genauigkeit: Zwischenpunkte (tol/2) + Weglassen (tol/2) bleiben zusammen in tol
+    // nur mit Neigungsgrenze: Splitter kürzer als eine Zustellung (an steilen Kanten erscheint die Neigung im Raster
+    // stellenweise flach) weglassen – je ein Rückzug und Eintauchen für 0,08 mm Schnitt (Prüfung 03.12.2026)
+    const xyLen = (r) => { let L = 0; for (let q = 3; q < r.length; q += 3) L += Math.hypot(r[q] - r[q - 3], r[q + 1] - r[q - 2]); return L; };
+    for (const r0 of runs) if (r0.length >= 6 && !(useSlope && xyLen(r0) < Math.max(0.5, stepover))) runsAll.push({ li, r: simplify(Float64Array.from(r0), 3, tol * 0.5) });   // halbe Genauigkeit: Zwischenpunkte (tol/2) + Weglassen (tol/2) bleiben zusammen in tol
   }
   // Reihenfolge: „Bahn für Bahn“ wie gerechnet, oder „Bereich für Bereich“: immer das nächste Bahnstück, das sich
   // ohne Abheben anschließen lässt (bei Hin und zurück auch umgedreht) – ein Bereich nach dem anderen statt über

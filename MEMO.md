@@ -41,7 +41,17 @@ Stand/Funde (Prüf-Agenten, alle nachgemessen; Skripte scratchpad/audit_2d, audi
       dome 15,38 → 13,69, pocketisland 5,97 → 5,64; lift.js „3D-Tasche: leere Runden“, alt 8). 3D-Tasche: leere Runden hinter dem Rohteilrand (Material-Prüfung mit Stand vom Ebenenanfang, ops2.js ~1036;
       Fix nach flush() Runde auslassen, wenn materialTop(S) ≤ z – dome 15,4 → 13,7 min).
   12. Wasserlinie: Rampen durch Luft (Sin vom Op-Anfang, ops.js ~2763/2811; Fix Stand je Stück + Dicke über Fräserform).
-  13. Parallel „bis Neigung“: Stücke 0,08 mm mit Rückzug (Läufe < max(0,5, Bahnabstand) weglassen, ops.js ~2276).
+  13. ✅ BEHOBEN (nur mit Neigungsgrenze: Läufe < max(0,5, Bahnabstand) weg; dome 11,92 → 10,75 min, Rückzüge 59 → 21;
+      einfach.js „Parallel bis 60°: Splitter“, alt 5). Parallel „bis Neigung“: Stücke 0,08 mm mit Rückzug (Läufe < max(0,5, Bahnabstand) weglassen, ops.js ~2276).
+- NÄCHSTE SCHRITTE (offen, nach Nutzen sortiert):
+  a) Wasserlinie Rampen durch Luft (12) – Agent-Variante WLVAR=B in audit_3d/core_copy (Stand je Stück + Dicke über
+     Fräserform): demo 12,8 → 12,0, slopewall 10,8 → 9,5 min. Größerer Eingriff, eigene Sitzung.
+  b) Laser-Schraffur Form für Form (7), −21 % Zeit.
+  c) Gravieren „Ausräumen“: Rampe statt senkrecht je Ring, unten bleiben zwischen Ringen (2).
+  d) Parallel-Schaftschutz mit Rmax statt R: gemessen demo/pocketisland Kugel Ø2, Schneide 6, Schaft 3,175 → 0
+     Schaftberührungen; nur theoretisch, nicht geändert.
+  e) Planen: Ring um Insel über Planhöhe → wenigstens Hinweis (8).
+  f) Fase an Innenecken je Seite ein Stück; extrudeSketch mit mehreren Löchern (Agent c6.mjs).
 - Gut: Kontur (1–3 % Luft), Bohren (Reihenfolge, Rückzüge), Planen ohne Hindernisse, Gewinde (Abwärts im Kernloch bewusst).
 - Klein/offen: Fase an Innenecken je Seite eigenes Stück; extrudeSketch mit mehreren Löchern erzeugte nur eines (sketch.js, c6.mjs).
 

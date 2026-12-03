@@ -141,6 +141,10 @@ const left = (c, S, z) => { let n = 0; for (let k = 0; k < c.grid.n; k++) if (S[
   const pl = await run(ctx, 'parallel', B3, S1, { maxSlope: 60, cutOrder: 'lines' });
   const pg = await run(ctx, 'parallel', B3, S1, { maxSlope: 60, cutOrder: 'region' });
   ok(pg.st.gouge === 0 && pg.st.lifts * 5 < pl.st.lifts, `Parallel Bereich für Bereich: ${pg.st.lifts} statt ${pl.st.lifts} Rückzüge`);
+  // mit Neigungsgrenze keine Splitter (Eintauchen + kürzer als eine Zustellung + Rückzug), 03.12.2026
+  const tiny = (m, so) => { let n = 0, L = -1; for (let o = STRIDE; o < m.length; o += STRIDE) { const t = m[o]; if (t === MOVE.PLUNGE) L = 0; else if (t === MOVE.CUT && L >= 0) L += Math.hypot(m[o + 1] - m[o - STRIDE + 1], m[o + 2] - m[o - STRIDE + 2]); else if (t === MOVE.RAPID && L >= 0) { if (L < Math.max(0.5, so)) n++; L = -1; } } return n; };
+  const tl = tiny(pl.res.moves, pl.res.info.stepover);
+  ok(tl === 0, `Parallel bis 60°: ${tl} Splitter mit Eintauchen und Rückzug`);
   const sc = await run(ctx, 'parallel', B3, S1, { scallopHeight: 0.005 });
   const want = 2 * Math.sqrt(2 * 1.5 * 0.005 - 0.005 ** 2);
   ok(Math.abs(sc.res.info.stepover - want) < 1e-6, `Parallel Rautiefe 0,005 mm: Bahnabstand ${sc.res.info.stepover.toFixed(4)} mm`);
