@@ -868,8 +868,11 @@ export async function finishPass(env) {
     }
     return null;
   }
-  // Zickzack-Rampe entlang des Bahnanfangs (wenn kein freier Platz zum Absenken ist)
-  function rampIn(pts, zFrom, z) {
+  // Zickzack-Rampe entlang des Bahnanfangs (wenn kein freier Platz zum Absenken ist). rc: Kernradius – Material nur am
+  // Rand des Fräserkreises (Wandaufmaß, schmale Stufe der vorigen Ebene) wird senkrecht durchfahren, die Rampe beginnt erst
+  // über dem höchsten Material im Kern entlang der ganzen Rampenstrecke (vorher ab der Oberkante des Wandaufmaßes: Ecke
+  // einer Tasche, 1 mm Stufe im Kern, 4 mm Wandaufmaß am Rand → 234 mm Rampe durch Luft statt 57 mm)
+  function rampIn(pts, zFrom, z, rc = 0) {
     let Lp = 0; for (let i = 1; i < pts.length; i++) Lp += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
     const Lr = Math.min(0.9 * Lp, Math.max(2 * R, 4));
     const x0 = pts[0][0], y0 = pts[0][1];
@@ -883,6 +886,16 @@ export async function finishPass(env) {
       run.push([bx, by]); acc += l;
     }
     let zc = zFrom, fwd = true, guard = 0;
+    if (rc > 0) {
+      let zk = z;
+      for (let i = 1; i < run.length; i++) {
+        const [ax, ay] = run[i - 1], [bx, by] = run[i], ns = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / h));
+        for (let t = i === 1 ? 0 : 1; t <= ns; t++) zk = Math.max(zk, matAbove(ax + (bx - ax) * t / ns, ay + (by - ay) * t / ns, z, rc));
+      }
+      if (run.length === 1) zk = Math.max(zk, matAbove(x0, y0, z, rc));
+      const zr = Math.max(z, zk + 0.05);
+      if (zr < zFrom - 0.01) { pb.push(MOVE.PLUNGE, x0, y0, zr, Math.min(+op.plunge || feed, +op.rampFeed || feed)); zc = zr; }
+    }
     while (zc > z + 1e-6 && guard++ < 5000) {
       const seq = fwd ? run.slice(1) : run.slice(0, -1).reverse();
       let px = pb.x, py = pb.y;
@@ -906,13 +919,13 @@ export async function finishPass(env) {
         // (Wandaufmaß) ist. Sonst senkrecht absenken: im Eilgang bis knapp darüber, durch das dünne Material langsam.
         const top = matAbove(x0, y0, z, R);
         if (top <= NEG / 2) { mv.transit(x0, y0, mv.enterHeight(x0, y0, z), z); return; }
-        const core = matAbove(x0, y0, z, Math.max(h, R - Math.max(0.25 * R, Math.max(0, +op.stockRadial || 0) + 2 * h)));
+        const rc = Math.max(h, R - Math.max(0.25 * R, Math.max(0, +op.stockRadial || 0) + 2 * h)), core = matAbove(x0, y0, z, rc);
         if (core <= z + axial + Math.max(0, -fax) + 0.15) {
           mv.transit(x0, y0, top + hts.clr, top + 0.05);
           pb.push(MOVE.PLUNGE, x0, y0, z, Math.min(+op.plunge || feed, +op.rampFeed || feed));
           return;
         }
-        rampIn(pts, top + 0.05, z); return;   // Rampe ab der Materialoberkante (vorher höchstens 5 mm über z: Eilgang ins Material)
+        rampIn(pts, top + 0.05, z, rc); return;   // Rampe ab der Materialoberkante (vorher höchstens 5 mm über z: Eilgang ins Material)
       }
     }
     const dz = lead && !noRamp ? lead.dz : 0, zs = z + dz;   // dz > 0: dünne Schicht am Bogenanfang -> auf dem Bogen absenken

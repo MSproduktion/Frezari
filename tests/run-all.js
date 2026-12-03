@@ -87,6 +87,7 @@ run('Rechenkern: Leerfahrten im Adaptiv (Verbindung, dünne Reste, Leerdurchgang
 run('Rechenkern: Einfahren ins Material (Kontur-Rampe offener Stücke, Bogen nie ins Modell, Tasche, Schicht über dem Modell, Einfahren mit Vorschub)', process.execPath, ['tests/einfahren.js']);
 run('Rechenkern: Restmaterial auch axial (feine Zustellung an Schrägen, Bodenaufmaß)', process.execPath, ['tests/rest-axial.js']);
 run('Rechenkern: Restmaterial nur echter Rest (Schriftzug, Rechteck, keine leeren Stücke, Bohrungen-Hinweis)', process.execPath, ['tests/rest-nur-rest.js']);
+run('Rechenkern: Restmaterial Taschenecken (Ecke für Ecke, Rampe nicht durch Luft)', process.execPath, ['tests/rest-taschenecken.js']);
 run('Rechenkern: Parallel und Wasserlinie maßhaltig, schnell nur frei von Flächen', process.execPath, ['tests/schlicht-mass.js']);
 run('Rechenkern: Bereich bearbeiten / nicht bearbeiten (alle Fräsarten)', process.execPath, ['tests/region.js']);
 run('Rechenkern: Abhebehöhe begrenzen (alle Fräsarten)', process.execPath, ['tests/lift.js']);

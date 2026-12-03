@@ -4,6 +4,27 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 
 ---
 
+## 03.12.2026 (Abend) – test.fwk: Rest Ecke für Ecke, Schlicht-Rampe nicht durch Luft
+
+Nutzer: Rest springt in einer rechteckigen Tasche (Bereich = Rechteck, Ø6 → Ø3,175) Ebene für Ebene von Ecke zu Ecke;
+einmal unnötige Rampe. Unsichtbar nachgerechnet (Bahn bitgleich mit der Oberfläche, 1508 Bewegungen):
+- **Rest = ein Stück statt vier:** Rohteil knapp außerhalb des gezeichneten Rechtecks lag im Abstand R … R + h der
+  erlaubten Mitten (`rIn = (R/h + 1)²`) und verband alle vier Ecken. Jetzt `rIn = (R/h − 0,5)²` (nur, was der Fräser
+  wirklich schneidet) und Krümel (< 5 % von (R/h)² Zellen) gehen zum nächsten großen Stück. test.fwk: Ecke für Ecke
+  Lu → Lo → Ro → Ru, Rest 1,66 → 1,50 min, Verbindungen 795 → 80 mm, 0 ins Modell, keine Eilgang-/Schaft-Ereignisse.
+- **Die Rampe war im Schlichten des Adaptivs (Ø6):** In der Taschenecke stand im Kern (R − 0,25 R) eine 1 mm hohe Stufe
+  der Ebene 21 → Zickzack-Rampe ab der Oberkante des Wandaufmaßes (24) bis 20, 234 mm bei 1° fast nur durch Luft. Jetzt
+  `rampIn(…, rc)`: senkrecht (Eintauchvorschub) durch das schmale Randmaterial bis über das höchste Kernmaterial entlang
+  der ganzen Rampenstrecke, erst dort die Rampe – wie schon bei dünnem Kern (dort ganz senkrecht). test.fwk Adaptiv
+  1,92 → 1,82 min, Modellberührung unverändert (Vergleich alte/neue Bahn identisch), keine Ereignisse.
+- Neuer Test `tests/rest-taschenecken.js` (Maße wie test.fwk): alter Stand 3 FEHLER (1 Stück, Rampe 348 mm), neu grün
+  (4 Bereiche, Rampe 66 mm, Adaptiv 7,42 → 6,70 min, Rest 2,01 → 1,72 min).
+- Das Schlichten der Rest-Operation geht weiter Tiefe für Tiefe über alle Ecken (Eilgang dort ~7 s von 1,5 min) – kleiner
+  Gewinn, Versuch mit Inselreihenfolge im Schlichten hatte bei OP.fwk mehr Eilgang gebracht (siehe unten).
+- Nebenbei: Im Testteil mit Rohteil 4 mm über dem Modell ließ Adaptiv Ø6 (Zustellung 5, Ebenen 19/14/10,1) an zwei
+  Taschenwänden 0,1–0,15 mm Wandaufmaß von 10 bis 16 stehen (Schlichten meldete „zu viel Material“). Nicht weiter
+  verfolgt – offen.
+
 ## 03.12.2026 – Rest-Operation: Schlichten nur am echten Rest
 
 Fortsetzung „Offen für morgen“ (unten). Projekt OP.fwk unsichtbar nachgerechnet (Bahn bitgleich mit der Oberfläche:

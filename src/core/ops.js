@@ -1008,7 +1008,10 @@ async function opRestIslands(ctx, op, tool, Sin, cb) {
   const neg = new Float32Array(n); for (let k = 0; k < n; k++) neg[k] = -CL[k];
   const reach = diskMax(neg, nx, ny, R / h + 0.5);
   const cm = centerMask(op.boundary, g, ctx.meshPos, R);
-  const dC = cm ? edt(cm, nx, ny) : null, rIn = (R / h + 1) ** 2;
+  // nur Rest, in den der Fräser von einer erlaubten Mitte aus wirklich schneidet (bis R − h/2): Rohteil knapp außerhalb
+  // einer gezeichneten Grenze (Abstand R … R + h) verband sonst alle Ecken einer Tasche zu einem Stück (test.fwk: 4 Ecken
+  // über den Randstreifen = 1 Stück → Ebene für Ebene alle Ecken statt Ecke für Ecke)
+  const dC = cm ? edt(cm, nx, ny) : null, rIn = Math.max(0, R / h - 0.5) ** 2;
   const M = new Uint8Array(n), Hc = ctx.Hc, Hk = ctx.Hk || ctx.Hc;
   let cntM = 0;
   for (let k = 0; k < n; k++) {
@@ -1035,6 +1038,24 @@ async function opRestIslands(ctx, op, tool, Sin, cb) {
       nIsl++;
     }
     if (nIsl <= 40 || rad > 2 * R + h) break;
+  }
+  // Krümel (wenige Zellen, z. B. am Rand einer gezeichneten Grenze) sind kein eigener Bereich: zum nächsten großen Stück
+  // (sonst eigene Anfahrt je Krümel; test.fwk-Nachbau: 4 Ecken + 2 Krümel mit 5 und 10 Zellen)
+  if (nIsl > 1) {
+    const minC = Math.max(4, Math.ceil(0.05 * (R / h) ** 2)), cnt = new Float64Array(nIsl), sx = new Float64Array(nIsl), sy = new Float64Array(nIsl);
+    for (let k = 0; k < n; k++) { const l = lab[k]; if (l >= 0 && M[k]) { cnt[l]++; sx[l] += k % nx; sy[l] += (k / nx) | 0; } }
+    const big = []; for (let l = 0; l < nIsl; l++) if (cnt[l] >= minC) big.push(l);
+    if (big.length && big.length < nIsl) {
+      const map = new Int32Array(nIsl);
+      for (let l = 0; l < nIsl; l++) {
+        if (cnt[l] >= minC) { map[l] = big.indexOf(l); continue; }
+        const x = sx[l] / Math.max(1, cnt[l]), y = sy[l] / Math.max(1, cnt[l]);
+        let bi = 0, bd = Infinity; for (let b = 0; b < big.length; b++) { const L = big[b], d = (sx[L] / cnt[L] - x) ** 2 + (sy[L] / cnt[L] - y) ** 2; if (d < bd) { bd = d; bi = b; } }
+        map[l] = bi;
+      }
+      for (let k = 0; k < n; k++) if (lab[k] >= 0) lab[k] = map[lab[k]];
+      nIsl = big.length;
+    }
   }
   if (nIsl < 2) return null;
   // Fläche der Fräsermitten aufteilen: Ausbreitung von allen Stücken zugleich (Breitensuche), nur bis 2R + h vom Rest

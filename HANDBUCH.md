@@ -1275,6 +1275,9 @@ nichts – Frezari sagt das jetzt deutlich (statt „kein Aufmaß übrig“) und
 
 **Schräg eintauchen (Rampe/Spirale)**: aus = der Fräser senkt immer senkrecht ab (Eintauchvorschub), keine Rampen –
 ausreichend, wenn nur dünnes Aufmaß steht (Fräser muss über Mitte schneiden). Rückdeckel: 4,4 statt 4,6 min.
+An: Das Schlichten taucht senkrecht durch Material, das nur am Rand des Fräserkreises steht (Wandaufmaß), und beginnt
+die Zickzack-Rampe erst über dem höchsten Material im Kern entlang der ganzen Rampenstrecke (seit 03.12.2026; vorher ab
+der Oberkante des Wandaufmaßes – Taschenecke: 348 mm Rampe meist durch Luft statt 66 mm).
 
 Eigene Einstellungen im Reiter:
 
@@ -1349,6 +1352,9 @@ Eigene Einstellungen im Reiter:
   folgt ein Schlichtgang über alles (arbeitet selbst Bereich für Bereich). Schriftzug „Viktor“, Ø1 nach Ø2: Eilgang beim
   Schruppen 910 → etwa 300 mm, Rechenzeit 10,7 → 7,5 s. Die meiste Laufzeit kostet dort die Helix-Einfahrt mit 1°
   Steigung (7,6 von 17,5 min); mit 3° sind es 11,8 min. Test `tests/rest-nur-rest.js` Teil 6.
+  Rechteckige Tasche (vier Ecken): jede Ecke wird von oben bis unten fertig gemacht, dann die nächste. Rohteil knapp
+  außerhalb einer gezeichneten Grenze (das der Fräser höchstens streift) zählt nicht als Rest, sonst hingen alle Ecken
+  über diesen Randstreifen zusammen; Krümel aus wenigen Zellen gehören zum nächsten Stück. Test `tests/rest-taschenecken.js`.
   Steht Material in Vertiefungen, die „Bohrungen ignorieren bis Ø“ zufüllt (z. B. Innenraum eines „o“), sagt ein Hinweis
   das. Test `tests/rest-nur-rest.js`.
 - Ergebnis zeigt „davon Schlichten“ (Zeit). Beispiele: Rückdeckel (Ø3,175) ≈ 18 min. Kurbelgehäuse (Ø6) ≈ 2 h bei
