@@ -924,8 +924,15 @@ function applyLoadLimit(ctx, op, tool, res, cb) {
   const ftool = res.info?.finishTool && cb.finishTool ? cb.finishTool : tool;
   let parts = [[0, ff, tool, false], [ff, n, ftool, true]].filter(p => p[1] > p[0]);
   // enge Nuten (Vollnut auf der Mittellinie): eigene Rate = Zustelltiefe in Nuten × Fräser-Ø × Vorschub
-  const sF = res.info?.slotFrom ?? -1, sT = res.info?.slotTo ?? -1;
-  if (sF >= 0 && sT > sF && sT <= ff) parts = [[0, sF, tool, false], [sF, sT, tool, false, (res.info.slotStepdown || 0) * tool.diameter * (+op.feed || 0)], [sT, ff, tool, false], [ff, n, ftool, true]].filter(p => p[1] > p[0]);
+  // Rest Bereich für Bereich (opRestIslands): Nuten jeder Insel als eigene Abschnitte (info.slots), sonst bremste die
+  // Lastbegrenzung die Nuten ab der zweiten Insel mit der Adaptiv-Rate (Optimale Last statt Fräser-Ø)
+  const slots = (res.info?.slots || [[res.info?.slotFrom ?? -1, res.info?.slotTo ?? -1, res.info?.slotStepdown || 0]]).filter(([a, b]) => a >= 0 && b > a && b <= ff).sort((x, y) => x[0] - y[0]);
+  if (slots.length) {
+    parts = []; let c = 0;
+    for (const [a, b, sd] of slots) { if (a > c) parts.push([c, a, tool, false]); parts.push([a, b, tool, false, sd * tool.diameter * (+op.feed || 0)]); c = b; }
+    if (ff > c) parts.push([c, ff, tool, false]);
+    if (n > ff) parts.push([ff, n, ftool, true]);
+  }
   const out = [], sum = { len: 0, worst: 1, addMin: 0, shank: 0 };
   let newFf = -1;
   cb.progress?.(0.99, 'Belastung prüfen …');
@@ -1042,7 +1049,7 @@ async function opRestIslands(ctx, op, tool, Sin, cb) {
   { let cur = isl.reduce((a, b) => (b.x + b.y < a.x + a.y ? b : a)); const left = new Set(isl);
     while (cur) { order.push(cur); left.delete(cur); let best = null, bd = Infinity; for (const o of left) { const d = Math.hypot(o.x - cur.x, o.y - cur.y); if (d < bd) { bd = d; best = o; } } cur = best; } }
   const maskOf = (it) => { const m = new Uint8Array(n); for (const k of it.cells) m[k] = 1; return m; };
-  const parts = [], warnings = [], info = { levels: 0, levelsDone: 0, passes: 0, reused: 0, cleanups: 0, helixSkipped: 0, simEvents: [], islands: isl.length, slotFrom: -1, slotTo: -1, slotLen: 0, slotStepdown: 0 };
+  const parts = [], warnings = [], info = { levels: 0, levelsDone: 0, passes: 0, reused: 0, cleanups: 0, helixSkipped: 0, simEvents: [], islands: isl.length, slots: [], slotFrom: -1, slotTo: -1, slotLen: 0, slotStepdown: 0 };
   let S = Sin.slice(), N = 0;
   const total = order.length + (op.finish ? 1 : 0);
   const sub = (i) => Object.assign({}, cb, { progress: cb.progress ? (f, t) => cb.progress((i + Math.max(0, Math.min(1, f))) / total, i < order.length ? `Bereich ${i + 1}/${order.length}: ${t || ''}` : t) : undefined });
@@ -1081,7 +1088,10 @@ async function opRestIslands(ctx, op, tool, Sin, cb) {
     const ri = r.info || {};
     info.levels = Math.max(info.levels, ri.levels || 0); info.levelsDone += ri.levelsDone || 0; info.passes += ri.passes || 0;
     info.reused += ri.reused || 0; info.cleanups += ri.cleanups || 0; info.helixSkipped += ri.helixSkipped || 0;
-    if (ri.slotFrom >= 0 && info.slotFrom < 0) { info.slotFrom = N + ri.slotFrom; info.slotTo = N + ri.slotTo; info.slotLen = ri.slotLen; info.slotStepdown = ri.slotStepdown; }
+    if (ri.slotFrom >= 0 && ri.slotTo > ri.slotFrom) {
+      info.slots.push([N + ri.slotFrom, N + ri.slotTo, ri.slotStepdown || 0]); info.slotLen += ri.slotLen || 0;
+      if (info.slotFrom < 0) { info.slotFrom = N + ri.slotFrom; info.slotTo = N + ri.slotTo; info.slotStepdown = ri.slotStepdown; }
+    }
     add(r, cr);
   }
   info.finishFrom = -1; info.finishLevels = 0; info.finishTool = null;

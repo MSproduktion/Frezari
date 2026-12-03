@@ -43,8 +43,10 @@ Fortsetzung „Offen für morgen“ (unten). Projekt OP.fwk unsichtbar nachgerec
   `runFinish` (`unfillRoughed`). (2) Im Ausschnitt rechnete `centerMask` neu – eine Bereichsgrenze außerhalb des
   Ausschnitts fehlte (Abstand nach innen schrumpft nur an Grenzen im Raster) → Bereichsmaske des ganzen Rasters in die
   Inselmaske, Ausschnitt ohne eigene Formen. (3) Rand `mg` zu klein für die Nutverlängerung in `slotPass` → 2R + 2h + 0,2.
-  Dazu Flächen in Hinweisen über alle Inseln summiert. Offen (langsam, nicht gefährlich): nur die Nuten der ersten Insel
-  stehen in `slotFrom/slotTo`, Nuten weiterer Inseln bremst die Lastbegrenzung mit der Adaptiv-Rate. Tests Teil 7/8.
+  Dazu Flächen in Hinweisen über alle Inseln summiert. Tests Teil 7/8.
+- Nuten aller Inseln an die Lastbegrenzung (`info.slots`, `applyLoadLimit` baut daraus die Abschnitte): vorher galt
+  nur die erste Insel als Nut, die übrigen bremste die Adaptiv-Rate (Optimale Last 0,1 statt Ø). OP.fwk Ø1: 17,27 → 17,12 min.
+  Betroffene Tests (test:schnell) grün.
 - Nutzer: nur betroffene Tests laufen lassen, keine Arbeitskopie (gemerkt).
 ---
 
