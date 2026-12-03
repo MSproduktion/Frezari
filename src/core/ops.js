@@ -147,7 +147,21 @@ export async function runFinish(ctx, op, tool, prof, hts, S, pb, mv, sim, cb, wa
   const fmv = new Mover(pb, fop, hts, flift, S, g, fprof.R, Hpart);
   const fsim = newTool ? new StockSim(g, S, fprof) : sim;
   const cmask = centerMask(op.boundary, g, ctx.meshPos, fprof.R);
-  const r = await finishPass({ ctx, op: fop, prof: fprof, tool: ft, hts, S, pb, mv: fmv, sim: fsim, cornerR: cornerOf(ft), simPos: pb.hasPos ? pb.pos : null, cmask, CLc, cb, warnings, frad, fax });
+  // Rest (vom bearbeiteten Rohteil): Zellen, auf denen vor der Operation echter Rest stand – mehr als Aufmaß + „Rest
+  // ignorieren unter“ über dem Modell (wie restMin beim Schruppen). Nur dort schlichten (finishPass: restZone).
+  let restZone = null;
+  if (op.restFromPrevious && Sin && !ctx.CL) {
+    const restMin = Math.max(0.02, Math.max(0, +op.stockAxial || 0) + Math.max(0, +op.minThickness || 0));
+    const Hc = ctx.Hc, Hk = ctx.Hk;
+    // nur erreichbarer Rest: tiefste Spitze des Schlichtfräsers über der Zelle (Minimum der Fräsermitten-Höhen im Radius,
+    // für Kugel/Radius eher zu tief – dann wird lieber geschlichtet). Rest in Spalten, in die der Fräser nicht passt,
+    // hielt sonst ganze Ringe oben auf den Nachbarflächen am Leben (dort lag nur das dünne Aufmaß).
+    const neg = new Float32Array(g.n); for (let k = 0; k < g.n; k++) neg[k] = -CLc[k];
+    const reach = diskMax(neg, g.nx, g.ny, fprof.R / g.h + 0.5);
+    restZone = new Uint8Array(g.n);
+    for (let k = 0; k < g.n; k++) if (Sin[k] > Math.max(Hc[k], Hk ? Hk[k] : Hc[k], -reach[k]) + restMin) restZone[k] = 1;
+  }
+  const r = await finishPass({ ctx, op: fop, prof: fprof, tool: ft, hts, S, pb, mv: fmv, sim: fsim, cornerR: cornerOf(ft), simPos: pb.hasPos ? pb.pos : null, cmask, CLc, cb, warnings, frad, fax, restZone });
   fmv.retract();
   if (fsim !== sim) for (const e of fsim.events) sim.events.push(e);
   return Object.assign(r, { startN, newTool, CLc, fprof, frad, fax, ft });

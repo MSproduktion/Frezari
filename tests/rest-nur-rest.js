@@ -111,5 +111,28 @@ const RX0 = 9, RX1 = 21, RY0 = 7, RY1 = 21;
   const w = (r.warnings || []).find(x => String(x).includes('Bohrungen ignorieren bis Ø8'));
   ok(at(r.Sout, 15, 14) > TOPL - 0.1 && !!w, `Rest mit „Bohrungen ignorieren bis Ø8“: Innenraum bleibt, Hinweis nennt den Grund (${w ? String(w).slice(0, 70) + ' …' : 'kein Hinweis'})`);
 }
+// 5. Schlichten nur, wo Rest stand (Nutzermeldung 03.12.2026: das Schlichten der Rest-Operation zog über jeden Boden und
+//    jede Oberseite im Bereich und nahm dort nur das dünne Aufmaß der vorigen Operation – 56 Schlichtstücke für 3 Stücke Rest)
+{
+  const op = restOp(T2, sil);
+  const r = await computeOperation(ctx(), op, T2, S1);
+  const S2 = r.Sout, mv = r.moves, N = mv.length / STRIDE, ff = r.info?.finishFrom >= 0 ? r.info.finishFrom : N;
+  ok(at(S2, 15, 14) < FL + 0.02, `Rest Ø2 mit Schlichten: Boden im „O“ fertig (Z ${at(S2, 15, 14).toFixed(3)})`);
+  ok(at(S2, 28.7, 8.7) < FL + 0.3, `Rest Ø2 mit Schlichten: Innenecke des „L“ nachgearbeitet (Z ${at(S2, 28.7, 8.7).toFixed(2)})`);
+  const f1 = at(S1, 5, 25), f2 = at(S2, 5, 25), t1 = at(S1, 26.5, 20), t2 = at(S2, 26.5, 20);
+  ok(Math.abs(f2 - f1) < 0.005 && Math.abs(t2 - t1) < 0.005, `Rest Ø2 mit Schlichten: Bodenaufmaß fern vom Rest bleibt (Boden ${f1.toFixed(2)} → ${f2.toFixed(2)}, Oberseite „L“ ${t1.toFixed(2)} → ${t2.toFixed(2)})`);
+  let gouge = 0; for (let k = 0; k < grid.n; k++) if (Hc[k] === Hk[k] && S2[k] < Hc[k] - 0.01) gouge++;
+  ok(gouge === 0, `Rest Ø2 mit Schlichten: nie ins Modell (${gouge})`);
+  const pf = pieces(mv, S1, T2, ff, N);
+  console.log(`  Rest Ø2 ganzes Teil mit Schlichten: ${pf.length} Schlichtstücke (${pf.filter(q => q.v < 0.01).length} leer)`);
+  if (process.env.FW_DETAIL) for (const q of pf) console.log(`    ${q.v.toFixed(2)} mm³ z ${Math.min(...q.mv.map(m => m[5])).toFixed(2)} bei ${q.b.map(v => v.toFixed(1)).join(" ")}`);
+  // links vom „O“ (x < 8) kam schon Ø6 überall hin: dort liegt nur Aufmaß, keine Schlichtbahn (vorher 6 Bodenringe)
+  const far = pf.filter(q => q.b[0] < 8).length;
+  ok(far === 0, `Rest Ø2 mit Schlichten: keine Schlichtbahn, wo nur Aufmaß liegt (${far} von ${pf.length} Stücken links vom „O“)`);
+  // derselbe Fräser: kein Rest → auch kein Schlichten
+  const o6 = restOp(T6, sil), r6 = await computeOperation(ctx(), o6, T6, S1);
+  const n6 = pieces(r6.moves, S1, T6).length;
+  ok(n6 <= 2, `Rest Ø6 nach Ø6 mit Schlichten: (fast) keine Bahn (${n6} Stücke)`);
+}
 console.log(fails ? `\n${fails} FEHLER` : '\nRest-Test bestanden.');
 process.exit(fails ? 1 : 0);

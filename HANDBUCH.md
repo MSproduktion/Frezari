@@ -1337,6 +1337,10 @@ Eigene Einstellungen im Reiter:
   Operation (z. B. 0,1 bei „Böden“ aus) und dünne Schichten über Oberseiten sind kein Rest. Bahnstücke, unter deren
   Fräser nach dem Stand bis dahin kein solches Material mehr steht, fallen samt Verbindungen weg; die Wandbahn beim
   Schlichten zählt nur Material, das der Fräser wirklich überstreicht. Mit demselben Fräser wie vorher bleibt sie leer.
+  Auch das Schlichten der Rest-Operation (Böden, Wände, Kuppen) fährt nur dort, wo vorher echter Rest stand, den der
+  Schlichtfräser auch erreicht (seit 03.12.2026, `restZone` in `runFinish`): Das dünne Aufmaß auf den übrigen Böden und
+  Oberseiten bleibt für die eigene Schlicht-Operation liegen (Schriftzug im Rechteck: 56 → 11 Schlichtstücke,
+  5,3 → 1,6 min). Soll es mit weg, „Rest ignorieren unter“ auf 0 stellen oder eine Schlicht-Operation anhängen.
   Steht Material in Vertiefungen, die „Bohrungen ignorieren bis Ø“ zufüllt (z. B. Innenraum eines „o“), sagt ein Hinweis
   das. Test `tests/rest-nur-rest.js`.
 - Ergebnis zeigt „davon Schlichten“ (Zeit). Beispiele: Rückdeckel (Ø3,175) ≈ 18 min. Kurbelgehäuse (Ø6) ≈ 2 h bei

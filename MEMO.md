@@ -4,6 +4,28 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 
 ---
 
+## 03.12.2026 – Rest-Operation: Schlichten nur am echten Rest
+
+Fortsetzung „Offen für morgen“ (unten). Projekt OP.fwk unsichtbar nachgerechnet (Bahn bitgleich mit der Oberfläche:
+4933 Bewegungen) und jedes Bahnstück nach Abtrag bewertet:
+- **Befund:** Schruppen war schon richtig (3 Stücke, alle tragen ab, nur im „o“). Die vielen Bahnen kamen vom
+  **Schlichten** der Rest-Operation (56 Stücke): Es zog über jeden Boden und jede Buchstaben-Oberseite im Rechteck und nahm
+  dort nur das 0,1-Aufmaß der vorigen Operation (Adaptiv mit „Böden“ aus). Die gelben Reste zwischen den Buchstaben sind
+  Spalten < 2,1 mm – dorthin kommt der Ø2 grundsätzlich nicht (Hinweis „31 mm² passt nicht“ stimmt).
+- **Änderung:** `runFinish` bildet bei Rest eine `restZone`: Zellen, auf denen vor der Operation mehr als Aufmaß +
+  „Rest ignorieren unter“ über dem Modell **und** über der tiefsten erreichbaren Spitze des Schlichtfräsers (Minimum der
+  Fräsermitten-Höhen im Radius, `diskMax` auf −CLc) stand. `finishPass` zählt Material für Bodenringe, Wandbahnen und
+  Kuppen nur dort (`capMax(…, restZone)`); Verbindungen/Einfahren prüfen weiter alles Material (Sicherheit unverändert).
+  Erste Fassung ohne Erreichbarkeit: Ringe oben auf den Buchstaben blieben, weil daneben unerreichbarer Rest stand.
+- **Messwerte OP.fwk** (Rechteck um „Viktor“): vorher 4933 Bewegungen, 5,31 min, Schlichten 56 Stücke, Eilgang 402 mm;
+  jetzt 2795 Bewegungen, **1,61 min**, Schlichten 11 Stücke (alle tragen ab), Eilgang 78 mm. Erreichbarer Rest > 1 mm:
+  9,8 → 0,1 mm² (wie vorher). Bild: nur noch das „o“ wird bearbeitet.
+- Test `tests/rest-nur-rest.js` Teil 5 (Rest im ganzen Teil mit Schlichten): Boden im „O“ fertig, „L“-Ecke, Bodenaufmaß
+  fern vom Rest und Oberseite „L“ bleiben, nie ins Modell, keine Schlichtbahn links vom „O“ (alter Code: 6 von 27),
+  gleicher Fräser = keine Bahn. HANDBUCH ergänzt.
+
+---
+
 ## 02.12.2026 (2) – Mehrere Teile mit Negativ-Aufnahme (Taschen im Raster, Teil 2 mit Auswahl)
 
 Nutzer: „für die Negativaufnahme eine Funktion, um mehrere Teile und mehrere Aufnahmen zu fräsen … Teil 2 soll darauf
@@ -94,6 +116,14 @@ reagieren … wählbar, welche Modelle ich bearbeiten möchte“. Plan vorgestel
   Mit Haken an: Rest nur Schlichten der Wände, Hinweis zur Bohrungs-Einstellung. Neuer Test `tests/rest-nur-rest.js`
   (Schriftzug „O“/„L“, Ø6 → Ø2 im Rechteck, gleicher Fräser = 0 Stücke, Hinweis). Bestehende Rest-Tests grün.
 - `npm test` vollständig (02.12., mit Umriss als Grenze und Rest-Korrekturen): **2345 OK, 0 FEHLER**. Lokal committet, nicht hochgeladen (Nutzer testet noch).
+- **Offen für morgen** (Nutzer: „naja aber wir machen morgen weiter“, Bild nach Haken „Bohrungen ignorieren“ aus):
+  Rest im Rechteck 20,7 × 48,5 um „Viktor“ ohne Modell-Umriss: 3,6 s, 4933 Bewegungen, 5:19 min, Helix im „o“ –
+  Nutzer noch nicht zufrieden: im Bild weiterhin viele verstreute Bahnen (rote Eilgänge, blaue Schlichtstücke) über
+  die ganze Fläche. Hinweise: „86 mm Wand nicht geschlichtet (Bahn läge bis 1,5 mm im ausgeschlossenen Bereich)“,
+  „31 mm² passt nicht (< 2,1 mm)“. Nächster Schritt: Projekt neu einlesen (OP.fwk, Op 2 so wie gespeichert), Bahnen
+  nach Art zerlegen (Schruppen / Wandumlauf / Schlichten Wände / Böden), prüfen, welche Schlichtstücke nichts abtragen
+  oder nur das 0,1-Bodenaufmaß nehmen (Böden-Schlichten bei Rest nur dort, wo Rest geräumt wurde?), und die Eilgänge
+  dazwischen. Ziel des Nutzers: nur der Rest, schnell, keine unnötigen Wege.
 - **„wtf“ Bild Blatt 16 h** (außen + innen, Umriss + 3 mm, Ø2, Optimale Last 0,1 mm, Zustellung 4): kein Fehler –
   Stand HEAD und neu bitgleich (4 822 466 Bewegungen, 970,7 min, davon 4,07 Mio. Rampen/Helix: 4 mm tief mit Ø2 je
   Eintauchen). Mit Last 0,5: 151 min, 428 000 Bewegungen. Vorschlag an Nutzer: Ø3,175 Last 0,4–0,6 Zustellung 2,

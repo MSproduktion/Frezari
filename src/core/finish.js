@@ -752,6 +752,11 @@ export async function finishPass(env) {
   // knapp außerhalb des Fräserkreises Rasterreste an den schon geschlichteten Wänden – jede Wand wurde noch einmal
   // umfahren, ohne etwas abzutragen (Nutzermeldung 02.12.2026: 117 von 147 Schlichtrunden leer)
   const wallMatR = op.restFromPrevious ? Math.max(h, R - 0.5 * h) : matR;
+  // Rest: geschlichtet wird nur, wo vor der Operation echter Rest stand (env.restZone aus runFinish). Das Bodenaufmaß der
+  // vorigen Operation (dünner als „Rest ignorieren unter“ + Aufmaß) zählt nicht als Material für Boden- und Wandbahnen –
+  // sonst zog das Schlichten über jeden Boden und jede Oberseite im Bereich (Nutzermeldung 03.12.2026: 56 Schlichtstücke,
+  // nur 3 Stücke Rest). Für Verbindungen und Einfahren zählt weiter alles Material.
+  const restZone = env.restZone || null;
   function matAbove(x, y, z, r = matR) {
     const gx = (x - g.x0) / h, gy = (y - g.y0) / h, rc = r / h;
     const j0 = Math.max(0, Math.ceil(gy - rc - 0.5)), j1 = Math.min(g.ny - 1, Math.floor(gy + rc - 0.5));
@@ -767,7 +772,7 @@ export async function finishPass(env) {
   }
   // Höchstes Restmaterial (über dem Modell) in der vom Werkzeug überstrichenen Fläche (Kapsel um a–b, Radius r) –
   // genau die Zellen, die der Abtrag erfasst
-  function capMax(ax, ay, bx, by, r) {
+  function capMax(ax, ay, bx, by, r, zone = null) {
     const gx0 = (Math.min(ax, bx) - r - g.x0) / h, gx1 = (Math.max(ax, bx) + r - g.x0) / h;
     const gy0 = (Math.min(ay, by) - r - g.y0) / h, gy1 = (Math.max(ay, by) + r - g.y0) / h;
     const i0 = Math.max(0, Math.ceil(gx0 - 0.5)), i1 = Math.min(g.nx - 1, Math.floor(gx1 - 0.5));
@@ -778,7 +783,7 @@ export async function finishPass(env) {
       const cy = g.y0 + (j + 0.5) * h;
       for (let i = i0; i <= i1; i++) {
         const k = j * g.nx + i, v = S[k];
-        if (v <= m || !(v > Hc[k] + fax + 0.003)) continue;
+        if (v <= m || !(v > Hc[k] + fax + 0.003) || (zone && !zone[k])) continue;
         const cx = g.x0 + (i + 0.5) * h;
         let t = L2 > 0 ? ((cx - ax) * vx + (cy - ay) * vy) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
         const dx = cx - ax - t * vx, dy = cy - ay - t * vy;
@@ -1329,7 +1334,7 @@ export async function finishPass(env) {
           // der zweite Ring auf einem schmalen Absatz oder der Ring am offenen Rand – fiele sonst doppelt bzw. in die
           // Luft. Kurze Lücken (bis gapF) werden überbrückt, damit der Fräser dort nicht abhebt.
           flush();
-          const has = pts.map((pp, i) => i > 0 && capMax(pts[i - 1][0], pts[i - 1][1], pp[0], pp[1], R - 0.5 * h) > z + 0.005);
+          const has = pts.map((pp, i) => i > 0 && capMax(pts[i - 1][0], pts[i - 1][1], pp[0], pp[1], R - 0.5 * h, restZone) > z + 0.005);
           if (!has.some(Boolean)) { airRings++; finishPiece(it0); continue; }
           if (has.indexOf(false, 1) > 0) {
             const gapF = Math.max(2, R), runs = [];
@@ -1400,7 +1405,7 @@ export async function finishPass(env) {
       void k;
       // dick: in der vom Werkzeug wirklich überstrichenen Fläche (Radius R) steht mehr als eine Schlichtzustellung
       if (capThick(a.x, a.y, b.x, b.y, thickR, z) > maxTh) { segMat[i] = 2; thickLen += l; }
-      else if (capMax(a.x, a.y, b.x, b.y, wallMatR) > z + 0.003) segMat[i] = 1;
+      else if (capMax(a.x, a.y, b.x, b.y, wallMatR, restZone) > z + 0.003) segMat[i] = 1;
     }
     const gapMax = Math.max(3, 2 * R);
     let cur = null, gap = [], gapLen = 0;
@@ -1470,14 +1475,14 @@ export async function finishPass(env) {
     const lab = new Int32Array(n).fill(-1);
     const stack = [];
     for (let k0 = 0; k0 < n; k0++) {
-      if (lab[k0] >= 0 || Hc[k0] <= NEG / 2 || !(S[k0] > Hc[k0] + fax + thr) || (cmask && !cmask[k0]) || Hc[k0] < hts.bottom - 1e-6) continue;
+      if (lab[k0] >= 0 || Hc[k0] <= NEG / 2 || !(S[k0] > Hc[k0] + fax + thr) || (cmask && !cmask[k0]) || (restZone && !restZone[k0]) || Hc[k0] < hts.bottom - 1e-6) continue;
       // Zusammenhangskomponente
       const cells = []; stack.push(k0); lab[k0] = k0;
       while (stack.length) {
         const k = stack.pop(); cells.push(k);
         const i = k % g.nx, j = (k / g.nx) | 0;
         for (const q of [i > 0 ? k - 1 : -1, i < g.nx - 1 ? k + 1 : -1, j > 0 ? k - g.nx : -1, j < g.ny - 1 ? k + g.nx : -1]) {
-          if (q < 0 || lab[q] >= 0 || Hc[q] <= NEG / 2 || !(S[q] > Hc[q] + fax + thr) || (cmask && !cmask[q])) continue;
+          if (q < 0 || lab[q] >= 0 || Hc[q] <= NEG / 2 || !(S[q] > Hc[q] + fax + thr) || (cmask && !cmask[q]) || (restZone && !restZone[q])) continue;
           lab[q] = k0; stack.push(q);
         }
         if (cells.length > 40000) break;
