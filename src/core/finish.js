@@ -678,7 +678,16 @@ export function finishGeo(G, a, b) {
     // Wand: exakte Wasserlinie; Abschnitte außerhalb des Bereichs abtrennen
     let nearLen = 0, nearMin = 0;
     for (const L of exactLoops(z)) {
-      const P = L.pts, m = P.length;
+      // lange gerade Stücke fein unterteilen (wie emitWall): Eine Prüfstelle außerhalb – etwa genau in der Innenecke,
+      // wo die Rasterzelle schon an der Nachbarwand liegt – verwarf sonst das ganze Stück (test.fwk: 8,3 mm Wandbahn
+      // auf Bodenhöhe fehlte, 0,1–0,2 mm Aufmaß blieben 4 mm hoch stehen)
+      const P = [L.pts[0]], stp = Math.max(h, R / 2);
+      for (let i = 1; i < L.pts.length; i++) {
+        const a = L.pts[i - 1], b = L.pts[i], k = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / stp);
+        for (let j = 1; j < k; j++) P.push({ x: a.x + (b.x - a.x) * j / k, y: a.y + (b.y - a.y) * j / k, nx: a.nx, ny: a.ny, mid: true });
+        P.push(b);
+      }
+      const m = P.length;
       const segOk = new Uint8Array(m);
       for (let i = 1; i < m; i++) {
         const a = P[i - 1], b = P[i], l = Math.hypot(b.x - a.x, b.y - a.y), k = Math.max(1, Math.ceil(l / Math.max(h, R / 2)));
@@ -687,7 +696,8 @@ export function finishGeo(G, a, b) {
         // Winkelhalbierende und zeigt schräg zum folgenden Stück – dort lagen die Prüfpunkte noch in der Wandzelle, und
         // das ganze gerade Stück neben der Ecke fiel weg (Gabelzinke, blieb ungeschlichtet)
         const snx = l > 0 ? -(b.y - a.y) / l : a.nx, sny = l > 0 ? (b.x - a.x) / l : a.ny;
-        for (let s3 = 0; s3 <= k && ok; s3++) { const t = s3 / k, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t; if (!allowedAt(A, x + a.nx * h, y + a.ny * h) && !allowedAt(A, x, y) && !allowedAt(A, x + snx * h, y + sny * h)) ok = 0; }
+        // am Stückende auch die Normale des Endpunkts (in der Innenecke die Winkelhalbierende)
+        for (let s3 = 0; s3 <= k && ok; s3++) { const t = s3 / k, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t; if (!allowedAt(A, x + a.nx * h, y + a.ny * h) && !allowedAt(A, x, y) && !allowedAt(A, x + snx * h, y + sny * h) && !(s3 === k && allowedAt(A, x + b.nx * h, y + b.ny * h))) ok = 0; }
         segOk[i] = ok;
         // knapp im ausgeschlossenen Bereich (bis 1,5 mm): meist widersprechen sich Bereich und Aufmaß – melden
         if (!ok && marg) { const mm = marg((a.x + b.x) / 2, (a.y + b.y) / 2); if (mm < 0 && mm > -1.5) { nearLen += l; nearMin = Math.min(nearMin, mm); } }

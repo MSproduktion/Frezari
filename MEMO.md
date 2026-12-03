@@ -4,6 +4,36 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 
 ---
 
+## 03./04.12.2026 (Nacht) – Auftrag: Verfahrwege aller Werkzeuge prüfen (bis ca. 4 Uhr)
+
+Nutzerauftrag: Bedienung bleibt, aber Verfahrwege prüfen – wo unnötig kompliziert oder logisch falsch, verbessern; was
+schon gut funktioniert, NICHT anfassen (Programm soll nicht komplizierter werden). Sicherheit hat Vorrang (kein Crash,
+kein Eilgang ins Material, nichts ins Modell). Wenn das Limit knapp wird: Stand hier eintragen, aufhören.
+Vorgehen: drei Prüf-Agenten nur lesend (2D: Kontur/Fase/Gravieren/Laser; Bohren/Helix/Gewinde/Planen; 3D: Parallel/
+Wasserlinie/Ecken/3D-Tasche), Skripte in scratchpad/audit_*; ich selbst Adaptiv/Rest/Schlichten. Änderungen nur von mir,
+je Fund: Nachbau-Test (alt rot, neu grün), betroffene Tests, lokal committen (mit Co-Authored-By), nicht pushen.
+Stand/Funde: (wird unten nachgetragen)
+
+## 03.12.2026 (spät) – test.fwk: Wandstreifen nach dem Schlichten, Prüfung aller Reststellen
+
+Nutzer: In der Simulation stehen Stellen ab (Rippe an einer Wand, Sichel in einer Ecke). Beide Operationen mit
+aktuellem Code gerechnet, nacheinander simuliert, jede Stelle mit mehr als 0,25 mm über dem Modell gesucht:
+- **Echter Fehler: Wandbahn verworfen.** Linke Taschenwand auf Bodenhöhe 20 ohne Schlichtbahn → 0,1–0,2 mm Aufmaß 4 mm
+  hoch (Rippe). Die Wasserlinie einer geraden Wand ist ein Stück (8,3 mm, `refine` teilt Gerade nicht); `segOk` prüft
+  Stellen entlang des Stücks gegen die erlaubten Mitten – die letzte lag genau in der Innenecke, deren Rasterzelle schon
+  zur Nachbarwand gehört (CL = 30) → das ganze Stück fiel weg. Fix in den Wandaufgaben: Stücke wie in `emitWall` auf
+  max(h, R/2) unterteilen, am Stückende zusätzlich die Normale des Endpunkts (Winkelhalbierende) prüfen.
+  Nachbau `tests/schlichten-taschenwand.js` (Maße des Nutzers): alter Stand 611 Wandzellen bis 6 mm hoch, Wandbahnen auf
+  20/22 an drei Wänden lückenhaft; neu 0, alle durchgehend. test.fwk danach: keine Wandstreifen mehr, 0 ins Modell
+  (abseits Wandkanten), keine Ereignisse; Adaptiv 3,28 → 3,32 min.
+- **Ecken der oberen Tasche:** je ~0,45 mm², 10 mm hoch = Eckradius des Ø3,175 (R 1,59) – scharfe Innenecken gehen mit
+  einem runden Fräser nicht. Kein Fehler.
+- **Zwei Ecken ohne Rest-Bearbeitung** (X −2,3 Y −1, 5 mm; X −15,5 Y −8, 11 mm): Der Nutzer hat den Bereich des Adaptivs
+  vergrößert (Rechteck bis Y −9,5), der Rest-Bereich ist noch das alte Rechteck (Y 12,9…36,9). Dem Nutzer gesagt.
+- Hinweis: Nachbau-Teile aus überlappenden Quadern – Boden als eigene Fläche bauen, sonst findet `exactFlats` ihn nicht
+  (Schwerpunkt des Bodendreiecks unter einer Wand) und die Bodenhöhe fehlt als Schlichtebene.
+- Commits ab jetzt mit `Co-Authored-By: Claude Opus 5.5` (Nutzerwunsch, KI-Transparenz); die 7 lokalen Commits ergänzt.
+
 ## 03.12.2026 (Abend) – test.fwk: Rest Ecke für Ecke, Schlicht-Rampe nicht durch Luft
 
 Nutzer: Rest springt in einer rechteckigen Tasche (Bereich = Rechteck, Ø6 → Ø3,175) Ebene für Ebene von Ecke zu Ecke;

@@ -1275,6 +1275,9 @@ nichts – Frezari sagt das jetzt deutlich (statt „kein Aufmaß übrig“) und
 
 **Schräg eintauchen (Rampe/Spirale)**: aus = der Fräser senkt immer senkrecht ab (Eintauchvorschub), keine Rampen –
 ausreichend, wenn nur dünnes Aufmaß steht (Fräser muss über Mitte schneiden). Rückdeckel: 4,4 statt 4,6 min.
+Wandbahnen werden in kurzen Stücken gegen den Bereich geprüft: Eine Prüfstelle genau in einer Innenecke verwirft nur
+noch ein kurzes Stück, nicht die ganze gerade Wand (seit 03.12.2026; vorher blieben z. B. an einer Taschenwand 4 mm hoch
+0,1–0,2 mm Aufmaß stehen, Test `tests/schlichten-taschenwand.js`).
 An: Das Schlichten taucht senkrecht durch Material, das nur am Rand des Fräserkreises steht (Wandaufmaß), und beginnt
 die Zickzack-Rampe erst über dem höchsten Material im Kern entlang der ganzen Rampenstrecke (seit 03.12.2026; vorher ab
 der Oberkante des Wandaufmaßes – Taschenecke: 348 mm Rampe meist durch Luft statt 66 mm).
