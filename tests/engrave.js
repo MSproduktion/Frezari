@@ -2,7 +2,8 @@
 import { Grid, rasterizeMesh } from '../src/core/grid.js';
 import { defaultTool } from '../src/core/tools.js';
 import { defaultOp, computeOperation } from '../src/core/ops.js';
-import { initialStock } from '../src/core/stocksim.js';
+import { initialStock, StockSim } from '../src/core/stocksim.js';
+import { toolProfile } from '../src/core/tools.js';
 import { meshBounds } from '../src/core/importers.js';
 import { extrudeSketch } from '../src/core/sketch.js';
 import { STRIDE, MOVE } from '../src/core/toolpath.js';
@@ -37,6 +38,16 @@ const run = (type, tool, op) => computeOperation(ctx, Object.assign(defaultOp(ty
   const r = await run('engrave', T, { source: 'drawing', paths: [rect(10, 10, 30, 12)], engraveMode: 'vcarve', depth: 0.3, stepdown: 0.3 }), c = cuts(r);
   const zmin = Math.min(...c.map(p => p[2]));
   ok(Math.abs(zmin - 5) < 0.01 && r.info.passes === 4, `V-Carve Tiefe 0,3 im versteckten Feld: tiefste Stelle Z ${zmin.toFixed(3)} (soll 5,0), ${r.info.passes} Schichten (soll 4)`);
+  // tiefere Schichten nur dort, wo es tiefer wird (03.12.2026): gleiche Rille wie in einer Schicht, kein Eilgang im
+  // Material, deutlich weniger Schnittweg als 4 volle Durchgänge
+  // Quadrat 6 × 6: in der Mitte 3 mm tief, außen flach – 6 Schichten zu 0,5 gegen eine
+  const sq = { source: 'drawing', paths: [rect(10, 14, 16, 20)], engraveMode: 'vcarve', depth: 3 };
+  const r6 = await run('engrave', T, Object.assign({ stepdown: 0.5 }, sq)), r1 = await run('engrave', T, Object.assign({ stepdown: 3 }, sq));
+  const simOf = (rr) => { const S = initialStock(grid, stock), sim = new StockSim(grid, S, toolProfile(T)); sim.run(rr.moves, [rr.moves[1], rr.moves[2], rr.moves[3]]); return { S, ev: sim.events }; };
+  const len = (rr) => { let L = 0; for (let k = STRIDE; k < rr.moves.length; k += STRIDE) if (rr.moves[k] === MOVE.CUT) L += Math.hypot(rr.moves[k + 1] - rr.moves[k - STRIDE + 1], rr.moves[k + 2] - rr.moves[k - STRIDE + 2]); return L; };
+  const a6 = simOf(r6), a1 = simOf(r1); let dm = 0; for (let k = 0; k < grid.n; k++) dm = Math.max(dm, a6.S[k] - a1.S[k]);
+  // (Abw. = höchstens so viel mehr stehen geblieben; bis ~0,03 in den Graten zwischen den Ringen, die selbst bis 0,3 hoch sind)
+  ok(dm < 0.05 && !a6.ev.length && len(r6) < 4 * len(r1), `V-Carve 6 Schichten: Rille wie in einer Schicht (höchstens ${dm.toFixed(3)} mm mehr stehen), Ereignisse ${a6.ev.length}, Schnitt ${len(r6).toFixed(0)} mm (eine Schicht ${len(r1).toFixed(0)} mm)`);
 }
 { // Ausräumen: Quadrat 10 × 10, Fräser Ø2: Bahn nie näher als R am Rand
   const T = Object.assign(defaultTool('flat', 2), { fluteLength: 6 });

@@ -104,7 +104,9 @@ function emit(pb, list, op, safeZ, clear, surf, join = 0) {
       }
       if (pb.hasPos) pb.push(MOVE.RAPID, pb.x, pb.y, hop, 0);
       pb.push(MOVE.RAPID, x0, y0, hop, 0);
-      if (hop > z0 + clear + 1e-6) pb.push(MOVE.RAPID, x0, y0, Math.max(z0 + clear, surf(x0, y0) + clear), 0);
+      // r.pre: so tief ist die Rille hier schon (Schicht davor, gleicher Fräser an derselben Stelle) – bis knapp darüber
+      // im Eilgang statt mit Eintauchvorschub durch die leere Rille (Prüfung 03.12.2026)
+      if (hop > z0 + clear + 1e-6) pb.push(MOVE.RAPID, x0, y0, Math.max(z0 + clear, surf(x0, y0) - (r.pre || 0) + clear), 0);
       pb.push(MOVE.PLUNGE, x0, y0, z0, plunge);
     }
     for (let k = 3; k < r.length; k += 3) pb.push(MOVE.CUT, r[k], r[k + 1], r[k + 2], feed);
@@ -126,6 +128,7 @@ function order(list) {
     const it = todo.splice(bi, 1)[0];
     let r = it.pts;
     if (rev) { const o = []; for (let k = r.length - 3; k >= 0; k -= 3) o.push(r[k], r[k + 1], r[k + 2]); r = o; }
+    r.pre = rev ? it.pre1 : it.pre0;
     out.push(r); cx = r[r.length - 3]; cy = r[r.length - 2];
   }
   return out;
@@ -240,15 +243,33 @@ export function opEngrave(ctx, op, tool, Sin, cb = {}) {
   // Schichten: je Schicht alle Züge, Tiefe = min(Ziel, L); Z an der Oberfläche
   cb.progress?.(0.6, 'Bahnen …');
   const pb = new PathBuilder();
+  // Ab der zweiten Schicht nur die Stücke, deren Endtiefe tiefer als die Schicht davor liegt, mit je einem Nachbarpunkt
+  // (dort ist die Rille schon fertig – Ein-/Ausfahren durch Luft). Vorher fuhr V-Carve jede Schicht alle Züge ganz ab
+  // (Prüfung 03.12.2026: 189 von 612 mm Schnitt ohne Abtrag). Linie/Ausräumen: Endtiefe überall gleich → wie bisher.
+  let Lprev = 0;
   for (const L of passes) {
     const list = [];
     for (const tr of tracks) {
-      const q = tr.pts, out = [];
-      for (let k = 0; k < q.length; k += 3) out.push(q[k], q[k + 1], surf(q[k], q[k + 1]) - Math.min(q[k + 2], L));
-      const s = simplify(Float64Array.from(out), 3, tol);
-      if (s.length >= 6) list.push({ pts: Array.from(s), closed: tr.closed });
+      const q = tr.pts, nq = q.length / 3, runs = [];
+      if (!(Lprev > 0)) runs.push([0, nq - 1, tr.closed]);
+      else {
+        let a = -1;
+        for (let i = 0; i < nq; i++) {
+          const deep = q[3 * i + 2] > Lprev + 1e-6;
+          if (deep && a < 0) a = i;
+          if (a >= 0 && (!deep || i === nq - 1)) { runs.push([Math.max(0, a - 1), i, false]); a = -1; }
+        }
+        if (runs.length === 1 && runs[0][0] === 0 && runs[0][1] === nq - 1) runs[0][2] = tr.closed;
+      }
+      for (const [i0, i1, cl] of runs) {
+        const out = [];
+        for (let i = i0; i <= i1; i++) out.push(q[3 * i], q[3 * i + 1], surf(q[3 * i], q[3 * i + 1]) - Math.min(q[3 * i + 2], L));
+        const s = simplify(Float64Array.from(out), 3, tol);
+        if (s.length >= 6) list.push({ pts: Array.from(s), closed: cl, pre0: Math.min(q[3 * i0 + 2], Lprev), pre1: Math.min(q[3 * i1 + 2], Lprev) });
+      }
     }
     emit(pb, order(list), op, safeZ, clear, surf, mode === 'line' ? 0 : 3 * Math.max(0.02, Math.min(0.1, +op.resolution || 0.05)));
+    Lprev = L;
   }
   const S = Sin.slice(), sim = new StockSim(ctx.grid, S, prof);
   if (pb.n) sim.run(pb.buf.subarray(0, pb.n * STRIDE), [pb.buf[1], pb.buf[2], safeZ]);

@@ -21,7 +21,9 @@ Stand/Funde (Prüf-Agenten, alle nachgemessen; Skripte scratchpad/audit_2d, audi
 - VERSCHWENDUNG
   4. ✅ BEHOBEN (Kreis auslassen, wenn materialTop(Sin, r+R) ≤ Tiefe; Helix ab Material + 0,3; Schlichtkreis immer;
      bore2: 10,98 → 5,48 min, voll unverändert; newops „Helix nach dem Ausräumen“). Helix-Bohrung ignoriert schon Abgetragenes (vorgebohrt/ausgeräumt: Bahn bitgleich, 53 % Helix in Luft).
-  5. V-Carve: tiefere Schichten fahren alle Züge ganz in der Luft nach, Absenken nur bis Oberfläche + 1 (engrave.js 243–251/107).
+  5. ✅ BEHOBEN (Schicht k nur Stücke mit Endtiefe > Schicht davor + je 1 Nachbarpunkt; r.pre = schon gefräste Tiefe am
+     Start → Eilgang bis Rille + Sicherheitsabstand; e2.mjs V-Carve 14,1 → 9,5 min, Linie 6,38 → 6,18, Abtrag gleich;
+     Grate zwischen Ringen ±0,03 anders – engrave.js Test „V-Carve 6 Schichten“). V-Carve: tiefere Schichten fahren alle Züge ganz in der Luft nach, Absenken nur bis Oberfläche + 1 (engrave.js 243–251/107).
   6. Fase „Überlappung 1 mm“ hängt eine ganze Seite an (chamfer.js ~1030; +24 % Luft).
   7. Laser-Schraffur Zeile über alle Formen (−21 % Zeit Form für Form).
   8. Planen zählt Modell als Material (face.js:74, Luftschnitt statt „nichts zu tun“); Ring um Insel über Planhöhe ohne Hinweis.

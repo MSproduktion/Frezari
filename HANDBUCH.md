@@ -140,7 +140,9 @@ Knöpfen „Fehler melden“ und „Nach Updates suchen“. Die automatische Upd
   verschieben, drehen, Maßstab. *Auf der Linie*: Fräsermitte fährt die Linien. *V-Carve*: V-Stichel auf der Mittellinie,
   Tiefe = (Randabstand − Spitzenradius) / tan(halber Winkel), Äste bis in die spitzen Ecken; mit „Höchstens Tiefe“ wird
   innen eben ausgeräumt. *Ausräumen*: Schaftfräser in Ringen. „Oberfläche folgen“: Tiefe ab der Modelloberfläche unter
-  jedem Punkt. Die Prüfung zählt die Gravur nicht als Bauteilverletzung.
+  jedem Punkt. Mehrere Schichten: ab der zweiten Schicht fährt V-Carve nur die Stücke, die noch tiefer werden; ab der
+  zweiten Schicht wird in der schon gefrästen Rille im Eilgang bis knapp über ihren Grund abgesenkt. Die Prüfung zählt
+  die Gravur nicht als Bauteilverletzung.
 * **Laser**: Carvera-Lasermodul (Werkzeugtyp „Lasermodul“, Durchmesser = Strahlbreite). G-Code: `M321` (Lasermodus,
   Werkzeug wird abgelegt und der Laser kalibriert), G1 mit `S` (Leistung; „Laser: S-Wert bei 100 %“ in den Maschinen-
   einstellungen, Vorgabe 1 = Smoothieware), G0 brennt nicht, am Ende `M322`. **Noch nicht an der Maschine geprüft – erst
