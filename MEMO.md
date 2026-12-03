@@ -12,6 +12,13 @@ kein Eilgang ins Material, nichts ins Modell). Wenn das Limit knapp wird: Stand 
 Vorgehen: drei Prüf-Agenten nur lesend (2D: Kontur/Fase/Gravieren/Laser; Bohren/Helix/Gewinde/Planen; 3D: Parallel/
 Wasserlinie/Ecken/3D-Tasche), Skripte in scratchpad/audit_*; ich selbst Adaptiv/Rest/Schlichten. Änderungen nur von mir,
 je Fund: Nachbau-Test (alt rot, neu grün), betroffene Tests, lokal committen (mit Co-Authored-By), nicht pushen.
+ENDSTAND der Nacht (alles lokal committet, NICHT gepusht; je Korrektur Nachbau alt rot / neu grün + test:schnell grün;
+volles `npm test` noch nicht gelaufen → vor dem Push einmal laufen lassen):
+  ab91d2e Schlichten Wandstreifen · 71feb6c Fase Eilgang + Helix freie Kreise · 57c02c0 Ecken Schaft/Rohteil ·
+  59a92ce V-Carve Schichten · 8480de2 Fase Überlappung + Planen Modell · 9279632 3D-Tasche leere Runden ·
+  04fe588 Parallel Splitter · (Laser Form für Form, siehe unten)
+Für den Nutzer noch zu sagen (test.fwk): 4 Taschenecken R1,59 = Fräserradius (unvermeidbar); 2 Ecken liegen außerhalb
+des Bereichs der Rest-Operation → Bereich der Rest-Op wie op1 vergrößern; blaue Streifen in der Simulation = Anzeige.
 Stand/Funde (Prüf-Agenten, alle nachgemessen; Skripte scratchpad/audit_2d, audit_bohr, audit_ad):
 - SICHERHEIT
   1. ✅ BEHOBEN (realDrop auf Sin für enterZ; chamfer.js Teil 4: alt 8 Eilgänge ins Rohteil, neu 0). Fase: Absenken im Eilgang ins Rohteil, wenn über dem Teil noch Rohteil steht (chamfer.js enterZ aus Sk = min(Sin,Hc)
@@ -25,7 +32,8 @@ Stand/Funde (Prüf-Agenten, alle nachgemessen; Skripte scratchpad/audit_2d, audi
      Start → Eilgang bis Rille + Sicherheitsabstand; e2.mjs V-Carve 14,1 → 9,5 min, Linie 6,38 → 6,18, Abtrag gleich;
      Grate zwischen Ringen ±0,03 anders – engrave.js Test „V-Carve 6 Schichten“). V-Carve: tiefere Schichten fahren alle Züge ganz in der Luft nach, Absenken nur bis Oberfläche + 1 (engrave.js 243–251/107).
   6. ✅ BEHOBEN (letzter Punkt auf der Strecke interpoliert; c3: 76,9 → 59,1 s; chamfer.js „Überlappung 1 / 3 mm“). Fase „Überlappung 1 mm“ hängt eine ganze Seite an (chamfer.js ~1030; +24 % Luft).
-  7. Laser-Schraffur Zeile über alle Formen (−21 % Zeit Form für Form).
+  7. ✅ BEHOBEN (Umrisse mit überlappenden Rechtecken = eine Form, Form für Form nach nächstem Nachbarn; l1: 243 → 193 s,
+     Schnitt gleich; engrave.js „Laser zwei Formen“, alt 142 mm Eilgang). Laser-Schraffur Zeile über alle Formen (−21 % Zeit Form für Form).
   8. ✅ Teil 1 BEHOBEN (T nur wo S > Hc + 0,02; lift.js „Planen am fertigen Teil“, alt 45 Bewegungen). OFFEN: Ring um
      Insel über Planhöhe ohne Hinweis. Planen zählt Modell als Material (face.js:74, Luftschnitt statt „nichts zu tun“); Ring um Insel über Planhöhe ohne Hinweis.
   9. NICHT GEÄNDERT (Versuch zurückgenommen: Material liegt am Rand 0,25 R, Ersparnis ~2 % bei 7 h, Risiko senkrecht neben Wand). Adaptiv: Helix ab Oberkante von Randmaterial (Schriftzug Ø2: 3,8 m Helix über geräumtem Kern) – Versuch ops.js
@@ -46,7 +54,6 @@ Stand/Funde (Prüf-Agenten, alle nachgemessen; Skripte scratchpad/audit_2d, audi
 - NÄCHSTE SCHRITTE (offen, nach Nutzen sortiert):
   a) Wasserlinie Rampen durch Luft (12) – Agent-Variante WLVAR=B in audit_3d/core_copy (Stand je Stück + Dicke über
      Fräserform): demo 12,8 → 12,0, slopewall 10,8 → 9,5 min. Größerer Eingriff, eigene Sitzung.
-  b) Laser-Schraffur Form für Form (7), −21 % Zeit.
   c) Gravieren „Ausräumen“: Rampe statt senkrecht je Ring, unten bleiben zwischen Ringen (2).
   d) Parallel-Schaftschutz mit Rmax statt R: gemessen demo/pocketisland Kugel Ø2, Schneide 6, Schaft 3,175 → 0
      Schaftberührungen; nur theoretisch, nicht geändert.

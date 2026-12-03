@@ -146,7 +146,8 @@ Knöpfen „Fehler melden“ und „Nach Updates suchen“. Die automatische Upd
 * **Laser**: Carvera-Lasermodul (Werkzeugtyp „Lasermodul“, Durchmesser = Strahlbreite). G-Code: `M321` (Lasermodus,
   Werkzeug wird abgelegt und der Laser kalibriert), G1 mit `S` (Leistung; „Laser: S-Wert bei 100 %“ in den Maschinen-
   einstellungen, Vorgabe 1 = Smoothieware), G0 brennt nicht, am Ende `M322`. **Noch nicht an der Maschine geprüft – erst
-  mit wenig Leistung testen.** Andere Steuerungen: `M4 S0` … `M5`, S bis 1000.
+  mit wenig Leistung testen.** Andere Steuerungen: `M4 S0` … `M5`, S bis 1000. Füllen schraffiert Form für Form (ein
+  Buchstabe mit seinen Löchern, dann der nächstgelegene), nicht Zeile für Zeile über alle Formen.
 * **Oberfläche abtasten (Auto-Leveling)**: Das NC-Fenster zeigt bei der Carvera den Bereich ab Nullpunkt und die
   empfohlene Punktzahl (Abstand ≤ 10 mm) und schreibt ihn als Kommentar in den Kopf. In der Carvera-Steuerung beim
   Start „Auto Leveling“ anhaken und die Punkte eintragen. (G32 schreibt Frezari bewusst nicht in die Datei: die

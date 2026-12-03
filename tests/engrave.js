@@ -60,6 +60,13 @@ const run = (type, tool, op) => computeOperation(ctx, Object.assign(defaultOp(ty
   const r = await run('laser', T, { source: 'drawing', paths: [rect(5, 5, 15, 15)], laserMode: 'fill', hatch: 0.5 }), c = cuts(r);
   const ys = new Set(c.map(p => p[1].toFixed(2)));
   ok(ys.size >= 19 && ys.size <= 21 && c.every(p => Math.abs(p[2] - 6) < 1e-6), `Laser: ${ys.size} Schraffurzeilen auf Z 6`);
+  // Form für Form (03.12.2026): zwei Quadrate nebeneinander und ein Rahmen mit Loch – erst das eine fertig, dann das
+  // andere (Eilgang kurz), Loch bleibt frei
+  const frame = [rect(20, 5, 30, 15), rect(23, 8, 27, 12)];
+  const r2 = await run('laser', T, { source: 'drawing', paths: [rect(5, 5, 15, 15), ...frame], laserMode: 'fill', hatch: 0.5 }), c2 = cuts(r2);
+  let rap = 0; for (let k = STRIDE; k < r2.moves.length; k += STRIDE) if (r2.moves[k] === MOVE.RAPID) rap += Math.hypot(r2.moves[k + 1] - r2.moves[k - STRIDE + 1], r2.moves[k + 2] - r2.moves[k - STRIDE + 2]);
+  const inHole = c2.filter(p => p[0] > 23.05 && p[0] < 26.95 && p[1] > 8.05 && p[1] < 11.95).length;
+  ok(rap < 80 && !inHole, `Laser zwei Formen: Eilgang ${rap.toFixed(0)} mm (Zeile für Zeile über beide: 142), Loch frei (${inHole} Punkte darin)`);
   // G-Code: Lasermodus an, Leistung an jedem G1, nie an G0, vor dem nächsten Fräser aus
   const M = Object.assign(defaultTool('flat', 2), { number: 2 });
   const job = { name: 'L', origin: [0, 0, 6], ops: [{ name: 'Laser', tool: Object.assign({}, T, { number: 9 }), moves: r.moves, power: 50, coolant: 'air' }, { name: 'Fräsen', tool: M, moves: new Float64Array([0, 0, 0, 10, 0, 1, 1, 0, 5, 300]), rpm: 10000, coolant: 'air' }] };
