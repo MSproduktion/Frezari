@@ -476,11 +476,18 @@ export function opBore(ctx, op, tool, Sin, cb) {
     if (allow > 0) radii.push(rFin);
     for (let i = 0; i < radii.length; i++) {
       const r = radii[i], fin = allow > 0 && i === radii.length - 1;
+      // Schon frei (vorgebohrt/ausgeräumt, Rohteil vor dieser Operation): Kreis auslassen bzw. erst knapp über dem
+      // Material mit der Helix beginnen – vorher jeder Kreis voll ab der Oberkante (Prüfung 03.12.2026: nach dem
+      // Ausräumen 53 % der Helix in Luft). Sin kennt die inneren Kreise dieser Operation nicht → nur vorsichtiger.
+      // Der Schlichtkreis läuft immer (Maß).
+      const mr = materialTop(Sin, ctx.Hc, g, hh.cx, hh.cy, r + R);
+      if (!fin && !(mr > zb + 0.02)) continue;
+      const zsC = fin ? zs : Math.min(zs, Math.max(zb, mr) + 0.3);
       const sx = hh.cx + r, sy = hh.cy;
-      mv.transit(sx, sy, zs + hts.clr, zs);
+      mv.transit(sx, sy, zsC + hts.clr, zsC);
       // Schlichtkreis: Kern ist frei – größere Steigung, nur das Aufmaß an der Wand
       const p = fin ? (fPitch > 0 ? fPitch : Math.max(pitch, Math.min(4 * pitch, 0.5 * tool.diameter))) : pitch;
-      emitHelix(pb, hh.cx, hh.cy, r, zs, zb, dir, p / (2 * Math.PI * r), feedAt(r));
+      emitHelix(pb, hh.cx, hh.cy, r, zsC, zb, dir, p / (2 * Math.PI * r), feedAt(r));
       // weg von der Wand zur Mitte, dann hoch (keine Spur an der Wand)
       pb.push(MOVE.LINK, hh.cx, hh.cy, zb, +op.feed);
       pb.rapid(hh.cx, hh.cy, zs + hts.clr);

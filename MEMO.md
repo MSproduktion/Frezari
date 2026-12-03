@@ -12,7 +12,31 @@ kein Eilgang ins Material, nichts ins Modell). Wenn das Limit knapp wird: Stand 
 Vorgehen: drei Prüf-Agenten nur lesend (2D: Kontur/Fase/Gravieren/Laser; Bohren/Helix/Gewinde/Planen; 3D: Parallel/
 Wasserlinie/Ecken/3D-Tasche), Skripte in scratchpad/audit_*; ich selbst Adaptiv/Rest/Schlichten. Änderungen nur von mir,
 je Fund: Nachbau-Test (alt rot, neu grün), betroffene Tests, lokal committen (mit Co-Authored-By), nicht pushen.
-Stand/Funde: (wird unten nachgetragen)
+Stand/Funde (Prüf-Agenten, alle nachgemessen; Skripte scratchpad/audit_2d, audit_bohr, audit_ad):
+- SICHERHEIT
+  1. ✅ BEHOBEN (realDrop auf Sin für enterZ; chamfer.js Teil 4: alt 8 Eilgänge ins Rohteil, neu 0). Fase: Absenken im Eilgang ins Rohteil, wenn über dem Teil noch Rohteil steht (chamfer.js enterZ aus Sk = min(Sin,Hc)
+     statt echtem Rohteil; c9.mjs: 3–4 Eilgang-Ereignisse 0,5–2 mm tief).
+  2. Gravieren „Ausräumen“: jeder Ring senkrecht eingestochen, erster Ring ins Volle (engrave.js ~227/98–110, e1.mjs).
+  3. BEWUSST NICHT GEÄNDERT (Steigung begrenzen → enges Loch ~4 min statt Sekunden; jetziges senkrechtes Tempo < Eintauchvorschub, Grenze vom 15.11.). Helix-Bohrung knapp über Fräser-Ø: r bis 0,05 → 75° „Helix“ = Eintauchen (ops2.js opBore, bore2.mjs).
+- VERSCHWENDUNG
+  4. ✅ BEHOBEN (Kreis auslassen, wenn materialTop(Sin, r+R) ≤ Tiefe; Helix ab Material + 0,3; Schlichtkreis immer;
+     bore2: 10,98 → 5,48 min, voll unverändert; newops „Helix nach dem Ausräumen“). Helix-Bohrung ignoriert schon Abgetragenes (vorgebohrt/ausgeräumt: Bahn bitgleich, 53 % Helix in Luft).
+  5. V-Carve: tiefere Schichten fahren alle Züge ganz in der Luft nach, Absenken nur bis Oberfläche + 1 (engrave.js 243–251/107).
+  6. Fase „Überlappung 1 mm“ hängt eine ganze Seite an (chamfer.js ~1030; +24 % Luft).
+  7. Laser-Schraffur Zeile über alle Formen (−21 % Zeit Form für Form).
+  8. Planen zählt Modell als Material (face.js:74, Luftschnitt statt „nichts zu tun“); Ring um Insel über Planhöhe ohne Hinweis.
+  9. NICHT GEÄNDERT (Versuch zurückgenommen: Material liegt am Rand 0,25 R, Ersparnis ~2 % bei 7 h, Risiko senkrecht neben Wand). Adaptiv: Helix ab Oberkante von Randmaterial (Schriftzug Ø2: 3,8 m Helix über geräumtem Kern) – Versuch ops.js
+     Helix-Zweig (zCore) wirkte noch nicht, wird untersucht.
+- 3D (Agent, scratchpad/audit_3d, gepatchte Kopie core_copy mit WLVAR/POCKVAR/PENVAR/PARVAR):
+  10. Ecken (pencil): Schaftschutz prüft nur Modell, nicht Rohteil (Parallel hat shankTop, ops.js ~2129) → 4–17
+      Schaft-Ereignisse (0,2 mm im Aufmaß) bei Kugel Ø2/Schneide 6/Schaft 3,175 an Wänden > 6 mm; Bahn läuft außen ums
+      Teil (Schaft-Ebene als Knick, ops.js ~2386–2410); Punkte ohne Modell → zFloor (ops.js ~2440) = Abstieg neben dem Teil.
+  11. 3D-Tasche: leere Runden hinter dem Rohteilrand (Material-Prüfung mit Stand vom Ebenenanfang, ops2.js ~1036;
+      Fix nach flush() Runde auslassen, wenn materialTop(S) ≤ z – dome 15,4 → 13,7 min).
+  12. Wasserlinie: Rampen durch Luft (Sin vom Op-Anfang, ops.js ~2763/2811; Fix Stand je Stück + Dicke über Fräserform).
+  13. Parallel „bis Neigung“: Stücke 0,08 mm mit Rückzug (Läufe < max(0,5, Bahnabstand) weglassen, ops.js ~2276).
+- Gut: Kontur (1–3 % Luft), Bohren (Reihenfolge, Rückzüge), Planen ohne Hindernisse, Gewinde (Abwärts im Kernloch bewusst).
+- Klein/offen: Fase an Innenecken je Seite eigenes Stück; extrudeSketch mit mehreren Löchern erzeugte nur eines (sketch.js, c6.mjs).
 
 ## 03.12.2026 (spät) – test.fwk: Wandstreifen nach dem Schlichten, Prüfung aller Reststellen
 

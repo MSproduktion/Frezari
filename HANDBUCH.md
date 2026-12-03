@@ -70,7 +70,7 @@ danach weg. Jede Operation lässt sich danach wie gewohnt ändern. Kern `src/cor
 | 2D | Gravieren | Text oder DXF/SVG: auf der Linie, V-Carve (Tiefe nach Breite) oder ausräumen; folgt der Oberfläche |
 | | Laser | Carvera-Lasermodul: Linien brennen/schneiden oder Flächen füllen (M321 … M322, Leistung als S) |
 | Bohren | Bohren | Bohrungen anklicken; einfach, Tieflochbohren, Spanbruch, Verweilzeit; Anbohren/Vorbohren (Kegel mit Fasen-/V-Fräser) |
-| | Helix | Bohrung fräsen: kleinerer Schaftfräser auf einer Schraubenlinie (jeder Ø ohne passenden Bohrer), große Bohrungen in mehreren Kreisen (innerster Kreis immer eine Helix mit Ø 95 % des Fräsers, nie senkrecht eintauchen); Schlichtrunde mit Aufmaß im Reiter Schlichten; Maßkorrektur Ø ± |
+| | Helix | Bohrung fräsen: kleinerer Schaftfräser auf einer Schraubenlinie (jeder Ø ohne passenden Bohrer), große Bohrungen in mehreren Kreisen (innerster Kreis immer eine Helix mit Ø 95 % des Fräsers, nie senkrecht eintauchen); schon freie Kreise – vorgebohrt oder ausgeräumt – werden ausgelassen, die Helix beginnt erst knapp über dem Material); Schlichtrunde mit Aufmaß im Reiter Schlichten; Maßkorrektur Ø ± |
 | | Gewinde | metrisch innen/außen, rechts/links, mehrere radiale Durchgänge, Maßkorrektur Ø ± |
 
 ### Bahnarten der einfachen Strategien (Reiter „Bahnen“)

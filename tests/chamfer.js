@@ -127,7 +127,9 @@ const cham = Object.assign(defaultTool('chamfer', 6), { angle: 90, tipDiameter: 
   const S0 = initialStock(grid, stock);
   const cuts = (r) => { let n = 0; for (let q = 0; q < r.moves.length; q += STRIDE) if (r.moves[q] === MOVE.CUT) n++; return n; };
   const { r: rf } = await run(cham);
-  const { r: ra } = await run(cham, {}, S0);
+  const { r: ra, events: eva } = await run(cham, {}, S0);
+  // An-/Abfahren nach dem echten Rohteil: kein Eilgang hinunter ins noch stehende Rohteil (bis 03.12.2026 nach min(S, Modell))
+  ok(!eva.some(e => e.type === 'eilgang'), `volles Rohteil, als fertig angenommen: kein Eilgang im Rohteil (${eva.filter(e => e.type === 'eilgang').length})`);
   ok(cuts(ra) === cuts(rf) && Math.abs(ra.info.cutLen - rf.info.cutLen) < 1 && !ra.warnings.some(w => w.includes('Rohmaterial')), `volles Rohteil, als fertig angenommen: gleiche Fase wie am fertigen Teil (${cuts(ra)} / ${cuts(rf)} Schnitte)`);
   const { r } = await run(cham, { assumeMachined: false }, S0);
   ok(cuts(r) === 0 && r.warnings.some(w => w.includes('Rohmaterial')), `volles Rohteil, Annahme aus: keine Fase, Hinweis (${cuts(r)} Schnitte)`);

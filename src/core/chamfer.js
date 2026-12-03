@@ -650,6 +650,9 @@ export function opChamfer(ctx, op, tool, Sin, cb) {
   const profG = gap > 0 ? profOffset(prof, gap) : prof;
   const mqShank = prof.hasShank ? new MeshQuery(pos, flatProf(prof.Rmax + gap)) : null;
   const stockDrop = makeDropCutter(Sk, g, prof, {});
+  // Absenken/Abheben im Eilgang nach dem wirklichen Rohteil (Sk ist nur für die Kantenprüfung; vorher Eilgang ins
+  // Rohteil, wenn über dem Teil noch Rohteil stand – Prüfung 03.12.2026)
+  const realDrop = Sk === Sin ? stockDrop : makeDropCutter(Sin, g, prof, {});
   if (!pieces.length && !pieces3.length) {
     warnings.push(found.manual
       ? 'Keine der gewählten Kanten lässt sich fasen.'
@@ -983,7 +986,7 @@ export function opChamfer(ctx, op, tool, Sin, cb) {
   const feed = +op.feed || 300;
   const rl = Math.max(0, +op.leadRadius || 0);
   const overlap = Math.max(0, +op.overlap || 0);
-  const enterZ = (x, y, zt) => Math.max(zt, mqFull.drop(x, y), stockDrop(x, y, Infinity)) + hts.clr;
+  const enterZ = (x, y, zt) => Math.max(zt, mqFull.drop(x, y), realDrop(x, y, Infinity)) + hts.clr;
   const order = [];
   { const rest = groups.slice(); let px = NaN, py = NaN;
     while (rest.length) {

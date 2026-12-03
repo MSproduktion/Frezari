@@ -195,12 +195,29 @@ ok(r.warnings.some(w => w.includes('passt nicht in das Kernloch')) && !r.moves.s
     const r1 = await computeOperation(ctx, b1, TF1, S.slice()), h = h5[0];
     let plungeIn = 0; const radii = new Set();
     for (let o = 0; o < r1.moves.length; o += STRIDE) {
-      if (r1.moves[o] === MOVE.PLUNGE && r1.moves[o + 3] < h.zmax) plungeIn++;
+      // senkrecht ins Material: Rohteil vor der Operation (höchste Zelle über dem Modell im Fräserkreis) über dem Ende
+      if (r1.moves[o] === MOVE.PLUNGE && r1.moves[o + 3] < h.zmax) {
+        const g = ctx.grid, x = r1.moves[o + 1], y = r1.moves[o + 2], zc = r1.moves[o + 3]; let top = -Infinity;
+        for (let k = 0; k < g.n; k++) if (Math.hypot(g.x0 + (k % g.nx + 0.5) * g.h - x, g.y0 + (Math.floor(k / g.nx) + 0.5) * g.h - y) <= 0.5 && S[k] > ctx.Hc[k] + 0.02) top = Math.max(top, S[k]);
+        if (top > zc) plungeIn++;
+      }
       if (r1.moves[o] === MOVE.RAMP) radii.add(+Math.hypot(r1.moves[o + 1] - h.cx, r1.moves[o + 2] - h.cy).toFixed(3));
     }
     const rs = [...radii].sort((a, b) => a - b), gaps = rs.slice(1).map((r, i) => r - rs[i]);
     ok(!plungeIn && Math.abs(rs[0] - 0.475) < 0.002 && Math.abs(rs[rs.length - 1] - 1.92) < 0.002 && gaps.every(g => g <= 0.95 + 1e-6),
       `Helix großer Kreis, kleiner Fräser: kein senkrechtes Eintauchen (${plungeIn}), Kreise ${rs.join(' / ')} (innen 0,475 = 95 % Ø, Abstand ≤ 0,95)`);
+    // schon ausgeräumt bis 0,3 mm Wandaufmaß (03.12.2026): innere Kreise auslassen, gleiches Ergebnis, viel weniger Helix
+    const g = ctx.grid, Sp = S.slice();
+    for (let k = 0; k < g.n; k++) if (Math.hypot(g.x0 + (k % g.nx + 0.5) * g.h - h.cx, g.y0 + (Math.floor(k / g.nx) + 0.5) * g.h - h.cy) < h.r - 0.3) Sp[k] = Math.min(Sp[k], ctx.Hc[k]);
+    const r2 = await computeOperation(ctx, b1, TF1, Sp.slice());
+    const rampL = (r) => { let L = 0; for (let o = STRIDE; o < r.moves.length; o += STRIDE) if (r.moves[o] === MOVE.RAMP) L += Math.hypot(r.moves[o + 1] - r.moves[o - STRIDE + 1], r.moves[o + 2] - r.moves[o - STRIDE + 2], r.moves[o + 3] - r.moves[o - STRIDE + 3]); return L; };
+    const Sa = S.slice(), Sb = Sp.slice(), pr1 = toolProfile(TF1);
+    const sa = new StockSim(g, Sa, pr1), sb = new StockSim(g, Sb, pr1);
+    sa.run(r1.moves, [r1.moves[1], r1.moves[2], r1.moves[3]]); sb.run(r2.moves, [r2.moves[1], r2.moves[2], r2.moves[3]]);
+    // vorgeräumt darf nirgends mehr stehen bleiben als ohne Vorräumen
+    let dmax = 0; for (let k = 0; k < g.n; k++) if (Math.hypot(g.x0 + (k % g.nx + 0.5) * g.h - h.cx, g.y0 + (Math.floor(k / g.nx) + 0.5) * g.h - h.cy) < h.r + 1) dmax = Math.max(dmax, Sb[k] - Sa[k]);
+    ok(rampL(r2) < 0.7 * rampL(r1) && dmax < 0.01 && !sb.events.length,
+      `Helix nach dem Ausräumen: Helix ${rampL(r2).toFixed(0)} statt ${rampL(r1).toFixed(0)} mm, Bohrung gleich (Abw. ${dmax.toFixed(3)}), Ereignisse ${sb.events.length}`);
   }
   // Durchgangsbohrung mit Bohrer: Spitze 118° von Ø5 ist 1,5 mm lang, „Durchbohren um“ 0,5 → voller Ø kommt nicht heraus
   ok(dr.breakthrough === 0.5 && all.find(a => a[0] === 'Bohren')[2].warnings.some(w => /volle Ø5 kommt unten nicht heraus/.test(w)), 'Bohren Ø5 durch, Durchbohren 0,5 < Spitze 1,5: Hinweis');
