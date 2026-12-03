@@ -135,6 +135,13 @@ const cham = Object.assign(defaultTool('chamfer', 6), { angle: 90, tipDiameter: 
   ok(cuts(r) === 0 && r.warnings.some(w => w.includes('Rohmaterial')), `volles Rohteil, Annahme aus: keine Fase, Hinweis (${cuts(r)} Schnitte)`);
 }
 
+// --- Überlappung (03.12.2026): genau so viel mm über den Anfang hinaus – vorher eine ganze (vereinfachte) Seite
+{
+  const { r: r0 } = await run(cham, { overlap: 0 }), { r: r1 } = await run(cham, { overlap: 1 }), { r: r3 } = await run(cham, { overlap: 3 });
+  const d1 = r1.info.cutLen - r0.info.cutLen, d3 = r3.info.cutLen - r0.info.cutLen, loops = Math.round(d3 / 3);
+  ok(loops >= 1 && Math.abs(d1 - loops) < 0.05 * loops + 0.01 && Math.abs(d3 - 3 * loops) < 0.05 * loops + 0.01, `Überlappung 1 / 3 mm: +${d1.toFixed(2)} / +${d3.toFixed(2)} mm Schnitt bei ${loops} geschlossenen Kanten`);
+}
+
 // --- 5. Bereich: Rechteck um den Zapfen ausgespart; nur Außenkanten
 {
   const { S } = await run(cham, { boundary: { shapes: [{ type: 'rect', mode: 'exclude', x0: 5, y0: 5, x1: 29, y1: 27 }], faces: [], facesEx: [], containment: 'center', offset: 0 } });

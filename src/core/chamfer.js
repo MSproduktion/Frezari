@@ -1029,8 +1029,14 @@ export function opChamfer(ctx, op, tool, Sin, cb) {
       }
       if (it.closed) {
         // Überlappung: über den Anfang hinaus
+        // genau „Überlappung“ mm: der letzte Punkt liegt auf der Strecke (gerade Seiten sind auf zwei Punkte vereinfacht – vorher
+        // kam so die ganze Seite noch einmal dazu, Prüfung 03.12.2026: Platte 100 × 60 +24 % Luft). Die Strecke ist schon geprüft.
         let s = 0; const ext = [q[0]];
-        for (let k = 1; k < q.length && s < overlap; k++) { s += Math.hypot(q[k][0] - q[k - 1][0], q[k][1] - q[k - 1][1]); ext.push(q[k]); }
+        for (let k = 1; k < q.length && s < overlap; k++) {
+          const d = Math.hypot(q[k][0] - q[k - 1][0], q[k][1] - q[k - 1][1]);
+          if (s + d > overlap + 1e-9) { const t = (overlap - s) / d; ext.push(q[k - 1].map((v, i) => v + (q[k][i] - v) * t)); break; }
+          s += d; ext.push(q[k]);
+        }
         q = q.concat(ext);
       }
       const n = q.length;

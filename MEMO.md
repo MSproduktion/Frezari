@@ -24,9 +24,10 @@ Stand/Funde (Prüf-Agenten, alle nachgemessen; Skripte scratchpad/audit_2d, audi
   5. ✅ BEHOBEN (Schicht k nur Stücke mit Endtiefe > Schicht davor + je 1 Nachbarpunkt; r.pre = schon gefräste Tiefe am
      Start → Eilgang bis Rille + Sicherheitsabstand; e2.mjs V-Carve 14,1 → 9,5 min, Linie 6,38 → 6,18, Abtrag gleich;
      Grate zwischen Ringen ±0,03 anders – engrave.js Test „V-Carve 6 Schichten“). V-Carve: tiefere Schichten fahren alle Züge ganz in der Luft nach, Absenken nur bis Oberfläche + 1 (engrave.js 243–251/107).
-  6. Fase „Überlappung 1 mm“ hängt eine ganze Seite an (chamfer.js ~1030; +24 % Luft).
+  6. ✅ BEHOBEN (letzter Punkt auf der Strecke interpoliert; c3: 76,9 → 59,1 s; chamfer.js „Überlappung 1 / 3 mm“). Fase „Überlappung 1 mm“ hängt eine ganze Seite an (chamfer.js ~1030; +24 % Luft).
   7. Laser-Schraffur Zeile über alle Formen (−21 % Zeit Form für Form).
-  8. Planen zählt Modell als Material (face.js:74, Luftschnitt statt „nichts zu tun“); Ring um Insel über Planhöhe ohne Hinweis.
+  8. ✅ Teil 1 BEHOBEN (T nur wo S > Hc + 0,02; lift.js „Planen am fertigen Teil“, alt 45 Bewegungen). OFFEN: Ring um
+     Insel über Planhöhe ohne Hinweis. Planen zählt Modell als Material (face.js:74, Luftschnitt statt „nichts zu tun“); Ring um Insel über Planhöhe ohne Hinweis.
   9. NICHT GEÄNDERT (Versuch zurückgenommen: Material liegt am Rand 0,25 R, Ersparnis ~2 % bei 7 h, Risiko senkrecht neben Wand). Adaptiv: Helix ab Oberkante von Randmaterial (Schriftzug Ø2: 3,8 m Helix über geräumtem Kern) – Versuch ops.js
      Helix-Zweig (zCore) wirkte noch nicht, wird untersucht.
 - 3D (Agent, scratchpad/audit_3d, gepatchte Kopie core_copy mit WLVAR/POCKVAR/PENVAR/PARVAR):

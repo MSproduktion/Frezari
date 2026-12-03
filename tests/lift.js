@@ -45,6 +45,14 @@ for (const lim of [2, 0]) {
   const op = Object.assign(defaultOp('adaptive', tools.flat6, 'alu'), { retract: 15 });
   ok(Math.abs(safeHeight(stock, mb, op).safeZ - 34) < 1e-9, 'ohne Begrenzung: Sicherheitshöhe 15 mm über dem höchsten Punkt');
 }
+// Planen auf einem schon fertigen Teil (Rohteil = Modell, Zapfen ragt über die Planhöhe): nichts zu tun – das Modell
+// zählt nicht als Material (03.12.2026; vorher Luftbahnen um den Zapfen)
+{
+  const Sf = new Float32Array(grid.n); for (let k = 0; k < grid.n; k++) Sf[k] = Hc[k] > NEG / 2 ? Hc[k] : NEG;
+  const op = Object.assign(defaultOp('face', tools.flat6, 'alu'), { depth: 3 });
+  const r = await computeOperation(ctx, op, tools.flat6, Sf.slice());
+  ok(r.moves.length === 0, `Planen am fertigen Teil: ${r.moves.length / STRIDE} Bewegungen (${r.warnings.join(' | ').slice(0, 80)})`);
+}
 console.log(fails ? `\n${fails} FEHLER` : '\nAbhebehöhe-Test bestanden.');
 process.exit(fails ? 1 : 0);
 void MOVE;

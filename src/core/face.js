@@ -71,7 +71,8 @@ export function opFace(ctx, op, tool, Sin, cb) {
     // T: Material über der Ebene (aktueller Stand), A: Fräsermitte darf hier auf z (Bauteil, Bereich)
     let cntT = 0;
     for (let k = 0; k < n; k++) {
-      T[k] = S[k] > z + 0.002 ? 1 : 0; cntT += T[k];
+      // das Modell selbst (Insel über der Planhöhe) ist kein Material – vorher Luftbahnen statt „nichts zu tun“ (Prüfung 03.12.2026)
+      T[k] = S[k] > z + 0.002 && !(ctx.Hc && S[k] <= ctx.Hc[k] + 0.02) ? 1 : 0; cntT += T[k];
       A[k] = CL[k] <= z + 1e-4 && (!cmask || cmask[k]) ? 1 : 0;
     }
     if (!cntT) continue;
