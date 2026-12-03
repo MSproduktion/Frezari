@@ -66,7 +66,7 @@ danach weg. Jede Operation lässt sich danach wie gewohnt ändern. Kern `src/cor
 | | Fase | Kanten brechen, stoppt vor Wänden |
 | | Kontur | Außen-/Innenkontur, Ausschneiden mit Haltestegen, ab angeklickter Kante (Bohrung, Linie, Bogen) |
 | | Parallel / Wasserlinie | flache / steile Flächen |
-| | Ecken (Pencil) | eine Bahn genau in jeder Innenkante und Kehle (Kugelfräser nach dem Schlichten) |
+| | Ecken (Pencil) | eine Bahn genau in jeder Innenkante und Kehle (Kugelfräser nach dem Schlichten); wo der Schaft das Rohteil berühren würde (Schneide kürzer als Wand + Aufmaß), fehlt die Bahn mit Hinweis |
 | 2D | Gravieren | Text oder DXF/SVG: auf der Linie, V-Carve (Tiefe nach Breite) oder ausräumen; folgt der Oberfläche |
 | | Laser | Carvera-Lasermodul: Linien brennen/schneiden oder Flächen füllen (M321 … M322, Leistung als S) |
 | Bohren | Bohren | Bohrungen anklicken; einfach, Tieflochbohren, Spanbruch, Verweilzeit; Anbohren/Vorbohren (Kegel mit Fasen-/V-Fräser) |

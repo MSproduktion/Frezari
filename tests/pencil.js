@@ -39,6 +39,26 @@ const run = async (pos, op = {}) => {
   ok(cm < 0.05, `Tasche: alle vier Ecken angefahren (höchstens ${cm.toFixed(3)} mm daneben)`);
   ok(dev < 0.04, `Tasche: Abstand zur Wand ${(8 - R).toFixed(2)} ± ${dev.toFixed(3)} mm`);
 }
+{ // Schaft gegen das Rohteil (03.12.2026): Tasche mit 0,3 mm Aufmaß überall, Kugel Ø4 mit Schaft Ø6 – Schneide 6 reicht
+  // (Schaft beginnt über der Wandoberkante + Aufmaß), Schneide 4 nicht: dann keine Eckenbahn, Hinweis, nie Schaftberührung
+  const t = [], quad = (a, b, c, d) => t.push(...a, ...b, ...c, ...a, ...c, ...d), C = [[-8, -8], [8, -8], [8, 8], [-8, 8]], O = [[-15, -15], [15, -15], [15, 15], [-15, 15]];
+  quad([...C[0], 5], [...C[1], 5], [...C[2], 5], [...C[3], 5]);
+  for (let q = 0; q < 4; q++) { const a = C[q], b = C[(q + 1) % 4], A = O[q], B = O[(q + 1) % 4]; quad([...a, 5], [...a, 10], [...b, 10], [...b, 5]); quad([...a, 10], [...A, 10], [...B, 10], [...b, 10]); }
+  const pos = new Float32Array(t), mb = meshBounds(pos), stock = { type: 'box', xmin: mb.xmin, xmax: mb.xmax, ymin: mb.ymin, ymax: mb.ymax, zmin: 0, zmax: 10.3 };
+  const grid = Grid.around(stock.xmin, stock.ymin, stock.xmax, stock.ymax, 0.1, 6), { center: Hc, cons: Hk } = rasterizeMesh(pos, grid);
+  const ctx = { grid, Hc, Hk, meshPos: pos, stock, modelBox: mb, machine: { rapidFeed: 3000 } };
+  const Sin = new Float32Array(grid.n); for (let k = 0; k < grid.n; k++) Sin[k] = Hc[k] > NEG / 2 ? Hc[k] + 0.3 : NEG;
+  for (const fl of [6, 4]) {
+    const Ts = Object.assign(defaultTool('ball', 4), { fluteLength: fl, shankDiameter: 6 });
+    const r = await computeOperation(ctx, defaultOp('pencil', Ts, 'alu'), Ts, Sin.slice());
+    const sim = new StockSim(grid, Sin.slice(), toolProfile(Ts)); if (r.moves.length) sim.run(r.moves, [r.moves[1], r.moves[2], r.moves[3]]);
+    // Eckenbahn = Punkte nahe der Wand (Abstand Kugelradius); die Runde 3 mm vor der Wand (Rand der Schaft-Anhebung durch
+    // das Modell selbst) zählt nicht
+    let cut = 0; for (let k = 0; k < r.moves.length; k += STRIDE) if (r.moves[k] === MOVE.CUT && Math.max(Math.abs(r.moves[k + 1]), Math.abs(r.moves[k + 2])) > 5.5) cut++;
+    const sh = sim.events.filter(e => e.type === 'schaft').length, warn = r.warnings.some(w => /Schaft dort das Rohteil/.test(w));
+    ok(!sh && (fl === 6 ? cut > 4 && !warn : !cut && warn), `Schaft gegen Rohteil, Schneide ${fl}: ${cut} Schnitte, Schaftberührung ${sh}, Hinweis ${warn}`);
+  }
+}
 { // V-Rinne entlang Y
   const tn = Math.tan(30 * Math.PI / 180), { pts } = await run(field((x) => 5 + Math.abs(x) * tn, 10, 0.25));
   let dx = 0, dz = 0; for (const [x, y, z] of pts) { if (Math.abs(y) > 9) continue; dx = Math.max(dx, Math.abs(x)); dz = Math.max(dz, Math.abs(z - (5 + R / Math.cos(30 * Math.PI / 180) - R))); }

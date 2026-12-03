@@ -2386,6 +2386,12 @@ function opPencil(ctx, op, tool, Sin, cb) {
   const drop = (x, y) => { let v = mq.drop(x, y); if (mqS) { const w = mqS.drop(x, y); if (w > NEG / 2 && w - prof.flute > v) v = w - prof.flute; } return v > NEG / 2 ? v + sa : v; };
   const cmask = centerMask(op.boundary, g, ctx.meshPos, R);
   const rest = op.restOnly ? restMaskFor(Sin, CL, g, R, Math.max(0.005, +op.restThreshold || 0.05), zFloor) : null;
+  // Schaftschutz auch gegen das Rohteil (wie Parallel; drop prüft nur das Modell): Steht im Fräserkreis Material höher
+  // als die Schneide (z. B. Schrupp-Aufmaß an einer hohen Wand), dort keine Ecke fahren (Prüfung 03.12.2026: Kugel Ø2,
+  // Schneide 6 – 4–17 Schaftberührungen, Bahn lief außen ums Teil)
+  const shankTop = prof.flute ? diskMax(Sin, g.nx, g.ny, Math.max(R, prof.Rmax || R) / h + 0.75) : null;   // Schaftradius
+  const shankMin = (x, y) => { if (!shankTop) return NEG; const k = cellOf(g, x, y); return k < 0 || shankTop[k] <= NEG / 2 ? NEG : shankTop[k] - prof.flute + 0.02; };
+  let shankSkip = 0;
   // 1. Knick nach innen: Steigung davor/danach in vier Richtungen (Winkel zwischen beiden ≥ Mindestwinkel)
   const minA = Math.max(5, Math.min(89, +op.pencilAngle || 30)) * Math.PI / 180;
   const M = new Uint8Array(n);
@@ -2437,8 +2443,12 @@ function opPencil(ctx, op, tool, Sin, cb) {
       };
       let bt = search(-5 * h, 5 * h, h / 4);
       if (bt === null) bt = 0; else bt = search(bt - h / 4, bt + h / 4, h / 32) ?? bt;
-      const x = px + mx * bt, y = py + my * bt, zz = Math.max(drop(x, y), zFloor);
-      if (zz > hts.top + 1e-6) { if (out.length > 1) polys.push(out.splice(0)); else out.length = 0; continue; }
+      const x = px + mx * bt, y = py + my * bt, zm = drop(x, y), zz = Math.max(zm, zFloor);
+      // kein Modell unter dem Fräser (neben dem Teil) bzw. Schaft am Rohteil: Stück hier beenden – vorher ging es auf
+      // die Tiefengrenze hinunter und wieder hoch bzw. der Schaft rieb im Aufmaß
+      const shk = shankMin(x, y) > zz + 0.01;
+      if (shk) shankSkip++;
+      if (zz > hts.top + 1e-6 || zm <= NEG / 2 || shk) { if (out.length > 1) polys.push(out.splice(0)); else out.length = 0; continue; }
       out.push([x, y, zz]);
     }
     if (out.length > 1) polys.push(out);
@@ -2458,7 +2468,7 @@ function opPencil(ctx, op, tool, Sin, cb) {
           const t = ((c[0] - b[0]) * vy - (c[1] - b[1]) * vx) / den, x = b[0] + ux * t, y = b[1] + uy * t;
           if (t > 0 && Math.hypot(x - b[0], y - b[1]) < 4 * h + 0.2) {
             // genau in der Ecke berührt der Fräser beide Wände nur tangential – bis knapp davor (Halbieren)
-            const zMax = Math.max(b[2], c[2]) + tol, okAt = (f) => Math.max(drop(b[0] + (x - b[0]) * f, b[1] + (y - b[1]) * f), zFloor) <= zMax;
+            const zMax = Math.max(b[2], c[2]) + tol, okAt = (f) => { const xf = b[0] + (x - b[0]) * f, yf = b[1] + (y - b[1]) * f; return Math.max(drop(xf, yf), zFloor, shankMin(xf, yf)) <= zMax; };
             let lo = 0, hi = 1; if (okAt(1)) lo = 1; else for (let it = 0; it < 10; it++) { const m = (lo + hi) / 2; if (okAt(m)) lo = m; else hi = m; }
             if (lo > 0.5) { const xx = b[0] + (x - b[0]) * lo, yy = b[1] + (y - b[1]) * lo; o.push([xx, yy, Math.max(drop(xx, yy), zFloor)]); }
           }
@@ -2476,13 +2486,13 @@ function opPencil(ctx, op, tool, Sin, cb) {
     const o = [p[0]];
     const sub = (a, b, d) => {
       const L = Math.hypot(b[0] - a[0], b[1] - a[1]), zc = (a[2] + b[2]) / 2;
-      let x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, z = Math.max(drop(x, y), zFloor);
+      let x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, z = Math.max(drop(x, y), zFloor, shankMin(x, y));
       if (!(z > zc + 0.002) && (d >= 2 || L <= h)) return;
       if (z > zc + 0.002 && L > 0.01) {
         const nx2 = -(b[1] - a[1]) / (L || 1), ny2 = (b[0] - a[0]) / (L || 1);
         for (let q = 1; q <= 16; q++) {
           const t = q * Math.max(L, h) / 16; let hit = false;
-          for (const sg of [1, -1]) { const xx = x + nx2 * t * sg, yy = y + ny2 * t * sg, zz = Math.max(drop(xx, yy), zFloor); if (zz <= zc + 0.002) { x = xx; y = yy; z = zz; hit = true; break; } }
+          for (const sg of [1, -1]) { const xx = x + nx2 * t * sg, yy = y + ny2 * t * sg, zz = Math.max(drop(xx, yy), zFloor, shankMin(xx, yy)); if (zz <= zc + 0.002) { x = xx; y = yy; z = zz; hit = true; break; } }
           if (hit) break;
         }
       }
@@ -2500,7 +2510,7 @@ function opPencil(ctx, op, tool, Sin, cb) {
   const S = Sin.slice(), pb = new PathBuilder(), lift = new LiftMap(g, CL, R);
   lift.setStock(Sin);
   const mv = new Mover(pb, op, hts, lift, S, g, R, ctx.Hc);
-  mv.drop = drop;
+  mv.drop = drop; mv.zMin = shankMin;
   let cx = 0, cy = 0, first = true;
   while (todo.length) {
     let bi = 0, rev = false, bd = Infinity;
@@ -2520,6 +2530,7 @@ function opPencil(ctx, op, tool, Sin, cb) {
   const sim = new StockSim(g, S, prof);
   if (pb.n) sim.run(pb.buf.subarray(0, pb.n * STRIDE), [pb.buf[1], pb.buf[2], hts.safeZ]);
   if (!pb.n) warnings.push('Keine Ecken gefunden (Knickwinkel, Bereich oder Restmaterial prüfen).');
+  if (shankSkip) warnings.push(`Schneide zu kurz: An ${shankSkip} Stellen fehlt die Eckenbahn, weil der Schaft dort das Rohteil berühren würde (z. B. Aufmaß an einer hohen Wand). Vorher genauer schlichten oder einen Fräser mit längerer Schneide nehmen.`);
   return { moves: pb.result(), warnings, Sout: S, info: { chains: polys.length, simEvents: sim.events } };
 }
 function reverseTriples(a) {

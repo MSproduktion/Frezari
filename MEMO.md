@@ -28,7 +28,10 @@ Stand/Funde (Prüf-Agenten, alle nachgemessen; Skripte scratchpad/audit_2d, audi
   9. NICHT GEÄNDERT (Versuch zurückgenommen: Material liegt am Rand 0,25 R, Ersparnis ~2 % bei 7 h, Risiko senkrecht neben Wand). Adaptiv: Helix ab Oberkante von Randmaterial (Schriftzug Ø2: 3,8 m Helix über geräumtem Kern) – Versuch ops.js
      Helix-Zweig (zCore) wirkte noch nicht, wird untersucht.
 - 3D (Agent, scratchpad/audit_3d, gepatchte Kopie core_copy mit WLVAR/POCKVAR/PENVAR/PARVAR):
-  10. Ecken (pencil): Schaftschutz prüft nur Modell, nicht Rohteil (Parallel hat shankTop, ops.js ~2129) → 4–17
+  10. ✅ BEHOBEN (shankMin aus Sin mit SCHAFTRADIUS Rmax; Punkte mit Schaft am Rohteil oder ohne Modell beenden das
+      Stück; Hinweis „Schneide zu kurz … fehlt die Eckenbahn“ DE+EN; pencil.js neuer Teil; demo Ø2/Schneide 6: 1,85 →
+      0,23 min, 17 → 0 Schaftberührungen). OFFEN: Parallel-Schaftschutz (ops.js ~2129) nimmt auch nur R statt Rmax –
+      bei Schaft dicker als Schneide prüfen (nicht geändert, viele Tests betroffen). Ecken (pencil): Schaftschutz prüft nur Modell, nicht Rohteil (Parallel hat shankTop, ops.js ~2129) → 4–17
       Schaft-Ereignisse (0,2 mm im Aufmaß) bei Kugel Ø2/Schneide 6/Schaft 3,175 an Wänden > 6 mm; Bahn läuft außen ums
       Teil (Schaft-Ebene als Knick, ops.js ~2386–2410); Punkte ohne Modell → zFloor (ops.js ~2440) = Abstieg neben dem Teil.
   11. 3D-Tasche: leere Runden hinter dem Rohteilrand (Material-Prüfung mit Stand vom Ebenenanfang, ops2.js ~1036;
