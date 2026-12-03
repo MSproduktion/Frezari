@@ -105,6 +105,8 @@ function round(v) { return Math.round(v * 100) / 100; }
 // Gleicher Fräser mit anderer Drehzahl: Drehzahlwechsel (MOVE.SPINDLE) ohne Stopp.
 export async function runFinish(ctx, op, tool, prof, hts, S, pb, mv, sim, cb, warnings, Sin = null) {
   const extraFloor = ctx.extraFloor || null;
+  // Rest in Inseln (opRestIslands): Rest-Zone vom Rohteil vor der ganzen Operation
+  const restSin = ctx.restSin || Sin;
   ctx = finishCtx(ctx, op);
   if (Sin) ctx = unfillRoughed(ctx, Sin, S, op, warnings);
   const g = ctx.grid;
@@ -150,7 +152,7 @@ export async function runFinish(ctx, op, tool, prof, hts, S, pb, mv, sim, cb, wa
   // Rest (vom bearbeiteten Rohteil): Zellen, auf denen vor der Operation echter Rest stand – mehr als Aufmaß + „Rest
   // ignorieren unter“ über dem Modell (wie restMin beim Schruppen). Nur dort schlichten (finishPass: restZone).
   let restZone = null;
-  if (op.restFromPrevious && Sin && !ctx.CL) {
+  if (op.restFromPrevious && restSin && !ctx.CL) {
     const restMin = Math.max(0.02, Math.max(0, +op.stockAxial || 0) + Math.max(0, +op.minThickness || 0));
     const Hc = ctx.Hc, Hk = ctx.Hk;
     // nur erreichbarer Rest: tiefste Spitze des Schlichtfräsers über der Zelle (Minimum der Fräsermitten-Höhen im Radius,
@@ -159,7 +161,7 @@ export async function runFinish(ctx, op, tool, prof, hts, S, pb, mv, sim, cb, wa
     const neg = new Float32Array(g.n); for (let k = 0; k < g.n; k++) neg[k] = -CLc[k];
     const reach = diskMax(neg, g.nx, g.ny, fprof.R / g.h + 0.5);
     restZone = new Uint8Array(g.n);
-    for (let k = 0; k < g.n; k++) if (Sin[k] > Math.max(Hc[k], Hk ? Hk[k] : Hc[k], -reach[k]) + restMin) restZone[k] = 1;
+    for (let k = 0; k < g.n; k++) if (restSin[k] > Math.max(Hc[k], Hk ? Hk[k] : Hc[k], -reach[k]) + restMin) restZone[k] = 1;
   }
   const r = await finishPass({ ctx, op: fop, prof: fprof, tool: ft, hts, S, pb, mv: fmv, sim: fsim, cornerR: cornerOf(ft), simPos: pb.hasPos ? pb.pos : null, cmask, CLc, cb, warnings, frad, fax, restZone });
   fmv.retract();
@@ -223,6 +225,7 @@ function unreachableRest(ctx, Sin, S, fin, hts, op) {
 // Nur Schlichten (Schalter „Schruppen“ aus): kein Ausräumen. Der Schlichtgang startet vom Rohteil, wie es die
 // vorherigen Operationen hinterlassen haben (Sin), mit eigenem Fräser/Drehzahl aus dem Reiter „Schlichten“.
 export async function finishOnly(ctx, op, tool, Sin, cb) {
+  const ctx0 = ctx, restSin = ctx.restSin || Sin;   // runFinish liest Insel und Rest-Rohteil aus ctx0 (opRestIslands)
   ctx = finishCtx(ctx, op);
   const g = ctx.grid, prof = toolProfile(tool), warnings = [], S = Sin.slice(), hts = heights(ctx, op);
   const pb = new PathBuilder();
@@ -231,9 +234,9 @@ export async function finishOnly(ctx, op, tool, Sin, cb) {
   const sim = new StockSim(g, S, prof);
   let fin = null;
   if (!op.finish) warnings.push('Schruppen und Schlichten sind beide aus – es wird nichts gefräst.');
-  else fin = await runFinish(ctx, Object.assign({}, op, { rpm: +op.finishRpm || op.rpm }), tool, prof, hts, S, pb, mv, sim, cb, warnings);
+  else fin = await runFinish(ctx0, Object.assign({}, op, { rpm: +op.finishRpm || op.rpm }), tool, prof, hts, S, pb, mv, sim, cb, warnings, ctx0.restSin || null);
   mv.retract();
-  const ur = fin && unreachableRest(ctx, Sin, S, fin, hts, op); if (ur) warnings.push(ur);
+  const ur = fin && unreachableRest(ctx, restSin, S, fin, hts, op); if (ur) warnings.push(ur);
   return { moves: pb.result(), warnings, Sout: S, info: { levels: 0, finishFrom: fin ? 0 : -1, finishLevels: fin?.levels || 0, finishTool: fin?.newTool ? op.finishToolId : null, finishOnly: true, simEvents: sim.events } };
 }
 // Eckenradius für die Rautiefe beim Schlichten (Kugel: Radius, Torus: Eckenradius, sonst 0)
@@ -757,7 +760,10 @@ function cachedCL(ctx, which, tool, prof, radial, axial) {
   if (!ctx.clCache) ctx.clCache = new Map();
   let v = ctx.clCache.get(key);
   if (!v) {
-    v = computeCL(which === 'k' ? ctx.Hk : ctx.Hc, ctx.grid, prof, { radial, axial });
+    // Ausschnitt (opRestIslands): Karte des ganzen Rasters ausschneiden – am Rand des Ausschnitts fehlte sonst das Modell
+    // daneben, die Fräserhöhe läge dort zu tief
+    if (ctx.crop) v = cropGrid(cachedCL(ctx.crop.ctx, which, tool, prof, radial, axial), ctx.crop);
+    else v = computeCL(which === 'k' ? ctx.Hk : ctx.Hc, ctx.grid, prof, { radial, axial });
     ctx.clCache.set(key, v);
     if (ctx.clCache.size > 6) ctx.clCache.delete(ctx.clCache.keys().next().value);
   }
@@ -826,7 +832,8 @@ export async function computeOperation(ctx, op, tool, Sin, cb = {}) {
   let res;
   if (op.ignoreHoles && (op.type === 'adaptive' || op.type === 'rest') && op.rough !== false && !ctx.CL) ctx = holeFilledCtx(ctx, +op.holeDia || 0);
   switch (op.type) {
-    case 'adaptive': case 'rest': res = await opAdaptive(ctx, op, tool, Sin, cb); break;
+    case 'adaptive': res = await opAdaptive(ctx, op, tool, Sin, cb); break;
+    case 'rest': res = (await opRestIslands(ctx, op, tool, Sin, cb)) || await opAdaptive(ctx, op, tool, Sin, cb); break;
     case 'face': res = opFace(ctx, op, tool, Sin, cb); break;
     case 'parallel': res = opParallel(ctx, op, tool, Sin, cb); break;
     case 'waterline': res = await opWaterline(ctx, op, tool, Sin, cb); break;
@@ -955,6 +962,157 @@ function applyLoadLimit(ctx, op, tool, res, cb) {
 // ---------------------------------------------------------------------------
 // Adaptives Ausräumen
 
+// Rechteckiger Ausschnitt eines Rasterfelds (cr: { nx des ganzen Rasters, i0, j0, grid des Ausschnitts }) und zurück
+function cropGrid(A, cr) {
+  const sg = cr.grid, o = new A.constructor(sg.n);
+  for (let j = 0; j < sg.ny; j++) o.set(A.subarray((cr.j0 + j) * cr.nx + cr.i0, (cr.j0 + j) * cr.nx + cr.i0 + sg.nx), j * sg.nx);
+  return o;
+}
+function uncropGrid(sub, cr, A) {
+  const sg = cr.grid;
+  for (let j = 0; j < sg.ny; j++) A.set(sub.subarray(j * sg.nx, (j + 1) * sg.nx), (cr.j0 + j) * cr.nx + cr.i0);
+}
+const opR0 = (op) => Object.assign({}, op, { finish: false });
+// Bereichsmaske mit einer zweiten verschneiden (null = keine Einschränkung)
+function andMask(a, b, n) {
+  if (!b) return a;
+  if (!a) return b;
+  const m = new Uint8Array(n); for (let k = 0; k < n; k++) m[k] = a[k] && b[k] ? 1 : 0;
+  return m;
+}
+// Restmaterial in getrennten Bereichen (Inseln, Nutzerwunsch 03.12.2026: „wenn sie einen Bereich anfängt, den zu Ende
+// machen und dann zum nächsten“): Sonst schruppt das Adaptiv Ebene für Ebene und springt auf jeder Ebene zwischen allen
+// Restbereichen hin und her. Inseln = einzelne Reststücke (erreichbar ohne Aufmaß, wie beim Schlichten), jede mit den
+// Fräsermitten, die ihr am nächsten liegen (islandMask). Jede Insel wird ganz geschruppt (nächste zuerst), danach einmal
+// geschlichtet (finishPass arbeitet selbst Bereich für Bereich nach unten). Erste Fassung (Inseln nur, wo der Rest mehr
+// als 2 · (2R + h) auseinander liegt) verschmolz am Schriftzug fast alles zu einem Bereich; nur ein Ring R + h um den Rest
+// war schlechter (kein Platz zum Einfahren: mehr Weg), eine erzwungene Insel-Reihenfolge beim Schlichten auch.
+async function opRestIslands(ctx, op, tool, Sin, cb) {
+  if (!op.restFromPrevious || ctx.CL || op.rough === false || ctx.islandMask || ctx.extraFloor || ctx.noMat) return null;
+  const g = ctx.grid, n = g.n, h = g.h, nx = g.nx, ny = g.ny;
+  const prof = toolProfile(tool), R = prof.R;
+  const sa = Math.max(0, +op.stockAxial || 0);
+  // Erreichbarkeit ohne Aufmaß (wie das Schlichten): auch der Rest, den erst die Schlichtbahn an der Wand nimmt, gehört
+  // zu einer Insel – sonst kamen diese Wandstücke zuletzt verstreut über alle Inseln
+  const CL = cachedCL(ctx, 'c', tool, prof, 0, 0);
+  const restMin = Math.max(0.02, sa + Math.max(0, +op.minThickness || 0));
+  const hts = heights(ctx, op);
+  // tiefste Spitze über jeder Zelle (Minimum der Fräsermitten im Radius) und Einflussbereich der erlaubten Mitten
+  const neg = new Float32Array(n); for (let k = 0; k < n; k++) neg[k] = -CL[k];
+  const reach = diskMax(neg, nx, ny, R / h + 0.5);
+  const cm = centerMask(op.boundary, g, ctx.meshPos, R);
+  const dC = cm ? edt(cm, nx, ny) : null, rIn = (R / h + 1) ** 2;
+  const M = new Uint8Array(n), Hc = ctx.Hc, Hk = ctx.Hk || ctx.Hc;
+  let cntM = 0;
+  for (let k = 0; k < n; k++) {
+    const s = Sin[k];
+    if (s > Math.max(Hc[k], Hk[k]) + restMin && s > -reach[k] + restMin && s > hts.bottom + 1e-3 && (!dC || dC[k] <= rIn)) { M[k] = 1; cntM++; }
+  }
+  if (!cntM) return null;
+  // Reststücke: Rest, der näher als R beieinander liegt, gehört zusammen. Sind es zu viele für die Rechenzeit (jedes
+  // Stück rechnet das Adaptiv einmal), wächst der Abstand. Bereich der Fräsermitten: Zellen bis 2R + h vom Rest, jede
+  // Zelle beim nächstgelegenen Stück (Ausbreitung von allen Stücken zugleich) – ein Stück endet also zwischen zwei Resten
+  // in der Mitte. Das Adaptiv sieht seine Fläche als gewöhnliche Bereichsgrenze; Material eines anderen Stücks, das es
+  // dabei schon mitnimmt, fehlt dort später einfach (Rohteil läuft durch).
+  const dM = edt(M, nx, ny), rZ = ((2 * R + h) / h) ** 2;
+  const nb = (k, f) => { const i = k % nx, j = (k / nx) | 0; if (i > 0) f(k - 1); if (i < nx - 1) f(k + 1); if (j > 0) f(k - nx); if (j < ny - 1) f(k + nx); };
+  let lab, nIsl = 0;
+  for (let rad = R / 2; ; rad *= 2) {
+    const rC = (rad / h + 0.5) ** 2;
+    lab = new Int32Array(n).fill(-1); nIsl = 0;
+    const st = [];
+    for (let k0 = 0; k0 < n; k0++) {
+      if (!M[k0] || lab[k0] >= 0) continue;
+      lab[k0] = nIsl; st.push(k0);
+      while (st.length) { const k = st.pop(); nb(k, (q) => { if (lab[q] < 0 && dM[q] <= rC) { lab[q] = nIsl; st.push(q); } }); }
+      nIsl++;
+    }
+    if (nIsl <= 40 || rad > 2 * R + h) break;
+  }
+  if (nIsl < 2) return null;
+  // Fläche der Fräsermitten aufteilen: Ausbreitung von allen Stücken zugleich (Breitensuche), nur bis 2R + h vom Rest
+  { let fr = []; for (let k = 0; k < n; k++) if (lab[k] >= 0) fr.push(k);
+    while (fr.length) { const nx2 = []; for (const k of fr) nb(k, (q) => { if (lab[q] < 0 && dM[q] <= rZ) { lab[q] = lab[k]; nx2.push(q); } }); fr = nx2; } }
+  const isl = Array.from({ length: nIsl }, () => ({ cells: [], sx: 0, sy: 0, m: 0 }));
+  for (let k = 0; k < n; k++) { const l = lab[k]; if (l < 0) continue; const it = isl[l]; it.cells.push(k); if (M[k]) { it.sx += k % nx; it.sy += (k / nx) | 0; it.m++; } }
+  if (isl.length < 2) return null;
+  // Reihenfolge: links unten anfangen, dann immer die nächste Insel (Schwerpunkt des Rests)
+  for (const it of isl) { it.x = g.x0 + (it.sx / it.m + 0.5) * h; it.y = g.y0 + (it.sy / it.m + 0.5) * h; }
+  const order = [];
+  { let cur = isl.reduce((a, b) => (b.x + b.y < a.x + a.y ? b : a)); const left = new Set(isl);
+    while (cur) { order.push(cur); left.delete(cur); let best = null, bd = Infinity; for (const o of left) { const d = Math.hypot(o.x - cur.x, o.y - cur.y); if (d < bd) { bd = d; best = o; } } cur = best; } }
+  const maskOf = (it) => { const m = new Uint8Array(n); for (const k of it.cells) m[k] = 1; return m; };
+  const parts = [], warnings = [], info = { levels: 0, levelsDone: 0, passes: 0, reused: 0, cleanups: 0, helixSkipped: 0, simEvents: [], islands: isl.length, slotFrom: -1, slotTo: -1, slotLen: 0, slotStepdown: 0 };
+  let S = Sin.slice(), N = 0;
+  const total = order.length + (op.finish ? 1 : 0);
+  const sub = (i) => Object.assign({}, cb, { progress: cb.progress ? (f, t) => cb.progress((i + Math.max(0, Math.min(1, f))) / total, i < order.length ? `Bereich ${i + 1}/${order.length}: ${t || ''}` : t) : undefined });
+  // Werkzeug-Höhenkarten gelten für alle Inseln (sonst rechnete jede Insel sie neu)
+  if (!ctx.clCache) ctx.clCache = new Map();
+  // Jede Insel rechnet nur ihren Ausschnitt (Rechteck um ihre Fräsermitten + Fräserradius + Rand): Das Adaptiv geht je
+  // Ebene über das ganze Raster – mit vielen Inseln rechnete der Rest sonst 27 statt 11 s. Innen/außen-Regel (Flutung vom
+  // Rasterrand) hinge vom Ausschnitt ab: dann im Ganzen.
+  // Rand: Fräserkreis und die Verlängerung enger Nuten über die Insel hinaus (slotPass: bis R + h + 0,1 hinter den Rest)
+  const side = sideRule(op.boundary, ctx.stock.zmax), mg = Math.ceil((2 * R + 2 * h + 0.2) / h) + 3;
+  // Bereich (gezeichnet/Flächen) auf dem ganzen Raster in die Inselmaske: im Ausschnitt fehlte sonst eine Grenze, die
+  // außerhalb liegt (Abstand nach innen schrumpft nur an Grenzen im Raster) – der Ausschnitt rechnet ohne eigene Formen
+  const opCrop = Object.assign({}, opR0(op), { boundary: Object.assign({}, op.boundary, { shapes: [], faces: [], facesEx: [] }) });
+  const islCtx = (it) => {
+    const mask = maskOf(it);
+    if (cm) for (let k = 0; k < n; k++) if (!cm[k]) mask[k] = 0;
+    if (!side.all) return { c: Object.assign({}, ctx, { islandMask: mask }), cr: null, op: opR0(op) };
+    let i0 = nx, i1 = -1, j0 = ny, j1 = -1;
+    for (const k of it.cells) { const i = k % nx, j = (k / nx) | 0; if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j; }
+    i0 = Math.max(0, i0 - mg); j0 = Math.max(0, j0 - mg); i1 = Math.min(nx - 1, i1 + mg); j1 = Math.min(ny - 1, j1 + mg);
+    const cr = { ctx, nx, i0, j0, grid: new Grid(g.x0 + i0 * h, g.y0 + j0 * h, h, i1 - i0 + 1, j1 - j0 + 1) };
+    const c = Object.assign({}, ctx, { grid: cr.grid, Hc: cropGrid(ctx.Hc, cr), Hk: ctx.Hk ? cropGrid(ctx.Hk, cr) : null, islandMask: cropGrid(mask, cr),
+      clCache: new Map(), crop: cr, holeMask: null, holeBase: null, holeCtx: null, mq: null, mqS: null, mqCache: null });
+    return { c, cr, op: opCrop };
+  };
+  const add = (r, cr = null) => {
+    parts.push(r.moves);
+    for (const w of r.warnings || []) warnings.push(w);
+    if (r.info?.simEvents) for (const e of r.info.simEvents) info.simEvents.push(e);
+    if (cr) uncropGrid(r.Sout, cr, S); else S = r.Sout;
+    N += r.moves.length / STRIDE;
+  };
+  for (let i = 0; i < order.length; i++) {
+    const { c, cr, op: oi } = islCtx(order[i]);
+    const r = await opAdaptive(c, oi, tool, cr ? cropGrid(S, cr) : S, sub(i));
+    const ri = r.info || {};
+    info.levels = Math.max(info.levels, ri.levels || 0); info.levelsDone += ri.levelsDone || 0; info.passes += ri.passes || 0;
+    info.reused += ri.reused || 0; info.cleanups += ri.cleanups || 0; info.helixSkipped += ri.helixSkipped || 0;
+    if (ri.slotFrom >= 0 && info.slotFrom < 0) { info.slotFrom = N + ri.slotFrom; info.slotTo = N + ri.slotTo; info.slotLen = ri.slotLen; info.slotStepdown = ri.slotStepdown; }
+    add(r, cr);
+  }
+  info.finishFrom = -1; info.finishLevels = 0; info.finishTool = null;
+  if (op.finish && N) {
+    // op unverändert (nicht rough: false): „Bohrungen ignorieren“ beim Schlichten und die Dickengrenze hängen am Schruppen
+    const ff = N;
+    const r = await finishOnly(Object.assign({}, ctx, { restSin: Sin }), op, tool, S, sub(order.length));
+    info.finishLevels = r.info?.finishLevels || 0;
+    if (r.info?.finishTool) info.finishTool = r.info.finishTool;
+    add(r);
+    if (N > ff) {
+      info.finishFrom = ff;
+      // gleicher Fräser, andere Drehzahl: Drehzahlwechsel am Übergang (wie runFinish im Ganzen)
+      const rpmF = +op.finishRpm > 0 ? +op.finishRpm : +op.rpm;
+      if (!info.finishTool && rpmF !== +op.rpm) {
+        const roughEnd = (() => { let c = 0; for (const a of parts) { if (c + a.length / STRIDE >= ff) return a.subarray((ff - c - 1) * STRIDE, (ff - c) * STRIDE); c += a.length / STRIDE; } return null; })();
+        if (roughEnd) { const sp = Float64Array.of(MOVE.SPINDLE, roughEnd[1], roughEnd[2], roughEnd[3], rpmF); let c = 0, at = 0; for (; at < parts.length; at++) { c += parts[at].length / STRIDE; if (c >= ff) break; } parts.splice(at + 1, 0, sp); N++; }
+      }
+    }
+  }
+  // Hinweise der Inseln zusammenfassen: gleiche Art (Zahlen weggelassen) nur einmal, die mit der größten ersten Zahl
+  const num = (w) => { const m = String(w).match(/\d+(?:[.,]\d+)?/); return m ? parseFloat(m[0].replace(',', '.')) : 0; };
+  const groups = new Map();
+  for (const w of warnings) { if (N && /nichts zu tun|nichts mehr zu tun/.test(String(w))) continue; const key = String(w).replace(/\d+(?:[.,]\d+)?/g, '#'); const o = groups.get(key); if (!o) groups.set(key, { w, sum: num(w), n: 1 }); else { if (num(w) > num(o.w)) o.w = w; o.sum += num(w); o.n++; } }
+  // Flächen („etwa 31 mm²“) über alle Inseln zusammenzählen
+  const fmtN = (v) => String(Math.round(v)).replace('.', ',');
+  const merged = [...groups.values()].map(o => o.n > 1 && /^(Etwa|Restmaterial bleibt stehen \(etwa) \d+ mm²/.test(String(o.w)) ? String(o.w).replace(/\d+(?:[.,]\d+)?(?= mm²)/, fmtN(o.sum)) : o.w);
+  const moves = new Float64Array(N * STRIDE); { let o = 0; for (const a of parts) { moves.set(a, o); o += a.length; } }
+  return { moves, warnings: merged, Sout: S, info };
+}
+
 async function opAdaptive(ctx, op, tool, Sin, cb) {
   if (op.rough === false) return finishOnly(ctx, op, tool, Sin, cb);
   const g = ctx.grid, h = g.h, n = g.n;
@@ -968,7 +1126,7 @@ async function opAdaptive(ctx, op, tool, Sin, cb) {
   let CL = ctx.CL || cachedCL(ctx, 'k', tool, prof, Math.max(0, +op.stockRadial || 0), Math.max(0, +op.stockAxial || 0));
   // zusätzliche Untergrenze je Zelle (z. B. Spannmutter muss über dem Material bleiben – 4-Achs-Schruppen)
   if (ctx.extraFloor) { CL = CL.slice(); const F = ctx.extraFloor; for (let k = 0; k < CL.length; k++) if (F[k] > CL[k]) CL[k] = F[k]; }
-  const cmask = centerMask(op.boundary, g, ctx.meshPos, R);
+  const cmask = andMask(centerMask(op.boundary, g, ctx.meshPos, R), ctx.islandMask, n);
   const step = Math.min(+op.stepdown || prof.flute, prof.flute);
   if (+op.stepdown > prof.flute + 1e-6) warnings.push(`Zustelltiefe auf Schneidenlänge ${prof.flute} mm begrenzt.`);
   // ebene Flächen bis hinunter zur Unterkante: liegt die Unterkante genau auf einem Boden, steht dessen Ebene um das Aufmaß

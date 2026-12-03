@@ -24,6 +24,28 @@ Fortsetzung „Offen für morgen“ (unten). Projekt OP.fwk unsichtbar nachgerec
   fern vom Rest und Oberseite „L“ bleiben, nie ins Modell, keine Schlichtbahn links vom „O“ (alter Code: 6 von 27),
   gleicher Fräser = keine Bahn. HANDBUCH ergänzt.
 
+- Nutzer testete Rest Ø2 nach Adaptiv Ø2 („tut nur O innen“) – kein Fehler: beide Fräser Ø2 (T23, T3), das „o“ war nur
+  Rest, weil Op 1 „Bohrungen ignorieren bis Ø8“ hat. Mit Ø1 nachgerechnet: alle Spalten frei (50 mm² → 0), ~17 min.
+- **Bereich für Bereich** (Nutzer: „wenn sie einen Bereich anfängt, den zu Ende machen und dann zum nächsten“):
+  `opRestIslands` – Reststücke (erreichbar ohne Aufmaß, näher als R = ein Stück; > 40 Stücke → Abstand wächst), Fläche der
+  Fräsermitten bis 2R + h per Breitensuche auf die Stücke verteilt (`islandMask`), Reihenfolge nächster Nachbar ab links
+  unten; je Stück `opAdaptive` im Ausschnitt (`cropGrid`, `ctx.crop`: `cachedCL` schneidet die Karte des ganzen Rasters
+  aus), danach ein `finishOnly` mit `restSin`. Nicht bei innen/außen-Regel (Flutung vom Rasterrand), 4-Achs, extraFloor.
+  Versuche (Ø1, OP.fwk, Laufzeit/Eilgang): ohne Inseln 17,53 min/3749 mm (Schruppen 910 mm); Inseln nur bei Abstand
+  > 2·(2R+h): fast alles ein Bereich; Ring R+h: 17,9 min (kein Platz zum Einfahren); Schlichten je Insel: 15,2 min, aber
+  ließ Wandstücke aus und 64 s Rechenzeit; erzwungene Insel-Reihenfolge im Schlichten: mehr Eilgang. Ergebnis jetzt:
+  17,27 min, Eilgang Schruppen ~300 mm, **7,5 s Rechenzeit** (vorher 10,7), Rest danach gleich, 0 Zellen ins Modell,
+  keine Eilgang-/Schaft-Ereignisse. Zeitfresser ist die Helix mit 1° (7,6 min); 3° → 11,8 min (Einstellung des Nutzers).
+  Test Teil 6: 3 Inseln, Reihenfolge O → Spalt → L (alter Ablauf: 23 Wechsel).
+- **Durchsicht durch zweiten Agenten** (Nutzer erlaubte mehrere Agenten), behoben: (1) Schlichtgang lief mit
+  `rough: false` → „Bohrungen ignorieren“ galt beim Schlichten nicht mehr (`finishHoleDia`), es wäre in nie geschruppte,
+  zugefüllte Bohrungen gefahren; Dickengrenze ebenso → jetzt `op` unverändert, `finishOnly` gibt `restSin` als Sin an
+  `runFinish` (`unfillRoughed`). (2) Im Ausschnitt rechnete `centerMask` neu – eine Bereichsgrenze außerhalb des
+  Ausschnitts fehlte (Abstand nach innen schrumpft nur an Grenzen im Raster) → Bereichsmaske des ganzen Rasters in die
+  Inselmaske, Ausschnitt ohne eigene Formen. (3) Rand `mg` zu klein für die Nutverlängerung in `slotPass` → 2R + 2h + 0,2.
+  Dazu Flächen in Hinweisen über alle Inseln summiert. Offen (langsam, nicht gefährlich): nur die Nuten der ersten Insel
+  stehen in `slotFrom/slotTo`, Nuten weiterer Inseln bremst die Lastbegrenzung mit der Adaptiv-Rate. Tests Teil 7/8.
+- Nutzer: nur betroffene Tests laufen lassen, keine Arbeitskopie (gemerkt).
 ---
 
 ## 02.12.2026 (2) – Mehrere Teile mit Negativ-Aufnahme (Taschen im Raster, Teil 2 mit Auswahl)

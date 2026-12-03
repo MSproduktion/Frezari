@@ -134,5 +134,43 @@ const RX0 = 9, RX1 = 21, RY0 = 7, RY1 = 21;
   const n6 = pieces(r6.moves, S1, T6).length;
   ok(n6 <= 2, `Rest Ø6 nach Ø6 mit Schlichten: (fast) keine Bahn (${n6} Stücke)`);
 }
+// 6. Bereich für Bereich (Nutzerwunsch 03.12.2026: „wenn sie einen Bereich anfängt, den zu Ende machen und dann zum
+//    nächsten“): Rest Ø2 im ganzen Teil steht im „O“, im Spalt zwischen „O“ und „L“ und in der Innenecke des „L“. Das
+//    Schruppen bleibt in einem Bereich, bis er fertig ist – vorher sprang es auf jeder Ebene zwischen allen Stellen.
+{
+  const op = restOp(T2, sil, { finish: false });
+  const r = await computeOperation(ctx(), op, T2, S1);
+  const mv = r.moves, N = mv.length / STRIDE;
+  const area = (x, y) => x > 12.5 && x < 17.5 && y > 10.5 && y < 17.5 ? 'O' : x > 19.5 && x < 25.5 ? 'Spalt' : x > 27.5 && y < 11 ? 'L' : null;
+  const seq = []; for (let m = 0; m < N; m++) { const o = m * STRIDE, k = mv[o]; if (k !== MOVE.CUT && k !== MOVE.RAMP && k !== MOVE.PLUNGE) continue; const a = area(mv[o + 1], mv[o + 2]); if (a && seq[seq.length - 1] !== a) seq.push(a); }
+  const used = new Set(seq).size;
+  console.log(`  Bereiche: ${r.info?.islands || 1} Inseln, Reihenfolge ${seq.join(' → ')}`);
+  ok((r.info?.islands || 0) >= 2 && used >= 2 && seq.length <= used + 1, `Rest Ø2 ganzes Teil: Bereich für Bereich geschruppt (${seq.length} Wechsel-Abschnitte für ${used} Stellen)`);
+  ok(at(r.Sout, 15, 14) < FL + 0.3 && at(r.Sout, 28.7, 8.7) < FL + 0.3, `Rest Ø2 Bereich für Bereich: „O“ und Ecke des „L“ trotzdem geräumt (Z ${at(r.Sout, 15, 14).toFixed(2)}, ${at(r.Sout, 28.7, 8.7).toFixed(2)})`);
+  let gouge = 0; for (let k = 0; k < grid.n; k++) if (Hc[k] === Hk[k] && r.Sout[k] < Hc[k] - 0.01) gouge++;
+  ok(gouge === 0, `Rest Ø2 Bereich für Bereich: nie ins Modell (${gouge})`);
+}
+// 7. Bereich für Bereich mit „Bohrungen ignorieren bis Ø8“ und Schlichten: Der zugefüllte Innenraum des „O“ wurde nie
+//    geschruppt – das Schlichten darf dort nicht hinein (Durchsicht 03.12.2026: Schlichtgang mit „rough: false“ sah die
+//    Bohrung offen)
+{
+  const op = restOp(T2, sil, { ignoreHoles: true, holeDia: 8 });
+  const r = await computeOperation(ctx(), op, T2, S1);
+  ok((r.info?.islands || 0) >= 2, `Bohrungen ignorieren + Schlichten: Bereich für Bereich (${r.info?.islands || 1} Inseln)`);
+  ok(at(r.Sout, 15, 14) > TOPL - 0.1, `Bohrungen ignorieren + Schlichten: Innenraum des „O“ unberührt (Z ${at(r.Sout, 15, 14).toFixed(2)})`);
+  ok(at(r.Sout, 28.7, 8.7) < FL + 0.3, `Bohrungen ignorieren + Schlichten: Ecke des „L“ geräumt (Z ${at(r.Sout, 28.7, 8.7).toFixed(2)})`);
+}
+// 8. Bereich mit Abstand nach innen (−1 mm): Der Ausschnitt einer Insel endet vor der Rechteckkante – die Grenze muss
+//    trotzdem gelten (Durchsicht 03.12.2026: im Ausschnitt fehlte die Kante, Fräser schnitt in den Abstand)
+{
+  const BX0 = 19, BX1 = 33, BY0 = 3, BY1 = 27;
+  const op = restOp(T2, [...sil, { type: 'rect', mode: 'include', x0: BX0, y0: BY0, x1: BX1, y1: BY1 }], { finish: false });
+  op.boundary.offset = -1;
+  const r = await computeOperation(ctx(), op, T2, S1);
+  let strip = 0; for (let k = 0; k < grid.n; k++) { const x = grid.cx(k % grid.nx), y = grid.cy(Math.floor(k / grid.nx)); const inR = x > BX0 && x < BX1 && y > BY0 && y < BY1, edge = Math.min(x - BX0, BX1 - x, y - BY0, BY1 - y); if ((!inR || edge < 0.95) && r.Sout[k] < S1[k] - 0.005) strip++; }
+  ok((r.info?.islands || 0) >= 2, `Abstand −1 mm: Bereich für Bereich (${r.info?.islands || 1} Inseln)`);
+  ok(strip === 0, `Abstand −1 mm: im Streifen an der Kante nichts abgetragen (${strip} Zellen)`);
+  ok(at(r.Sout, 28.7, 8.7) < FL + 0.3, `Abstand −1 mm: Ecke des „L“ geräumt (Z ${at(r.Sout, 28.7, 8.7).toFixed(2)})`);
+}
 console.log(fails ? `\n${fails} FEHLER` : '\nRest-Test bestanden.');
 process.exit(fails ? 1 : 0);

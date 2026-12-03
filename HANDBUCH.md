@@ -1341,6 +1341,14 @@ Eigene Einstellungen im Reiter:
   Schlichtfräser auch erreicht (seit 03.12.2026, `restZone` in `runFinish`): Das dünne Aufmaß auf den übrigen Böden und
   Oberseiten bleibt für die eigene Schlicht-Operation liegen (Schriftzug im Rechteck: 56 → 11 Schlichtstücke,
   5,3 → 1,6 min). Soll es mit weg, „Rest ignorieren unter“ auf 0 stellen oder eine Schlicht-Operation anhängen.
+- **Restmaterial Bereich für Bereich** (seit 03.12.2026, `opRestIslands` in ops.js): Steht der Rest an mehreren Stellen
+  (z. B. Spalten zwischen Buchstaben), schruppt die Operation jedes Reststück ganz fertig und fährt erst dann zum
+  nächsten – vorher ging sie Ebene für Ebene und sprang auf jeder Ebene zwischen allen Stellen hin und her. Reststücke,
+  die näher als der Fräserradius beieinander liegen, zählen als eins; die Fläche der Fräsermitten wird zwischen den
+  Stücken in der Mitte geteilt. Jedes Stück rechnet nur seinen Ausschnitt des Rasters (schneller als vorher). Danach
+  folgt ein Schlichtgang über alles (arbeitet selbst Bereich für Bereich). Schriftzug „Viktor“, Ø1 nach Ø2: Eilgang beim
+  Schruppen 910 → etwa 300 mm, Rechenzeit 10,7 → 7,5 s. Die meiste Laufzeit kostet dort die Helix-Einfahrt mit 1°
+  Steigung (7,6 von 17,5 min); mit 3° sind es 11,8 min. Test `tests/rest-nur-rest.js` Teil 6.
   Steht Material in Vertiefungen, die „Bohrungen ignorieren bis Ø“ zufüllt (z. B. Innenraum eines „o“), sagt ein Hinweis
   das. Test `tests/rest-nur-rest.js`.
 - Ergebnis zeigt „davon Schlichten“ (Zeit). Beispiele: Rückdeckel (Ø3,175) ≈ 18 min. Kurbelgehäuse (Ø6) ≈ 2 h bei
