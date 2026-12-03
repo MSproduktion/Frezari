@@ -53,6 +53,20 @@ for (const lim of [2, 0]) {
   const r = await computeOperation(ctx, op, tools.flat6, Sf.slice());
   ok(r.moves.length === 0, `Planen am fertigen Teil: ${r.moves.length / STRIDE} Bewegungen (${r.warnings.join(' | ').slice(0, 80)})`);
 }
+// 3D-Tasche: keine leeren Runden (03.12.2026) – Runden, deren Material die Runde davor schon weggenommen hat, entfallen
+// (vorher 8 Runden von 44–64 mm ohne Abtrag hinter dem Rohteilrand)
+{
+  const op = defaultOp('pocket', tools.flat6, 'alu'), r = await computeOperation(ctx, op, tools.flat6, S0.slice());
+  const S = S0.slice(), sim = new StockSim(grid, S, toolProfile(tools.flat6)), m = r.moves;
+  let piece = null, empty = 0, p = [m[1], m[2], m[3]];
+  for (let k = 0; k < m.length; k += STRIDE) {
+    const t = m[k], q = [m[k + 1], m[k + 2], m[k + 3]], rem = sim.segment(p[0], p[1], p[2], q[0], q[1], q[2], t);
+    if (t === MOVE.CUT) { piece ||= { L: 0, rem: 0 }; piece.L += Math.hypot(q[0] - p[0], q[1] - p[1]); piece.rem += rem; }
+    else if (piece) { if (piece.rem < 1e-3 && piece.L > 5) empty++; piece = null; }
+    p = q;
+  }
+  ok(!empty && !sim.events.length, `3D-Tasche: ${empty} leere Runden, Ereignisse ${sim.events.length}`);
+}
 console.log(fails ? `\n${fails} FEHLER` : '\nAbhebehöhe-Test bestanden.');
 process.exit(fails ? 1 : 0);
 void MOVE;

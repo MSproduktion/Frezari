@@ -1050,12 +1050,27 @@ export async function opPocket(ctx, op, tool, Sin, cb) {
     // innen nach außen, innerhalb einer Stufe nächstgelegen
     const mark = pb.n, startPos = pb.hasPos ? pb.pos : null;
     let simIdx = mark, simCur = startPos;
+    const loopHasMat = (pp, closed, zz) => {
+      const m = (x, y) => materialTop(S, ctx.Hc, g, x, y, R) > zz + 0.005, np = pp.length;
+      for (let i = 0; i < np; i += 2) {
+        const ax = pp[i], ay = pp[i + 1];
+        if (m(ax, ay)) return true;
+        const j = i + 2 < np ? i + 2 : closed ? 0 : -1; if (j < 0) break;
+        const bx = pp[j], by = pp[j + 1], ns = Math.ceil(Math.hypot(bx - ax, by - ay) / h);
+        for (let t = 1; t < ns; t++) if (m(ax + (bx - ax) * t / ns, ay + (by - ay) * t / ns)) return true;
+      }
+      return false;
+    };
     const flush = () => { if (pb.n > simIdx) { simCur = sim.run(pb.buf.subarray(simIdx * STRIDE, pb.n * STRIDE), simCur || [pb.buf[simIdx * STRIDE + 1], pb.buf[simIdx * STRIDE + 2], hts.safeZ]); simIdx = pb.n; } };
     if (zig) zigzagLevel(z, D, dM, near, d0, flush);
     for (let q = lev.length - 1; q >= 0; q--) {
       const grp = items.filter(it => it.k === q);
       for (const it of nearestOrder(grp, (o) => [o.p[0], o.p[1]], pb.hasPos ? [pb.x, pb.y] : null)) {
         flush();
+        // Runde ohne Material mehr im Fräserkreis (die Runden davor haben es schon weggenommen – „Material in Reichweite“
+        // oben gilt für den Stand am Ebenenanfang): auslassen. Lückenlos alle Rasterweite geprüft, sonst bliebe Material
+        // stehen. Prüfung 03.12.2026: dome je Ebene eine leere Runde von 224 mm hinter dem Rohteilrand.
+        if (!loopHasMat(it.p, it.closed, z)) continue;
         let p = it.p;
         if (it.closed && pb.hasPos) p = rotateLoop(p, pb.x, pb.y);
         const x0 = p[0], y0 = p[1];

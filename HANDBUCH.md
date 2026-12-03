@@ -60,7 +60,7 @@ danach weg. Jede Operation lässt sich danach wie gewohnt ändern. Kern `src/cor
 | Gruppe | Bearbeitung | Wofür |
 |---|---|---|
 | Schruppen | Adaptiv | gleichmäßige Last, schnelles Ausräumen |
-| | 3D-Tasche | klassisches Ausräumen in Ringen von innen nach außen |
+| | 3D-Tasche | klassisches Ausräumen in Ringen von innen nach außen; Runden, deren Material schon weg ist, entfallen |
 | | Rest | nur was ein größerer Fräser stehen ließ |
 | Schlichten | Planen | Rohteiloberseite plan |
 | | Fase | Kanten brechen, stoppt vor Wänden |

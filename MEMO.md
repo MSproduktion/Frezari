@@ -37,7 +37,8 @@ Stand/Funde (Prüf-Agenten, alle nachgemessen; Skripte scratchpad/audit_2d, audi
       bei Schaft dicker als Schneide prüfen (nicht geändert, viele Tests betroffen). Ecken (pencil): Schaftschutz prüft nur Modell, nicht Rohteil (Parallel hat shankTop, ops.js ~2129) → 4–17
       Schaft-Ereignisse (0,2 mm im Aufmaß) bei Kugel Ø2/Schneide 6/Schaft 3,175 an Wänden > 6 mm; Bahn läuft außen ums
       Teil (Schaft-Ebene als Knick, ops.js ~2386–2410); Punkte ohne Modell → zFloor (ops.js ~2440) = Abstieg neben dem Teil.
-  11. 3D-Tasche: leere Runden hinter dem Rohteilrand (Material-Prüfung mit Stand vom Ebenenanfang, ops2.js ~1036;
+  11. ✅ BEHOBEN (nach flush() Runde auslassen, wenn materialTop(S) lückenlos alle h entlang der Runde ≤ z; Abtrag gleich,
+      dome 15,38 → 13,69, pocketisland 5,97 → 5,64; lift.js „3D-Tasche: leere Runden“, alt 8). 3D-Tasche: leere Runden hinter dem Rohteilrand (Material-Prüfung mit Stand vom Ebenenanfang, ops2.js ~1036;
       Fix nach flush() Runde auslassen, wenn materialTop(S) ≤ z – dome 15,4 → 13,7 min).
   12. Wasserlinie: Rampen durch Luft (Sin vom Op-Anfang, ops.js ~2763/2811; Fix Stand je Stück + Dicke über Fräserform).
   13. Parallel „bis Neigung“: Stücke 0,08 mm mit Rückzug (Läufe < max(0,5, Bahnabstand) weglassen, ops.js ~2276).
