@@ -29,8 +29,9 @@ for (const [name, file, dia, axis] of parts) {
   const chain = async (types) => {
     let map = env.map, time = 0; const out = [];
     for (const type of types) {
-      // gleiches Aufmaß wie beim simultanen Schruppen (seitlich 0, radial 0,3) – sonst wäre der Endzustand verschieden
-      const op = Object.assign(defaultRotOp(type, T1, 'alu'), { id: type, ver: 1 }, type === 'rotAdaptive' ? { stockRadial: 0 } : {});
+      // gleiches Aufmaß für beide (seitlich 0, radial 0,3) – sonst wäre der Endzustand verschieden (simultan lässt seit 04.12.2026
+      // ohne eigenen Wert das Aufmaß auch seitlich stehen)
+      const op = Object.assign(defaultRotOp(type, T1, 'alu'), { id: type, ver: 1 }, type === 'rotAdaptive' || type === 'rotRoughSim' ? { stockRadial: 0 } : {});
       const r = await computeRotOp(E, op, T1, map); const m = map.clone(); m.run(r.moves, r.A, P1);
       out.push({ id: op.id, ver: 1, name: op.name, type, tool: T1, moves: r.moves, A: r.A, r, removed: map.volume() - m.volume() });
       time += r.stats.timeMin; map = m;
@@ -48,7 +49,9 @@ for (const [name, file, dia, axis] of parts) {
   // gleicher Endzustand (Modell + Aufmaß) – Abtrag innerhalb 2 %
   const va = env.map.volume() - a.map.volume(), vs = env.map.volume() - s.map.volume();
   ok(Math.abs(va - vs) < 0.02 * vs, `${name}: gleicher Endzustand (Abtrag ${(va / 1000).toFixed(2)} / ${(vs / 1000).toFixed(2)} cm³)`);
-  ok(a.time < 0.85 * s.time, `${name}: Adaptiv-Kette mindestens 15 % schneller (${a.time.toFixed(1)} statt ${s.time.toFixed(1)} min)`);
+  // (bis 04.12.2026 15 %: seitdem fährt auch das simultane Schruppen das senkrechte Hochfahren als Verbindung und ist selbst
+  // ~15 % schneller; Adaptiv-Kette jetzt 12–14 % schneller)
+  ok(a.time < 0.9 * s.time, `${name}: Adaptiv-Kette mindestens 10 % schneller (${a.time.toFixed(1)} statt ${s.time.toFixed(1)} min)`);
   // Querzustellung: mittlerer Abtrag je mm Schnittweg der Hauptschicht ≤ Zustelltiefe × Querzustellung (+ 10 %)
   {
     const op = defaultRotOp('rotAdaptive', T1, 'alu'), M = ad.moves, A = ad.A;

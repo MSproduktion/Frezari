@@ -644,7 +644,8 @@ seiner Achse auf der Drehachse (A dreht um X), Rundmaterial im Futter links, fre
      gleichzeitig. Direkt nach dem Schruppen mit Schaftfräser und Aufmaß = **Vorschlichten** (mehrere Spiralen von
      außen nach innen, höchstens „je Durchgang“ tief; Umdrehungen ohne Material werden übersprungen), sonst mit
      Kugelfräser = **Schlichten**.
-  3. **Flanken** (Kugelfräser, `src/core/flank4.js`): schlichtet Schaufeln, Stege und Tragflächen ringsum. Das Teil wird in
+  3. **Flanken** (Kugelfräser, `src/core/flank4.js`; mit flachem Fräser kommt ein Hinweis – er steht schräg zur Fläche und
+     lässt Streifen stehen): schlichtet Schaufeln, Stege und Tragflächen ringsum. Das Teil wird in
      dichten Ringen geschnitten – **quer zur Achse** (lange Blätter wie Propeller) oder **auf Zylindern** (radiale
      Schaufeln wie Impeller); „Bahnen: automatisch“ wählt nach der Lage der Flächennormalen. Jeder Ring wird an seiner
      schärfsten Kante (Abströmkante) geöffnet, gleichmäßig abgetastet und abwechselnd hin und zurück gefahren; am

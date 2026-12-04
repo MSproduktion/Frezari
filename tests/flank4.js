@@ -167,6 +167,9 @@ if (pl) {
   const r3 = await computeRotOp(env, op3, T2, env.map);
   let xa = Infinity, xb = -Infinity; for (let o = 0; o < r3.moves.length; o += STRIDE) if (r3.moves[o] === MOVE.CUT) { xa = Math.min(xa, r3.moves[o + 1]); xb = Math.max(xb, r3.moves[o + 1]); }
   ok(xa > -102 && xb < -88 && r3.stats.count > 500, `rotFlank mit Bereich X −100 … −90: Bahnen von ${xa.toFixed(1)} bis ${xb.toFixed(1)}`);
+  // Flanken sind für Kugelfräser gerechnet: mit flachem Fräser ein Hinweis (sonst Streifen ohne Erklärung, 04.12.2026)
+  const Tf = Object.assign({}, T2, { type: 'flat', id: 'tf' }), r4 = await computeRotOp(env, op3, Tf, env.map);
+  ok(!r3.warnings.some(w => /für Kugelfräser/.test(w)) && r4.warnings.some(w => /für Kugelfräser/.test(w)), 'Flacher Fräser: Hinweis „für Kugelfräser gerechnet“, Kugel: keiner');
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

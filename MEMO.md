@@ -4,6 +4,38 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 
 ---
 
+
+## 04.12.2026 – 4-Achs: alle Werkzeuge prüfen, vor allem Flanken; Adaptiv-„Spitzen“ (Turbo_Wheelflat)
+Auftrag: Flanken-Bahn ungleichmäßig (Abstände, komische Überlappungen), alle 4-Achs-Werkzeuge prüfen und verbessern
+(sicher, sauber, effizient), Spitzen im Rohteil nach Adaptiv erklären/beheben. Teile: Turbo_Wheelflat.fwk, Impeller_Test.fwk.
+Werkzeuge im Scratchpad rot/: base.mjs (Projekt headless rechnen, Karten speichern), rest3.mjs (Rest mit 3D-Abstand zum
+Modell, erreichbar ja/nein mit ganzem Werkzeugkörper), restimg3.mjs (Bild abgewickelt x × θ, Farbe = Ursache).
+- Adaptiv-Rest (Projekt: T2 Ø3,175, Ausspannlänge 18): Hauptursache Spannmutter Ø16 – Kanalböden zwischen den Schaufeln
+  nicht erreichbar (bei x −10 hätte die Mutter nur 0,3 mm Luft über den Schaufelspitzen an der Rückscheibe), Hinweis kommt
+  richtig. Gegenprobe Ausspannlänge 30: Kanäle frei, erreichbarer Rest > 0,5 mm 676 → 365 mm³, Rest nur noch im engen Tal
+  vor der Rückscheibe (3,35 mm breit < Fräser + Aufmaß) und Stufen des flachen Fräsers auf der schrägen Nabe. Vor den
+  Vorderkanten Haut 0,25–0,5 mm (Aufmaß an Stirnflächen), vor der Nase die Planzugabe 0,5 („Rohteil rechts“). Kein
+  Bahnfehler gefunden. ABER: Flanken-Hinweis sagt „zu eng für den Schruppfräser: kleineren Fräser“ – Ursache ist meist die
+  Ausspannlänge → Text prüfen.
+- Prüfberichte (zwei Helfer, Skripte im Scratchpad audit_rot1/ und audit_rot2/), umgesetzt:
+  - Umfang: Deckel 20 Durchgänge weg (400) – Impeller Zustellung 0,5: 20 statt 49 Durchgänge, erster nahm ~15 mm (Last 3,4×).
+  - Gewinde quer am Zapfen: Gewindeende über der höchsten Modellstelle im Ring des Fräsers (Zapfen auf Welle: vorher
+    0,66 mm in die Welle, verifyRot prüft Gewinde nicht!). Kein Platz → Hinweis, keine Bahn. Test in rotgewinde.js.
+  - holdStep: senkrechtes Hochfahren als Verbindung (linkFeed ≥ 1500) – trägt nie etwas ab (simultan Turbo −15 %, Umfang −22…26 %).
+  - Umfang „Nur Nabe“: nach dem Drehen schnell bis über das Material (footTop + Abstand), dann eintauchen (Impeller 330 → 276 min).
+  - 3+1: weitere Tiefenstufe mit Abtrag < max(5 mm³, 0,2 % von Stufe 1) wird nicht angehängt (Turbo: 45 von 228 min Luft).
+  - Schruppen simultan: ohne eigenes stockRadial gilt stockAxial auch seitlich (vorher an steilen Flanken fast 0).
+  - Abstechen beginnt über dem höchsten Material in der Nut statt bei r0 + 0,5 (Impeller nach Schruppen 18,7 → 7,2 min).
+  - limitLoad zählt im Sicherheitshinweis nur Bewegungen, die wirklich schneller als der Schnittvorschub wären.
+- Flanken-Streifen (Bild des Nutzers, Turbo_Wheelflat): Projekt nutzt für „4-Achs Flanken“ einen FLACHEN Ø3,175. Die Bahn ist
+  für Kugel gerechnet (Mitte R über der Fläche); der flache steht schräg (Neigung + Ausweichwinkel) → Sägezahn. Gemessen
+  (rot/flankcov.mjs: Restdicke entlang der Normalen, echtes Werkzeugprofil, Sektor 0–45°): flach 19 % der berührten Punkte
+  > 0,06 mm, Kugel 9 %, flach mit Neigung 0: kaum besser. → Hinweis bei nicht-Kugel (rotjob), Test in flank4.js. Mit Kugel
+  bleibt: schmales Band am Nabenfuß (2 Bahnen überlappen, Ringe + Nabenbahnen) und ein Fleck an der Splitter-Vorderkante.
+- Offen aus den Berichten: map.heightfield kennt die Lücken G0/G1 nicht → Helix 4-Achs fräst vorgebohrte Löcher (34–41 %
+  Luft) und „Kernloch nicht gebohrt“ kommt bei Gewinde quer in Durchgangsbohrungen immer (nur Hinweis, sicher). Gewinde
+  axial: Anlauf 2 mm fest (13 % Luft). Bohrungen stur nach A sortiert. Außengewinde quer im vollen Rundmaterial ohne Hinweis.
+
 ## 03./04.12.2026 (Nacht) – Auftrag: Verfahrwege aller Werkzeuge prüfen (bis ca. 4 Uhr)
 
 Nutzerauftrag: Bedienung bleibt, aber Verfahrwege prüfen – wo unnötig kompliziert oder logisch falsch, verbessern; was

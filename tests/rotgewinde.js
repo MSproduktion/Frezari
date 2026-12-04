@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import { threadForm, threadPlan, rotThread, threadToolShape, threadRange, axialFaceFromTris, radialHoleFromTris, edgeNear } from '../src/core/rotthread.js';
 import { rotSetup, computeRotOp, defaultRotOp, verifyRot, isRotType, mapBefore, mapAfter } from '../src/core/rotjob.js';
-import { faceAxis, fitCircle2 } from '../src/core/rotary.js';
+import { faceAxis, fitCircle2, checkGouge, toolBodyParts } from '../src/core/rotary.js';
 import { defaultTool, toolProfile } from '../src/core/tools.js';
 import { STRIDE, MOVE } from '../src/core/toolpath.js';
 
@@ -248,9 +248,10 @@ const tmill = Object.assign(defaultTool('thread', 4.5), { id: 'tm', angle: 60, p
   const r = await computeRotOp(env, op, tmill, map);
   const M = cuts(r), th = M.filter(m => m.t === MOVE.THREAD);
   ok(r.moves.length > 0 && th.length > 100 && r.A.length === M.length && new Set(Array.from(r.A)).size === 2 && r.info.thread.holes === 2, `quer, zwei Zapfen: ${M.length} Bewegungen bei A ${[...new Set(Array.from(r.A))].join('° und ')}°`);
-  // Außengewinde M5 × 0,8: Fräser läuft außen herum, Schneide innen auf dem Kern-Ø (d3 = d − 1,2269 P)
+  // Außengewinde M5 × 0,8: Fräser läuft außen herum, Schneide innen auf dem Kern-Ø (d3 = d − 1,2269 P); unten endet es über
+  // dem Wellenmantel neben dem Zapfen (Z 4), oben läuft es eine Windung über die Stirn aus
   const d3 = 5 - 1.2269 * 0.8, t0 = th.filter(m => m.a === 0), rmin = Math.min(...t0.map(m => Math.hypot(m.x - (env.xPartR - hz.dx), m.y - hz.t))) - 2.25;
-  ok(near(rmin, d3 / 2, 0.02) && Math.min(...t0.map(m => m.z)) >= 3 - 0.01 && Math.max(...t0.map(m => m.z)) <= 9 + 1.5, `Zapfen 1: Schneide bis Kern-Ø ${(2 * rmin).toFixed(3)} (soll ${d3.toFixed(3)}), Höhe ${Math.min(...t0.map(m => m.z)).toFixed(2)} … ${Math.max(...t0.map(m => m.z)).toFixed(2)}`);
+  ok(near(rmin, d3 / 2, 0.02) && Math.min(...t0.map(m => m.z)) >= 4 - 0.01 && Math.max(...t0.map(m => m.z)) <= 9 + 1.7, `Zapfen 1: Schneide bis Kern-Ø ${(2 * rmin).toFixed(3)} (soll ${d3.toFixed(3)}), Höhe ${Math.min(...t0.map(m => m.z)).toFixed(2)} … ${Math.max(...t0.map(m => m.z)).toFixed(2)}`);
   // zweiter Zapfen: bei A 90° liegt er oben – Mitte bei Y 0
   // (Mitte nicht aus min/max: der Anfahrbogen von außen verschiebt sie – kleinster Abstand zur erwarteten Mitte)
   const t1 = th.filter(m => m.a === 90), cx = env.xPartR - hy.dx, cy = hy.t, rmin1 = Math.min(...t1.map(m => Math.hypot(m.x - cx, m.y - cy))) - 2.25;
@@ -260,6 +261,10 @@ const tmill = Object.assign(defaultTool('thread', 4.5), { id: 'tm', angle: 60, p
   ok(!low, 'Drehachse dreht nur auf Sicherheitshöhe');
   const v = verifyRot(env, [{ id: 'q', ver: 1, name: 'Gewinde quer', type: 'rotThread', tool: tmill, moves: r.moves, A: r.A, pre: 0 }]);
   ok(v.perOp[0].rapidIn === 0 && v.perOp[0].holder === 0 && !v.events.some(e => e.type === 'futter'), 'Prüfung: kein Eilgang im Material, Schaft/Mutter und Futter frei');
+  // Die Prüfung lässt Gewinde aus: hier gegen die Welle allein messen – ihr Mantel steht vorn/hinten am Zapfen höher (Z 4) als an
+  // der Seite (3,1); das Gewindeende muss über der höchsten Stelle liegen (vorher 0,66 mm in die Welle, Prüfbericht 04.12.)
+  { const pf = toolProfile(tmill), g = checkGouge(r.moves, r.A, place(cylinder([[0, 30, 4]])), pf, 0.01, 0.25, toolBodyParts(pf, tmill, 16));
+    ok(g.ok, `Zapfen auf der Welle: Gewinde fräst nicht in die Welle${g.ok ? '' : ` (bis ${g.worst.toFixed(3)} mm)`}`); }
   // Länge als Wert, Linksgewinde, mehrere Durchgänge: läuft durch
   const r2 = await computeRotOp(env, Object.assign({}, op, { qHoles: [hz], qLengthMode: 'value', qLength: 3, qPasses: 2, qHand: 'left' }), tmill, map);
   const z2 = cuts(r2).filter(m => m.t === MOVE.THREAD).map(m => m.z);

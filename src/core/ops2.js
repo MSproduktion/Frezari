@@ -211,16 +211,33 @@ export function opThread(ctx, op, tool, Sin, cb) {
     // Sackloch: Gewinde endet ein Achtel der Steigung über dem Grund (Anfahrbogen darf nicht tiefer)
     // (Zapfen: Gewindeende vor der Schulter, sonst fräst der Fräser in die Fläche darunter)
     const through = holeThrough(ctx, hh);
-    const floor = through ? -Infinity : hh.zmin + P / 8;
+    // Zapfen: die Schulter ist nicht immer eben (Zapfen auf einer Welle – vorn und hinten steht die Welle höher als an der
+    // Seite): Gewindeende über der höchsten Modellstelle im Ring, den der Fräser überstreicht
+    let shoulder = hh.zmin; const rawK = [];
+    if (!internal && ctx.Hc) {
+      const h = g.h, ri = hh.r + 0.75 * h + 0.05, ro = hh.r + 2 * Rt + 0.2;
+      const i0 = Math.max(0, Math.floor((hh.cx - ro - g.x0) / h)), i1 = Math.min(g.nx - 1, Math.ceil((hh.cx + ro - g.x0) / h));
+      const j0 = Math.max(0, Math.floor((hh.cy - ro - g.y0) / h)), j1 = Math.min(g.ny - 1, Math.ceil((hh.cy + ro - g.y0) / h));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const d = Math.hypot(g.x0 + (i + 0.5) * h - hh.cx, g.y0 + (j + 0.5) * h - hh.cy);
+        if (d >= ri && d <= ro && ctx.Hc[j * g.nx + i] > shoulder) shoulder = ctx.Hc[j * g.nx + i];
+        if (d >= ri && d <= ro && Sin) rawK.push(j * g.nx + i);
+      }
+    }
+    const floor = through ? -Infinity : shoulder + P / 8;
+    if (!internal && ztop - floor < P) { warnings.push(`Zapfen bei X${fmt(hh.cx)} Y${fmt(hh.cy)}: neben dem Zapfen steht das Modell zu hoch – kein Platz für das Gewinde.`); continue; }
     let L = op.lengthMode === 'value' ? Math.max(P, +op.length || P) : Math.max(P, hh.zmax - hh.zmin - Math.max(0, +op.topOffset || 0));
     if (ztop - L < floor) L = ztop - floor;
     const zbot = ztop - L;
+    let rawN = 0; for (const k of rawK) if (Sin[k] > Math.max(ctx.Hc[k], zbot) + 0.5) rawN++;
     const dir = internal ? (climb ? 1 : -1) : (climb ? -1 : 1);          // +1 = gegen Uhrzeigersinn (G3)
     const up = (right ? 1 : -1) * dir;                                     // +1 = Z steigt
     // Kernloch vorhanden? (Material über dem Gewindegrund in der Mitte)
     if (internal) {
       const mt = materialTop(Sin, ctx.Hc, g, hh.cx, hh.cy, Math.max(0.05, Rt * 0.5));
       if (mt > zbot + 0.3) warnings.push(`Kernloch bei X${fmt(hh.cx)} Y${fmt(hh.cy)} ist noch nicht gebohrt – zuerst eine Bohr-Operation anlegen.`);
+    } else if (rawN > 0.25 * rawK.length) {   // Rohteil im Raster ist grob: erst, wenn ein Viertel des Rings 0,5 mm über Modell bzw. Gewindeende steht
+      warnings.push(`Rund um den Zapfen bei X${fmt(hh.cx)} Y${fmt(hh.cy)} steht noch Rohmaterial – zuerst schruppen.`);
     }
     // Abschnitte (mehrzahniger Fräser kürzer als Gewinde)
     let sections = [[zbot, ztop]];

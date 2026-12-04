@@ -530,6 +530,7 @@ export async function roughIndexed(env, op, tool, prof, computeOperation, Grid, 
     const sop = Object.assign({}, op, { retract: safeZ - r0, type: 'adaptive', finish: false, rough: true, noTopBand: true, topMode: 'stock', bottomMode: 'value', bottom: op.zBottom != null ? Math.max(+op.zBottom, -Math.max(0, +op.sideDepth || 0)) : -Math.max(0, +op.sideDepth || 0),
       boundary: { shapes: [{ type: 'rect', mode: 'include', x0: xL, y0: -r0 - gm, x1: xRgt != null ? xRgt : xR + gm, y1: r0 + gm }], faces: [], facesEx: [], containment: 'inside', offset: 0, inner: true, outer: true } });
     // Tiefenstufen: nach jeder Stufe Rohteil neu, solange die Mutter-Grenze etwas zurückgehalten hat
+    let dv0 = 0;
     for (let band = 0; op.rough !== false && band < 8; band++) {
       cb.progress?.((si + band / 8) / angles.length, `Seite ${si + 1}/${angles.length} (A ${aDeg}°)`);
       const Sin = map.heightfield(grid, a);
@@ -538,11 +539,15 @@ export async function roughIndexed(env, op, tool, prof, computeOperation, Grid, 
       for (const w of res.warnings || []) if (!warnings.includes(w) && !/Kein Material im Bereich/.test(w)) warnings.push(w);
       const m = res.moves;
       if (!m.length) break;
-      const v0 = map.volume();
-      const from = append(m);
+      const v0 = map.volume(), n0 = out.length, last0 = last, keep = band > 0 ? [map.R.slice(), map.G0.slice(), map.G1.slice()] : null;
+      const from = append(m), dv = v0 - map.volume();
+      // weitere Stufe, die fast nichts mehr abträgt (die Mutter-Grenze hält dort weiter zurück): nicht anhängen –
+      // sonst fuhr dieselbe Bahn noch einmal durch Luft (Turbo: 45 von 228 min)
+      if (keep && dv < Math.max(5, 0.002 * dv0)) { out.length = n0; outA.length = n0 / STRIDE; map.R.set(keep[0]); map.G0.set(keep[1]); map.G1.set(keep[2]); map.dirty.fill(1); last = last0; break; }
+      if (band === 0) dv0 = dv;
       parts.push({ angle: aDeg, band, from, to: out.length / STRIDE, time: res.stats?.timeMin || 0 });
       if (limited) holderLimited = true;
-      if (!limited || v0 - map.volume() < 1) break;
+      if (!limited || dv < 1) break;
     }
     // Schlichtrunde je Seite (seit 14.11.2026): Wände und ebene Böden auf Fertigmaß, Bahnen exakt am Modell gerechnet
     // (das Schruppen arbeitet im Raster der Einrichtung, z. B. 0,2 mm – Maße weichen dort bis etwa eine Zelle ab).
@@ -617,11 +622,11 @@ export function finishRadial(env, op, prof, cb = {}) {
   // zusätzliche Umdrehungen.
   let restMax = 0;
   if (map) for (let k = 0; k < N; k += 7) if (Z[k] > NEG / 2 && isHub(k)) restMax = Math.max(restMax, map.columnTop(xOf(k), 0, k * dA) - (Z[k] + allow));
-  const sd = Math.max(0.05, +op.stepdown || Infinity), nPass = Math.max(1, Math.min(20, Math.ceil(restMax / sd - 1e-9)));
+  const sd = Math.max(0.05, +op.stepdown || Infinity), nPass = Math.max(1, Math.min(400, Math.ceil(restMax / sd - 1e-9)));   // Deckel nur gegen Unsinn: bei 20 nahm der erste Durchgang sonst den ganzen Überschuss (15 mm statt 0,5)
   let chTop = -Infinity; for (let i = 0; i <= 50; i++) chTop = Math.max(chTop, chZ(xa + (xb - xa) * i / 50));
   const moves = [], A = [], safeZ = Math.max(r0 + Math.max(0.5, +op.retract || 5), chTop);
   const push = (t, x, y, z, f, a) => { moves.push(t, x, y, z, f); A.push(a); };
-  const feed = +op.feed || 800, plunge = +op.plunge || 200;
+  const feed = +op.feed || 800, plunge = +op.plunge || 200, upFeed = Math.max(feed, +op.linkFeed || 1500);
   // Schaft und Spannmutter gegen das Rohteil (nicht nur gegen das Modell): eigene Karte, nach jedem Durchgang nachgeführt.
   // Wo sie anstoßen würden, bleibt der Fräser höher (Rest bleibt stehen, Hinweis).
   const work = map ? map.clone() : null, body = parts.slice(1), zFree = r0 - Math.min(...body.map(b => b.lift));
@@ -653,8 +658,10 @@ export function finishRadial(env, op, prof, cb = {}) {
         let top = Math.max(pz, z);
         for (let q = kp + 1; q < k; q++) { if (Z[q] > top) top = Z[q]; if (work) { const t = work.columnTop(xOf(q), 0, q * dA); if (t > top) top = t; } }
         const zh = Math.min(safeZ, top + clr), n0 = moves.length - STRIDE;
-        push(MOVE.CUT, moves[n0 + 1], 0, zh, feed, A[A.length - 1]);
+        push(MOVE.LINK, moves[n0 + 1], 0, zh, upFeed, A[A.length - 1]);   // senkrecht hoch trägt nichts ab
         push(MOVE.CUT, x, 0, zh, feed, a);
+        const zr = work ? Math.max(z, work.footTop(x, 0, a, prof.R + 0.2)) + clr : zh;   // wie beim Einstieg: schnell bis über das Material
+        if (zr < zh - 0.05) push(MOVE.LINK, x, 0, zr, upFeed, a);
         push(MOVE.PLUNGE, x, 0, z, plunge, a);
         hops++; pz = z; kp = k; continue;
       }
@@ -667,7 +674,7 @@ export function finishRadial(env, op, prof, cb = {}) {
         if (zr < safeZ) push(MOVE.RAPID, x, 0, zr, 0, a);
         push(MOVE.PLUNGE, x, 0, z, plunge, a); started = true; pz = z; continue;
       }
-      holdStep(push, moves, A, x, 0, z, a, pz, feed);
+      holdStep(push, moves, A, x, 0, z, a, pz, feed, upFeed);
       pz = z;
     }
     if (started) { const n = moves.length - STRIDE; push(MOVE.RAPID, moves[n + 1], 0, safeZ, 0, A[A.length - 1]); }
@@ -683,9 +690,10 @@ export function finishRadial(env, op, prof, cb = {}) {
 // (z. B. Nabe -> Schaufel). Die gerade Verbindung würde dann durch die Flanke schneiden. Deshalb: steigt die Höhe, erst
 // am alten Winkel hochfahren und dann drehen; fällt sie, erst auf der alten Höhe drehen und dann hinunter. Sicher,
 // solange der Drehschritt am Werkzeug klein gegen den Fräser-Ø ist (das Absenken berücksichtigt den ganzen Fräserkreis).
-function holdStep(push, moves, A, x, y, z, a, pz, feed, thr = 0.02) {
+// Das senkrechte Hochfahren trägt nichts ab (der Fräser räumt nur den eigenen Platz): als Verbindung mit upFeed.
+function holdStep(push, moves, A, x, y, z, a, pz, feed, upFeed = feed, thr = 0.02) {
   const n = moves.length - STRIDE, px = moves[n + 1], py = moves[n + 2], pa = A[A.length - 1];
-  if (z > pz + thr) { push(MOVE.CUT, px, py, z, feed, pa); push(MOVE.CUT, x, y, z, feed, a); }
+  if (z > pz + thr) { push(upFeed > feed ? MOVE.LINK : MOVE.CUT, px, py, z, upFeed, pa); push(MOVE.CUT, x, y, z, feed, a); }
   else if (z < pz - thr) { push(MOVE.CUT, x, y, pz, feed, a); push(MOVE.CUT, x, y, z, feed, a); }
   else push(MOVE.CUT, x, y, z, feed, a);
 }
@@ -1096,7 +1104,10 @@ export function parting(env, op, prof) {
   const step = Math.max(0.05, Math.min(+op.stepdown || 0.5, prof.flute)), dA = 2;
   const feed = +op.feed || 300, plunge = +op.plunge || 150, safeZ = Math.max(r0 + Math.max(0.5, +op.retract || 5), byChuck ? zBody : -Infinity);
   const mv = new Moves();
-  const zStart = r0 + 0.5;
+  // erst knapp über dem höchsten Material in der Nut beginnen (nach dem Schruppen steht dort oft viel weniger als r0)
+  let rTop = r0;
+  if (map) { rTop = 0; const i0 = Math.max(0, Math.floor((xc - R - map.x0) / map.dx)), i1 = Math.min(map.nx - 1, Math.floor((xc + R - map.x0) / map.dx)); for (let i = i0; i <= i1; i++) for (let j = 0; j < map.nth; j++) rTop = Math.max(rTop, map.R[i * map.nth + j]); rTop = Math.min(r0, rTop); }
+  const zStart = rTop + 0.5;
   // am Futter gar nicht bis ins Material: keine Bahn (sonst Eilgang hinunter und Schnitt in der Luft), nur der Hinweis
   if (zEnd >= zStart - 1e-9) return { moves: new Float64Array(0), A: new Float64Array(0), warnings, x: xc, zEnd };
   mv.push(MOVE.RAPID, xc, 0, safeZ, 0, 0);
@@ -1172,7 +1183,7 @@ export function limitLoad(map, moves, A, prof, qMax, { chunk = 0.3, fMin = 0.05,
       if (fast && c[1] > touch) {
         // schnelle Bewegung durch Material: mit Schnittvorschub (Eilgang wird zur Verbindung)
         if (t === MOVE.RAPID) { tc = MOVE.LINK; fc = fCut; } else fc = Math.min(f, fCut);
-        any = true; st.slowed++; st.slowedLen += c[2];
+        any = true; if (t === MOVE.RAPID || f > fCut) { st.slowed++; st.slowedLen += c[2]; }
       }
       const need = qMax > 0 && fc > 0 && tc !== MOVE.PLUNGE && tc !== MOVE.RAPID && c[2] > 1e-3 && c[1] > 1e-9 ? qMax * c[2] / (c[1] * fc) : 1;
       if (need < 0.87) { any = true; if (need < st.worst) st.worst = need; fc = Math.max(fMin, Math.floor(need * 20) / 20) * fc; }
@@ -1388,7 +1399,9 @@ export function roughRotary(env, op, prof, cb = {}) {
   if (!(xb > xa)) return { moves: new Float64Array(0), A: new Float64Array(0), warnings: ['Bereich schmaler als der Fräser – nichts zu fräsen.'], layers: 0 };
   let rOut = 0; for (let i = 0; i < pos.length; i += 3) rOut = Math.max(rOut, Math.hypot(pos[i + 1], pos[i + 2]));
   // seitliches Aufmaß: beim Absenken gegen das Modell ein um das Aufmaß dickerer Fräser
-  const dropParts = +op.stockRadial > 0 ? [{ prof: grownProf(prof, +op.stockRadial), lift: 0 }, ...parts.slice(1)] : parts;
+  // (ohne eigenen Wert gilt das eingestellte Aufmaß auch seitlich – sonst blieb an steilen Flanken fast nichts stehen)
+  const srL = op.stockRadial != null && op.stockRadial !== '' ? +op.stockRadial : Math.max(0, +op.stockAxial || 0);
+  const dropParts = srL > 0 ? [{ prof: grownProf(prof, srL), lift: 0 }, ...parts.slice(1)] : parts;
   const dqx = new ToolBody(pos, dropParts);
   // exaktes Absenken (Modell, mit Schaft und Mutter) je Winkel über ToolBody (mit gecachten gedrehten Dreiecken)
   const drops = (angles, xsOf, label, f0, f1) => {
@@ -1510,7 +1523,7 @@ export function roughRotary(env, op, prof, cb = {}) {
               for (let i = 0; i <= q1 - q; i++) {
                 const t = fwd ? q + i : q1 - i, zj = P[t][1] + j * sd;
                 if (i === 0 && j < m) push(MOVE.PLUNGE, P[t][0], 0, zj, plunge, P[t][2]);
-                else holdStep(push, moves, A, P[t][0], 0, zj, P[t][2], pz, feed);
+                else holdStep(push, moves, A, P[t][0], 0, zj, P[t][2], pz, feed, linkFeed);
                 pz = zj;
               }
             }
@@ -1519,7 +1532,7 @@ export function roughRotary(env, op, prof, cb = {}) {
           }
         }
         const air = !hit[q] && !hit[q - 1], m0 = moves.length;
-        holdStep(push, moves, A, P[q][0], 0, P[q][1], P[q][2], pz, feed); pz = P[q][1];
+        holdStep(push, moves, A, P[q][0], 0, P[q][1], P[q][2], pz, feed, linkFeed); pz = P[q][1];
         if (air) for (let o = m0; o < moves.length; o += STRIDE) { moves[o] = MOVE.LINK; moves[o + 4] = linkFeed; }
       }
       k = e + 2;
@@ -1559,7 +1572,7 @@ export function roughRotary(env, op, prof, cb = {}) {
       const l = last();
       const first = P.findIndex(p => p[3]);
       if (l && first >= 0 && Math.abs(P[first][0] - l[0]) < 2 * px && Math.abs(P[first][2] - l[3]) <= m * dAg + 1e-6 && l[2] < safeZ && turnFree(P[first][0], Math.max(l[2], P[first][1]), l[3], P[first][2])) {
-        holdStep(push, moves, A, P[first][0], 0, P[first][1], P[first][2], l[2], feed);
+        holdStep(push, moves, A, P[first][0], 0, P[first][1], P[first][2], l[2], feed, linkFeed);
         runPoints(P.slice(first), Math.ceil(5 / px), true, dk);
       } else runPoints(P, Math.ceil(5 / px), false, dk);
       dir ^= 1;

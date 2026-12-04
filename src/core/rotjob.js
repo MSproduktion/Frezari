@@ -193,6 +193,9 @@ export async function computeRotOp(env, op, tool, map, cb = {}) {
     else if (root) fop = Object.assign({}, op, { flankCap: false });
     else if (!(rTop > rBot) && (op.flankMode === 'radius' || (op.flankMode !== 'plane' && !ar))) return { moves: new Float64Array(0), A: new Float64Array(0), warnings: ['Keine Flanken gefunden (kein Bereich mit getrennten Schaufeln/Stegen).'], stats: { timeMin: 0, count: 0 }, calcMs: Date.now() - t0 };
     res = finishFlanks(e, Object.assign({}, fop, { rTop, rBot }), prof, cb);
+    // Die Flanken sind für Kugelfräser gerechnet (Kugelmitte im Abstand R über der Fläche). Ein flacher Fräser steht dabei
+    // schräg zur Fläche und lässt Sägezahn-Streifen stehen (Turbo, Ø3,175 flach: 19 % der berührten Flankenpunkte > 0,06 mm, Kugel 9 %)
+    if (tool.type !== 'ball') res.warnings.unshift('Flanken sind für Kugelfräser gerechnet: Mit diesem Fräser bleiben auf den Flanken Streifen stehen (der Fräser steht schräg zur Fläche). Für saubere Flanken einen Kugelfräser wählen.');
     res.range = res.mode === 'radius' ? [rTop, rBot] : null;
     const raw = rawOver(map, res.skipPts, 2), at = (o) => `bis ${fmtMM(o.max)} mm dick, X ${fmtMM(o.x0)} … ${fmtMM(o.x1)}`;
     if (raw.un.n) res.warnings.push(`Davon ${raw.un.n} Punkte, weil dort noch das unbearbeitete Rohteil steht (${at(raw.un)}): Die Spannmutter käme nicht hin. Vorher schruppen (Schruppen 3+1 oder Adaptiv 4-Achs) – oder, wenn das Teil schon geschruppt ist, „Ausgangszustand: Teil ist schon geschruppt“ wählen.`);
