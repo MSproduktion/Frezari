@@ -7,7 +7,9 @@ import { toolProfile, flatProf } from '../core/tools.js';
 import { MeshQuery, cellEdgeOk } from '../core/finish.js';
 import { STRIDE, MOVE } from '../core/toolpath.js';
 import { rotSetup, computeRotOp, mapAfter, verifyRot, chainKey, mapBefore } from '../core/rotjob.js';
-import { radMapMesh, radMapGrid } from '../core/rotary.js';
+import { radMapMesh, radMapGrid, setRadPar, withGaps } from '../core/rotary.js';
+import { makeRadPar, radParAvailable } from '../core/radpar.js';
+import { radColumns, radChunkMesh, changedChunks, chunkCount } from '../core/radmesh.js';
 import { chamferAllowance, chamferEdgeList } from '../core/chamfer.js';
 import { makePool, poolSize } from '../core/pool.js';
 import { kern } from '../core/kern.js';
@@ -23,6 +25,13 @@ let pool = null;
 function getPool() {
   if (!pool) pool = makePool(() => new Worker(new URL('./pool-worker.js', import.meta.url), { type: 'module' }), POOL_SIZE);
   return pool;
+}
+// 4-Achs-Rohteilkarte: Abfahren auf alle Kerne verteilt (gemeinsamer Speicher; ohne ihn der Reihe nach wie bisher)
+let radPar = null;
+function ensureRadPar() {
+  if (radPar && radPar.threads === POOL_SIZE + 1) return;
+  radPar?.terminate(); radPar = null; setRadPar(null);
+  if (radParAvailable() && POOL_SIZE > 1) { radPar = makeRadPar(() => new Worker(new URL('./rad-worker.js', import.meta.url), { type: 'module' }), POOL_SIZE); radPar.warm(); setRadPar(radPar); }
 }
 function solveAdaptive(tasks, params, onDone) { return getPool().map('adaptive', {}, params, tasks, onDone); }
 
@@ -277,6 +286,8 @@ let rot = null;   // { env, cache }
 function doRotSetup(m) {
   if (m.dec) globalThis.FW_DEC = m.dec;
   const t0 = Date.now();
+  if (m.poolSize !== undefined) { const want = poolSize(m.poolSize, self.navigator?.hardwareConcurrency); if (want !== POOL_SIZE) { pool?.close(); pool = null; POOL_SIZE = want; } }
+  ensureRadPar();   // vor rotSetup: die Karte entsteht dann im gemeinsamen Speicher
   const env = rotSetup(m.pos, m.rot);
   env.machine = m.machine || { rapidFeed: 3000 }; env.solveAdaptive = solveAdaptive;
   rot = { env, cache: new Map(), id: m.id }; rsim = null; clearTimeout(pfTimer);
@@ -290,12 +301,55 @@ async function doRotCompute(m) {
   const res = await computeRotOp(rot.env, op, tool, map, { progress: (f, text) => post({ cmd: 'progress', jobId, f, text }) });
   post({ cmd: 'done', jobId, moves: res.moves, A: res.A, warnings: res.warnings, stats: res.stats, info: res.info, calcMs: res.calcMs }, [res.moves.buffer, res.A.buffer]);
 }
-function doRotVerify(m) {
+// Bild des 4-Achs-Rohteils als Abschnitte (radmesh.js): nur Abschnitte, die sich seit dem letzten Bild geändert haben.
+// disp: { ver, f, C } – zuletzt gesendeter Stand; have: Stand, den die Anzeige hat (sonst alles neu)
+const simDr = (C) => Math.max(0.05, Math.min(C.dx, C.r0 * C.dth));
+// xr: X-Bereich, in dem sich die Karte seit disp geändert hat (null: unbekannt, alles prüfen)
+// Abschnitte werden auf die Hilfs-Worker des 4-Achs-Pools verteilt (Spalten im gemeinsamen Speicher); ohne Pool hier.
+const SABC = globalThis.SharedArrayBuffer;
+// Spaltenfelder wiederverwenden (sonst beim Abspielen ~10 neue gemeinsame Speicher je Sekunde)
+const colPool = [];
+const shMk = (T, n) => { const i = colPool.findIndex((a) => a.constructor === T && a.length === Math.max(1, n)); return i >= 0 ? colPool.splice(i, 1)[0] : new T(new SABC(T.BYTES_PER_ELEMENT * Math.max(1, n))); };
+const recycle = (C) => { if (!C) return; for (const a of [C.R, C.GN, C.GA]) if (a && a.buffer instanceof SABC) colPool.push(a); while (colPool.length > 6) colPool.shift(); };
+async function meshChunks(map, f, disp, have, xr = null) {
+  const reset = !disp || disp.f !== f || have !== disp.ver;
+  const C = radColumns(map, f, f, reset ? null : disp.C, reset ? null : xr, radPar ? shMk : undefined), n = chunkCount(C);
+  const list = reset ? Array.from({ length: n }, (_, c) => c) : changedChunks(C, disp.C);
+  const ver = (disp?.ver || 0) + 1, out = { disp: { ver, f, C } };
+  const chunks = await buildChunks(C, list, simDr(C)), tr = [];
+  if (disp && disp.C !== C) recycle(disp.C);   // alter Stand wird nicht mehr gebraucht (die Hilfs-Worker sind fertig)
+  for (const g of chunks) tr.push(g.pos.buffer, g.nrm.buffer, g.idx.buffer);
+  out.msg = { chunks, reset, n, f, ver }; out.tr = tr;
+  return out;
+}
+async function buildChunks(C, list, dr) {
+  const one = (c) => { const g = radChunkMesh(C, c, dr); return { c, pos: g.pos, nrm: g.nrm, idx: g.idx }; };
+  const P = radPar;
+  if (!P || list.length < 3 || !(C.R.buffer instanceof SABC)) return list.map(one);
+  // reihum verteilen (benachbarte Abschnitte kosten ähnlich viel); Teil 0 baut dieser Faden selbst
+  const k = Math.min(P.threads, list.length), parts = Array.from({ length: k }, () => []);
+  list.forEach((c, i) => parts[i % k].push(c));
+  const Cm = Object.assign({}, C);
+  const asks = parts.slice(1).map((p, i) => P.ask(i, { cmd: 'mesh', C: Cm, list: p, dr }).then((d) => d.chunks, () => p.map(one)));   // Fehler: selbst bauen
+  const mine = parts[0].map(one);
+  return mine.concat(...(await Promise.all(asks)));
+}
+async function doRotVerify(m) {
   if (!rot) throw new Error('4-Achs-Einrichtung fehlt.');
   const { chain, jobId } = m;
   const r = verifyRot(rot.env, chain, { progress: (f, text) => post({ cmd: 'progress', jobId, f, text }) });
-  const gr = radMapGrid(r.map, 1, 1);   // volles Raster (Anzeige wie die Simulation)
-  post({ cmd: 'verified', jobId, result: { rotary: true, events: r.events, perOp: r.perOp, gouge: r.gouge, gougeMax: r.gougeMax, stockGrid: gr } }, [gr.R.buffer, gr.xs.buffer]);
+  // Endzustand im Bild wie die Simulation (bis zu 4 Lücken je Strahl); die Prüfung selbst bleibt unverändert.
+  // Hat die Simulation dieselben Bahnen schon bis zum Ende gerechnet, deren Endstand nehmen.
+  let disp = null;
+  const last = rsim && rsim.rot === rot && rsim.key === simKey(chain) ? rsim.snaps[rsim.snaps.length - 1] : null;
+  if (last && last.g >= rsim.total) disp = last.map;
+  else {
+    post({ cmd: 'progress', jobId, f: 0.99, text: 'Endstand fürs Bild …' });
+    disp = withGaps(rot.env.map);
+    for (const c of chain) { disp = c.pre != null ? mapBefore(rot.env, disp, c) : disp; if (c.moves.length) disp.run(c.moves, c.A, toolProfile(c.tool)); }
+  }
+  const mc = await meshChunks(disp, m.f || 2, null, -1);
+  post({ cmd: 'verified', jobId, result: { rotary: true, events: r.events, perOp: r.perOp, gouge: r.gouge, gougeMax: r.gougeMax, stockChunks: mc.msg } }, mc.tr);
 }
 // Rohteil nach den Operationen als Netz (für die Simulation: Stand am Anfang einer Operation)
 function doRotStock(m) {
@@ -317,15 +371,16 @@ function doRotSimInit(m) {
   const key = simKey(m.chain);
   if (rsim && rsim.rot === rot && rsim.key === key) { rsim.chain = m.chain; restoreSnap(rsim, rsim.snaps[0]); rsim.quiet = false; prefetchSoon(); return; }   // gleiche Bahnen: Haltepunkte behalten
   const off = [0]; for (const c of m.chain) off.push(off[off.length - 1] + c.A.length);
-  const map = mapBefore(rot.env, rot.env.map.clone(), m.chain[0] || {}), total = off[off.length - 1];
-  const K = Math.max(4, Math.min(30, Math.floor(200e6 / (map.R.byteLength * 3))));   // höchstens ~200 MB Haltepunkte
+  // Anzeige mit bis zu 4 Lücken je Strahl (withGaps): 3+1 von mehreren Seiten schneidet oft zwei Taschen auf einem Strahl
+  const map = withGaps(mapBefore(rot.env, rot.env.map.clone(), m.chain[0] || {})), total = off[off.length - 1];
+  const K = Math.max(4, Math.min(30, Math.floor(200e6 / (map.R.byteLength * 3 + map.GX.byteLength))));   // höchstens ~200 MB Haltepunkte
   rsim = { rot, key, chain: m.chain, off, total, step: Math.max(2000, Math.ceil(total / K)), seg: 0, mi: 0, map, snaps: [{ g: 0, seg: 0, mi: 0, map: map.clone() }], pf: null, quiet: false };
   prefetchSoon();
 }
 // Anfang einer Operation, die mit schon geschrupptem Teil rechnet: Rohteil auf Modell + Aufmaß zuschneiden
 function enterSeg(s, st) { const c = s.chain[st.seg]; if (c && c.pre != null) st.map = mapBefore(s.rot.env, st.map, c); }
 const gOf = (s, seg, mi) => s.off[Math.min(seg, s.chain.length)] + (seg < s.chain.length ? mi : 0);
-function restoreSnap(st, sn) { st.map = sn.map.clone(); st.seg = sn.seg; st.mi = sn.mi; }
+function restoreSnap(st, sn) { st.map = sn.map.clone(); st.seg = sn.seg; st.mi = sn.mi; st.xr = null; }
 // Haltepunkt (g) mit Rohteil-Kopie einsortieren, falls noch keiner da ist
 function addSnap(s, st) {
   const g = gOf(s, st.seg, st.mi), sn = s.snaps;
@@ -339,13 +394,23 @@ function advance(s, st, g, ms) {
   const { chain } = s, t0 = performance.now();
   while (st.seg < chain.length && gOf(s, st.seg, st.mi) < g && performance.now() - t0 < ms) {
     const c = chain[st.seg], n = c.A.length, gs = s.off[st.seg];
-    if (st.mi >= n) { st.seg++; st.mi = 0; enterSeg(s, st); if (isSnapAt(s, st)) addSnap(s, st); continue; }
+    if (st.mi >= n) { st.seg++; st.mi = 0; enterSeg(s, st); if (st === s) st.xr = null; if (isSnapAt(s, st)) addSnap(s, st); continue; }
     const nextSnap = (Math.floor((gs + st.mi) / s.step) + 1) * s.step - gs;
-    const end = Math.min(n, g - gs, nextSnap, st.mi + 300);
+    // Stückgröße nach gemessenem Tempo, damit die Zeitscheibe gefüllt wird (jeder Aufruf kostet Verteil-Aufwand)
+    const left = ms - (performance.now() - t0), chunk = Math.max(300, Math.min(50000, Math.round((s.rate || 20) * left)));
+    const end = Math.min(n, g - gs, nextSnap, st.mi + chunk), tr = performance.now();
     const k0 = Math.max(0, st.mi - 1), start = [c.moves[k0 * STRIDE + 1], c.moves[k0 * STRIDE + 2], c.moves[k0 * STRIDE + 3], c.A[k0]];
-    st.map.run(c.moves.subarray(st.mi * STRIDE, end * STRIDE), c.A.subarray(st.mi, end), toolProfile(c.tool), start);
+    const prof = toolProfile(c.tool);
+    st.map.run(c.moves.subarray(st.mi * STRIDE, end * STRIDE), c.A.subarray(st.mi, end), prof, start);
+    if (st === s && st.xr) {
+      // geänderter X-Bereich fürs Bild: Fräserstellungen ± Radius (die Karte trägt nur die Schneide ab)
+      let xa = start[0], xb = start[0];
+      for (let o = st.mi * STRIDE; o < end * STRIDE; o += STRIDE) { const x = c.moves[o + 1]; if (x < xa) xa = x; if (x > xb) xb = x; }
+      if (xa - prof.R < st.xr[0]) st.xr[0] = xa - prof.R; if (xb + prof.R > st.xr[1]) st.xr[1] = xb + prof.R;
+    }
+    const dt = performance.now() - tr; if (dt > 2) s.rate = 0.7 * (s.rate || 20) + 0.3 * (end - st.mi) / dt;   // Bewegungen je ms
     st.mi = end;
-    if (st.mi >= n) { st.seg++; st.mi = 0; enterSeg(s, st); }
+    if (st.mi >= n) { st.seg++; st.mi = 0; enterSeg(s, st); if (st === s) st.xr = null; }
     if (isSnapAt(s, st)) addSnap(s, st);
   }
 }
@@ -363,7 +428,7 @@ function prefetchStep(s) {
   advance(s, s.pf, s.total, 40);
   prefetchSoon(0);
 }
-function doRotSimTo(m) {
+async function doRotSimTo(m) {
   if (!rot || !rsim) return;
   clearTimeout(pfTimer);
   const s = rsim, g = gOf(s, Math.min(m.seg, s.chain.length), m.mi), cur = gOf(s, s.seg, s.mi);
@@ -373,13 +438,18 @@ function doRotSimTo(m) {
   // Sprung (Regler, Anfang/Ende): bis zum Ziel kein Zwischenstand – beim Abspielen dagegen laufend zeigen
   if (m.jump || g < cur) s.quiet = g - gOf(s, s.seg, s.mi) > 300;
   // je Anfrage ~25 ms abtragen (beim Nachrechnen ohne Bild 60 ms), dann antworten – die Anzeige fragt gleich wieder
-  advance(s, s, g, s.quiet ? 60 : 25);
+  // beim Abspielen etwa so lange abtragen wie das letzte Bild gedauert hat (sonst kommt die Wiedergabe bei hohem Tempo nicht mit)
+  advance(s, s, g, s.quiet ? 60 : Math.max(25, Math.min(120, s.meshMs || 0)));
   const now = gOf(s, s.seg, s.mi), behind = now < g;
   if (!behind) s.quiet = false;
   if (s.quiet) post({ cmd: 'rotSimMesh', reqId: m.reqId, grid: null, behind: true, left: g - now });
   else {
-    const gr = radMapGrid(s.map, m.fi || 4, m.fj || 4);
-    post({ cmd: 'rotSimMesh', reqId: m.reqId, grid: gr, rseg: s.seg, rmi: s.mi, behind }, [gr.R.buffer, gr.xs.buffer]);
+    const tm = performance.now(), xr = s.xr;
+    s.xr = [Infinity, -Infinity];   // ab jetzt geänderten Bereich sammeln
+    const mc = await meshChunks(s.map, m.f || 2, s.disp, m.have, xr);
+    s.disp = mc.disp;
+    s.meshMs = performance.now() - tm;
+    post({ cmd: 'rotSimMesh', reqId: m.reqId, mesh: mc.msg, rseg: s.seg, rmi: s.mi, behind }, mc.tr);
   }
   prefetchSoon();
 }
@@ -390,10 +460,10 @@ self.onmessage = async (e) => {
   try {
     if (m.cmd === 'rotSetup') doRotSetup(m);
     else if (m.cmd === 'rotCompute') await doRotCompute(m);
-    else if (m.cmd === 'rotVerify') doRotVerify(m);
+    else if (m.cmd === 'rotVerify') await doRotVerify(m);
     else if (m.cmd === 'rotStock') doRotStock(m);
     else if (m.cmd === 'rotSimInit') doRotSimInit(m);
-    else if (m.cmd === 'rotSimTo') doRotSimTo(m);
+    else if (m.cmd === 'rotSimTo') await doRotSimTo(m);
     else if (m.cmd === 'setup') doSetup(m);
     else if (m.cmd === 'compute') await doCompute(m);
     else if (m.cmd === 'bodies') doBodies(m);

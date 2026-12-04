@@ -92,9 +92,10 @@ export class RotSimPlayer extends SimPlayer {
       if (msg.reqId !== reqId) return;
       this._pending = false; w.onRotSim = prev;
       // Sprung: Der Rechner rechnet vom nächsten Haltepunkt aus nach und schickt erst den Stand am Ziel (bis dahin bleibt das Bild)
-      if (msg.grid) {
+      if (msg.mesh) {
         this._reached = [msg.rseg, msg.rmi];
-        if (this.v.simActive && this.mode === 'material') this.v.setRotSimGrid(msg.grid);
+        // Abschnitte nur übernehmen, wenn sie zum Stand der Anzeige passen (sonst beim nächsten Mal alles neu)
+        if (this.v.simActive && this.mode === 'material' && (msg.mesh.reset || msg.mesh.ver - 1 === this.v.rotSimVer())) this.v.setRotSimChunks(msg.mesh);
         if (this._catching !== undefined) { this.c.status(this._catching); this._catching = undefined; }
       } else if (msg.left > 20000 && this._catching === undefined) {
         this._catching = document.getElementById('statustext')?.textContent || '';
@@ -103,9 +104,10 @@ export class RotSimPlayer extends SimPlayer {
       if (this._want) this._ask(...this._want);
       else if (msg.behind) this._ask(this.seg, this.mi);   // Rechner ist noch nicht beim aktuellen Stand
     };
-    // Auflösung: angehalten das volle Raster der Karte (0,1 mm × 0,25°), beim Abspielen halb so fein (schneller), „hohe Auflösung“ immer voll
-    const f = this.playing && !SETTINGS.simHigh ? 2 : 1;
-    w.postMessage({ cmd: 'rotSimTo', reqId, seg: s, mi: m, jump, fi: f, fj: f });
+    // Auflösung: Spalten aus 2 × 2 Zellen der Karte (0,2 mm × 0,5°), „hohe Auflösung“ volles Raster (0,1 mm × 0,25°).
+    // Gleich beim Abspielen und angehalten – sonst müsste beim Anhalten das ganze Bild neu gebaut werden.
+    const f = SETTINGS.simHigh ? 1 : 2;
+    w.postMessage({ cmd: 'rotSimTo', reqId, seg: s, mi: m, jump, f, have: this.v.simActive && this.mode === 'material' ? this.v.rotSimVer() : -1 });
   }
   advanceTo(T) {
     const tl = this.timeline; if (!tl) return;
@@ -165,7 +167,7 @@ export class RotSimPlayer extends SimPlayer {
   showVerify(res) {
     this.stop(true);
     this.v.setRotSim(null);
-    this.v.setRotSimGrid(res.stockGrid);
+    this.v.setRotSimChunks(res.stockChunks);
     this.v.setSimActive(true);
     this.c.S.simHidden = false; this.c.refreshTree?.();
     this._hidePaths(true);

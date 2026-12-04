@@ -697,6 +697,7 @@ export function openSettings(startTab = 'general') {
       content.append(h('h3', {}, 'Allgemein'),
         row('Sprache / Language', sel('lang', [['de', 'Deutsch'], ['en', 'English']], () => location.reload()), 'Wechsel lädt die Oberfläche neu.'),
         row('Erklärungen zur Werkzeugleiste', chk('toolbarHelp'), 'Mauszeiger kurz über einem Symbol oben: Fenster mit Zeichnung und den wichtigsten Punkten.'),
+        row('Geführte Einstellung bei neuen Operationen', chk('guide'), 'Beim ersten Benutzen jeder Strategie Schritt für Schritt durch die wichtigsten Einstellungen; der Rest wird leicht abgedunkelt. Jederzeit wieder über „Geführt“ im Einstellungsbereich.'),
         row('Fensterrahmen des Systems', (() => { const e = h('input', { type: 'checkbox' }); e.checked = !!SETTINGS.nativeFrame; e.onchange = () => { SETTINGS.nativeFrame = e.checked; saveSettings(); render(); }; return e; })(),
           'Aus: einheitliche Titelleiste von Frezari. An: Titelleiste des Betriebssystems.'),
         (!!SETTINGS.nativeFrame === !!window.fw?.frame?.custom) ? h('div', { class: 'btnrow' }, h('span', { class: 'tsub', style: 'align-self:center' }, 'Wird nach einem Neustart wirksam.'), h('button', { class: 'btn small', onclick: () => window.fw.relaunch?.() }, 'Jetzt neu starten')) : null,

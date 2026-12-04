@@ -11,12 +11,13 @@ module.exports = async (win, app) => {
   const ok = (c, m) => { console.log((c ? 'OK    ' : 'FEHLER ') + m); if (!c) fails++; };
   const until = async (code, max = 8000) => { const t = Date.now(); while (Date.now() - t < max) { if (await js(code)) return true; await wait(100); } return false; };
   const B = 'https://github.com/MSproduktion/Frezari/';
-  const asset = (n) => ({ name: n, size: 150 * 1048576, browser_download_url: B + 'releases/download/v1.2.0/' + n });
+  // Testversion 4.2.0: neuer als die eigene (package.json), älter als Entwurf 9.0.0 und fremde Seite 5.0.0
+  const asset = (n) => ({ name: n, size: 150 * 1048576, browser_download_url: B + 'releases/download/v4.2.0/' + n });
   const feed = (list) => { const f = path.join(OUT, 'update-feed.json'); fs.writeFileSync(f, JSON.stringify(list)); process.env.FW_UPDATE_FEED = f; };
   const rel = [
     { tag_name: 'v9.0.0', draft: true, html_url: B + 'releases/tag/v9.0.0', assets: [] },                       // Entwurf: nie
     { tag_name: 'v5.0.0', draft: false, html_url: 'https://example.com/fake', body: 'fremd', assets: [] },      // fremde Seite: nie
-    { tag_name: 'v1.2.0', name: 'Frezari 1.2.0', draft: false, prerelease: true, html_url: B + 'releases/tag/v1.2.0', published_at: '2026-12-01T10:00:00Z',
+    { tag_name: 'v4.2.0', name: 'Frezari 4.2.0', draft: false, prerelease: true, html_url: B + 'releases/tag/v4.2.0', published_at: '2026-12-01T10:00:00Z',
       body: 'Neu: Update-Hinweis\n<img src=x onerror="window.__xss=1">',
       assets: ['Frezari-Windows-x64.zip', 'Frezari-macOS-Apple-Chip.zip', 'Frezari-macOS-Intel.zip', 'Frezari-Linux-x64.tar.gz'].map(asset)
         .concat([{ name: 'Frezari-Linux-x64.tar.gz.evil', browser_download_url: 'https://example.com/evil' }]) },
@@ -40,7 +41,7 @@ module.exports = async (win, app) => {
     ok(await until(`!!document.getElementById('upd-file') && !document.getElementById('modal').hidden`), 'Paket, nie eingestellt: sucht automatisch und meldet die neue Version');
     ok(!(await js(`!!document.getElementById('upd-ask-yes')`)), 'keine Frage vorher (Suche ist von Anfang an an)');
     const title = await js(`document.querySelector('#modal .mh, #modal h2, #modal .title')?.textContent || document.getElementById('modal').textContent.slice(0, 80)`);
-    ok(/1\.2\.0/.test(title) && !/5\.0\.0|9\.0\.0/.test(await js(`document.getElementById('modal').textContent`)), `neueste echte Version 1.2.0 (Entwurf und fremde Seite übergangen): „${title.trim().slice(0, 40)}“`);
+    ok(/4\.2\.0/.test(title) && !/5\.0\.0|9\.0\.0/.test(await js(`document.getElementById('modal').textContent`)), `neueste echte Version 4.2.0 (Entwurf und fremde Seite übergangen): „${title.trim().slice(0, 40)}“`);
     ok(await js(`(() => { const n = document.getElementById('upd-notes'); return !!n && n.children.length === 0 && n.textContent.includes('<img') && !window.__xss; })()`), 'Versionshinweise nur als Text (HTML darin bleibt wirkungslos)');
     ok(await js(`/Frezari-Linux-x64\\.tar\\.gz \\(150 MB\\)/.test(document.getElementById('modal').textContent)`), 'Paket für dieses System mit Größe genannt (Linux x64)');
     const next = await st('updateNext');
@@ -48,7 +49,7 @@ module.exports = async (win, app) => {
     const n0 = opened().length;
     await js(`document.getElementById('upd-file').click()`); await wait(400);
     const o = opened().slice(n0);
-    ok(o.length === 1 && o[0] === B + 'releases/download/v1.2.0/Frezari-Linux-x64.tar.gz', `„Herunterladen“ öffnet das Paket aus dem Release (${o.join(', ')})`);
+    ok(o.length === 1 && o[0] === B + 'releases/download/v4.2.0/Frezari-Linux-x64.tar.gz', `„Herunterladen“ öffnet das Paket aus dem Release (${o.join(', ')})`);
     ok(await js(`document.getElementById('modal').hidden`), 'Hinweis danach geschlossen');
     // am selben Tag: keine neue Anfrage, kein Hinweis
     await clearToasts(); await js(`__fw.api.startupUpdateCheck()`); await wait(800);
@@ -57,7 +58,7 @@ module.exports = async (win, app) => {
     await js(`__fw.api.manualUpdateCheck()`);
     ok(await until(`!!document.getElementById('upd-skip') && !document.getElementById('modal').hidden`), 'Hilfe → „Nach Updates suchen“ meldet die Version sofort');
     await js(`document.getElementById('upd-skip').click()`); await wait(200);
-    ok((await st('updateSkip')) === '1.2.0', '„Diese Version überspringen“ gespeichert');
+    ok((await st('updateSkip')) === '4.2.0', '„Diese Version überspringen“ gespeichert');
     await js(`(__fw.SETTINGS.updateNext = 0, __fw.api.startupUpdateCheck())`); await wait(800);
     ok(await js(`document.getElementById('modal').hidden`), 'übersprungene Version wird beim Start nicht mehr gemeldet');
     feed([Object.assign({}, rel[2], { tag_name: 'v1.3.0', html_url: B + 'releases/tag/v1.3.0' })]);

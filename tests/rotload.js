@@ -9,6 +9,7 @@ import { parseOBJ } from '../src/core/importers.js';
 import { defaultTool, toolProfile } from '../src/core/tools.js';
 import { STRIDE, MOVE } from '../src/core/toolpath.js';
 import { defaultRotary, rotSetup, defaultRotOp, computeRotOp, rotLoadQ } from '../src/core/rotjob.js';
+import { VOL_UNIT } from '../src/core/rotary.js';   // cutV zählt ganzzahlig in 1/VOL_UNIT mm³
 
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'OK    ' : 'FEHLER ') + m); if (!c) fails++; };
@@ -35,7 +36,7 @@ function measure(map, moves, A, prof) {
       const [ey, ez] = part(ys, zs, as); L += Math.hypot(xs - qx, ey - qy, ez - qz); qx = xs; qy = ey; qz = ez;
       if (zs < map.r0) map.stamp(prof, xs, ys, zs, as * Math.PI / 180);
     }
-    rows.push([t, map.cutV - v0, L, moves[o + 4]]);
+    rows.push([t, (map.cutV - v0) / VOL_UNIT, L, moves[o + 4]]);
     px = x; py = y; pz = z; pa = a;
   }
   return rows;

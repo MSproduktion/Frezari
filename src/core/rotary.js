@@ -133,25 +133,110 @@ export function fitCircle2(pts) {
 // Die Lücke entsteht, wenn ein Schaftfräser einen Strahl in der Mitte durchschneidet, die äußere Spitze aber stehen
 // lässt (Fräser steht tief, Strahl liegt am Rand seines Streifens). Mehr als eine Lücke je Strahl wird vorsichtig
 // zusammengefasst (es bleibt eher zu viel Material als zu wenig). R ist immer der äußerste Materialradius.
+// ---------------------------------------------------------------------------
+// Verteiltes Abfahren (seit 04.12.2026): Mit gemeinsamem Speicher (SharedArrayBuffer) liegt die Karte für alle
+// Prozessorkerne im selben Speicher. Jeder Kern übernimmt Fenster aus je RAD_WIN Scheiben und fährt darin alle
+// Fräserstellungen in derselben Reihenfolge ab wie allein – jede Zelle sieht dieselben Abträge, das Ergebnis ist
+// bitgenau gleich, egal wie viele Kerne (tests/radpar.js). Zähler sind ganzzahlig (Summen unabhängig von der Reihenfolge).
+let PAR = null;
+export function setRadPar(p) { PAR = p; }
+export const RAD_WIN = 32;   // Scheiben je Fenster (Vielfaches von 8 = Block der Vorauswahl)
+export const VOL_UNIT = 1e9; // Abtragsvolumen ganzzahlig in 1e-9 mm³ (cutV)
+const SAB = typeof SharedArrayBuffer === 'function' ? SharedArrayBuffer : null;
+const useShared = () => !!(PAR && SAB);
+const newArr = (C, n) => useShared() ? new C(new SAB(n * C.BYTES_PER_ELEMENT)) : new C(n);
+const copyArr = (a) => { if (!useShared()) return a.slice(); const c = new a.constructor(new SAB(a.byteLength)); c.set(a); return c; };
+let RAD_SEQ = 0;
+
 export class RadMap {
   // x0..x1 Länge des Rohteils (x0 = Futterseite links), dx Scheibenbreite, nth Winkelschritte, r0 Rohteilradius
   constructor(x0, x1, dx, nth, r0) {
     this.x0 = x0; this.dx = dx; this.nx = Math.max(1, Math.ceil((x1 - x0) / dx)); this.nth = nth; this.dth = TAU / nth; this.r0 = r0;
-    this.R = new Float32Array(this.nx * nth).fill(r0);
-    this.G0 = new Float32Array(this.nx * nth); this.G1 = new Float32Array(this.nx * nth);   // Lücke (G1 > G0)
+    this.id = ++RAD_SEQ; this.lo = 0; this.hi = this.nx;   // lo/hi: Fenster (verteiltes Abfahren), sonst alle Scheiben
+    this.R = newArr(Float32Array, this.nx * nth).fill(r0);
+    this.G0 = newArr(Float32Array, this.nx * nth); this.G1 = newArr(Float32Array, this.nx * nth);   // Lücke (G1 > G0)
     this.deep = 0; this.minDeep = 0.03; this.maxCut = 0;   // Abtrag dicker als minDeep (mm) zählt als echter Materialkontakt
-    this.cos0 = new Float64Array(nth); this.sin0 = new Float64Array(nth);
+    this.cos0 = newArr(Float64Array, nth); this.sin0 = newArr(Float64Array, nth);
     for (let j = 0; j < nth; j++) { const th = (j + 0.5) * this.dth; this.cos0[j] = Math.cos(th); this.sin0[j] = Math.sin(th); }
-    this.maxR = new Float32Array(this.nx).fill(r0);
-    this.dirty = new Uint8Array(this.nx);
+    this.maxR = newArr(Float32Array, this.nx).fill(r0);
+    this.dirty = newArr(Uint8Array, this.nx);
     this._rayJ = new Int32Array(nth);
     this._rayCp = new Float64Array(nth); this._raySp = new Float64Array(nth); this._rayInvCp = new Float64Array(nth);
     this._rayTz0 = new Float64Array(nth); this._rayTz1 = new Float64Array(nth);
+    // Vorauswahl der Strahlen (nur Tempo, Ergebnis bitgenau gleich): BM = obere Schranke des Radius je Block aus 8 Scheiben
+    // und Strahl. Abtragen senkt R nur – die Schranke bleibt gültig; BL markiert Einträge, die enger gerechnet werden können.
+    // Wer R von außen erhöht (Stand zurücksetzen), ruft invalidate().
+    this.nb = Math.ceil(this.nx / 8);
+    this.BM = newArr(Float32Array, this.nb * nth).fill(r0); this.BL = newArr(Uint8Array, this.nb * nth);
+  }
+  invalidate() { this.dirty.fill(1); this.BL.fill(1); }
+  // Feinkarte: Strahl k mit bis zu K Lücken – Lücke 0 in G0/G1, weitere in GX (je Strahl 2·(K−1) Werte, leer: g1 ≤ g0).
+  // Abtrag [t0, t1] (t1 ≥ R: alles ab t0). Gibt die abgetragene Materiallänge zurück (dry: nur rechnen).
+  // Mehr als K Lücken: die kleinste wird wieder gefüllt (vorsichtig: lieber Material zeigen als zu wenig).
+  _cutMulti(k, t0, t1, Rc, dry) {
+    const K = this.K, GX = this.GX, gx = k * 2 * (K - 1), A = this._ga || (this._ga = new Float64Array(2 * K + 2));
+    let n = 0;
+    if (this.G1[k] > this.G0[k]) { A[0] = this.G0[k]; A[1] = this.G1[k]; n = 1; }
+    for (let q = 0; q < K - 1; q++) { const a = GX[gx + 2 * q], b = GX[gx + 2 * q + 1]; if (b > a) { A[2 * n] = a; A[2 * n + 1] = b; n++; } }
+    // abgetragene Länge: [t0, min(t1, R)] ohne Lücken
+    const te = t1 < Rc ? t1 : Rc;
+    let rem = te - t0;
+    for (let q = 0; q < n; q++) { const a = A[2 * q] > t0 ? A[2 * q] : t0, b = A[2 * q + 1] < te ? A[2 * q + 1] : te; if (b > a) rem -= b - a; }
+    if (rem <= 1e-6 || dry) return rem;
+    let R2 = Rc;
+    if (t1 >= Rc) {
+      // alles ab t0 weg; liegt t0 in einer Lücke, endet das Material an deren Unterkante
+      R2 = t0;
+      for (let again = true; again;) { again = false; for (let q = 0; q < n; q++) if (A[2 * q] < R2 && A[2 * q + 1] >= R2) { R2 = A[2 * q]; again = true; } }
+      let m = 0; for (let q = 0; q < n; q++) if (A[2 * q + 1] < R2) { A[2 * m] = A[2 * q]; A[2 * m + 1] = A[2 * q + 1]; m++; }
+      n = m;
+    } else {
+      let n0 = t0, n1 = t1, m = 0, touch = false;
+      for (let q = 0; q < n; q++) { const a = A[2 * q], b = A[2 * q + 1]; if (a <= n1 && b >= n0) touch = true; }
+      if (!touch && n1 - n0 < 0.005) return 0;
+      for (let q = 0; q < n; q++) { const a = A[2 * q], b = A[2 * q + 1]; if (a <= n1 && b >= n0) { if (a < n0) n0 = a; if (b > n1) n1 = b; } else { A[2 * m] = a; A[2 * m + 1] = b; m++; } }
+      n = m;
+      if (n1 >= R2) {
+        R2 = n0;
+        for (let again = true; again;) { again = false; for (let q = 0; q < n; q++) if (A[2 * q] < R2 && A[2 * q + 1] >= R2) { R2 = A[2 * q]; again = true; } }
+        let w = 0; for (let q = 0; q < n; q++) if (A[2 * q + 1] < R2) { A[2 * w] = A[2 * q]; A[2 * w + 1] = A[2 * q + 1]; w++; }
+        n = w;
+      } else { A[2 * n] = n0; A[2 * n + 1] = n1; n++; }
+      while (n > K) { this.gapDrop = (this.gapDrop || 0) + 1; let s = 0; for (let q = 1; q < n; q++) if (A[2 * q + 1] - A[2 * q] < A[2 * s + 1] - A[2 * s]) s = q; for (let q = s; q < n - 1; q++) { A[2 * q] = A[2 * q + 2]; A[2 * q + 1] = A[2 * q + 3]; } n--; }
+    }
+    // aufsteigend zurückschreiben
+    for (let q = 1; q < n; q++) { const a = A[2 * q], b = A[2 * q + 1]; let w = q - 1; while (w >= 0 && A[2 * w] > a) { A[2 * w + 2] = A[2 * w]; A[2 * w + 3] = A[2 * w + 1]; w--; } A[2 * w + 2] = a; A[2 * w + 3] = b; }
+    this.R[k] = R2;
+    if (n > 0) { this.G0[k] = A[0]; this.G1[k] = A[1]; } else { this.G0[k] = 0; this.G1[k] = 0; }
+    for (let q = 0; q < K - 1; q++) { if (q + 1 < n) { GX[gx + 2 * q] = A[2 * q + 2]; GX[gx + 2 * q + 1] = A[2 * q + 3]; } else { GX[gx + 2 * q] = 0; GX[gx + 2 * q + 1] = 0; } }
+    return rem;
+  }
+  // Lücken des Strahls k (aufsteigend) nach out (Paare), Anzahl zurück
+  gapsOf(k, out) {
+    let n = 0;
+    if (this.G1[k] > this.G0[k]) { out[0] = this.G0[k]; out[1] = this.G1[k]; n = 1; }
+    if (this.GX) { const gx = k * 2 * (this.K - 1); for (let q = 0; q < this.K - 1; q++) { const a = this.GX[gx + 2 * q], b = this.GX[gx + 2 * q + 1]; if (b > a) { out[2 * n] = a; out[2 * n + 1] = b; n++; } } }
+    return n;
+  }
+  // größter Radius im Block b (Scheiben 8b … 8b+7) auf Strahl j (obere Schranke, bei Bedarf neu gerechnet)
+  blockMax(b, j) {
+    const q = b * this.nth + j;
+    if (this.BL[q]) {
+      const M = this.R, nth = this.nth, e = Math.min(this.nx, 8 * b + 8) * nth;
+      let m = 0; for (let k = 8 * b * nth + j; k < e; k += nth) if (M[k] > m) m = M[k];
+      this.BM[q] = m; this.BL[q] = 0;
+    }
+    return this.BM[q];
   }
   clone() {
     const c = Object.create(RadMap.prototype); Object.assign(c, this);
-    c.R = this.R.slice(); c.G0 = this.G0.slice(); c.G1 = this.G1.slice();
-    c.maxR = this.maxR.slice(); c.dirty = this.dirty.slice();
+    c.id = ++RAD_SEQ; c.lo = 0; c.hi = this.nx;
+    c.R = copyArr(this.R); c.G0 = copyArr(this.G0); c.G1 = copyArr(this.G1);
+    c.maxR = copyArr(this.maxR); c.dirty = copyArr(this.dirty); c.BM = copyArr(this.BM); c.BL = copyArr(this.BL);
+    if (this.GX) c.GX = copyArr(this.GX);
+    c._rayJ = new Int32Array(this.nth);
+    c._rayCp = new Float64Array(this.nth); c._raySp = new Float64Array(this.nth); c._rayInvCp = new Float64Array(this.nth);
+    c._rayTz0 = new Float64Array(this.nth); c._rayTz1 = new Float64Array(this.nth);
     return c;
   }
   xc(i) { return this.x0 + (i + 0.5) * this.dx; }
@@ -168,7 +253,7 @@ export class RadMap {
   stamp(prof, xt, yt, zt, a, dry = false) {
     if (zt >= this.r0) return 0;
     const Rt = prof.R, p = prof.p, flat = prof.isFlat, nth = this.nth, dth = this.dth, M = this.R, G0 = this.G0, G1 = this.G1;
-    const i0 = Math.max(0, Math.floor((xt - Rt - this.x0) / this.dx)), i1 = Math.min(this.nx - 1, Math.floor((xt + Rt - this.x0) / this.dx));
+    const i0 = Math.max(this.lo, Math.floor((xt - Rt - this.x0) / this.dx)), i1 = Math.min(this.hi - 1, Math.floor((xt + Rt - this.x0) / this.dx));
     if (i0 > i1) return 0;
     let rMax = 0;
     for (let i = i0; i <= i1; i++) {
@@ -184,6 +269,7 @@ export class RadMap {
     const ca = Math.cos(a), sa = Math.sin(a), cos0 = this.cos0, sin0 = this.sin0;
     const rayJ = this._rayJ, rayCp = this._rayCp, raySp = this._raySp, rayInvCp = this._rayInvCp, rayTz0 = this._rayTz0, rayTz1 = this._rayTz1;
     let nRays = 0, minTz0 = Infinity;
+    const b0 = i0 >> 3, b1 = i1 >> 3;
     for (let jj = jA; jj <= jB; jj++) {
       const j = ((jj % nth) + nth) % nth;
       const c0 = cos0[j], s0 = sin0[j], cp = c0 * ca - s0 * sa, sp = s0 * ca + c0 * sa;
@@ -192,6 +278,18 @@ export class RadMap {
       else if (sp < -1e-12) { if (zt > 0) continue; tz1 = zt / sp; if (tz1 <= 0) continue; }
       else if (zt > 0) continue;
       if (Math.abs(cp) <= 1e-12 && Math.abs(yt) > Rt) continue;
+      // Vorauswahl: Abschnitt mit dem breitesten Streifen (w = Rt) – jede Scheibe hat w ≤ Rt, ihr Abschnitt liegt darin.
+      // Liegt er ganz über dem größten Radius dieses Strahls in den Scheiben i0 … i1, trägt der Strahl nirgends ab.
+      {
+        let w0 = tz0, w1 = tz1;
+        if (Math.abs(cp) > 1e-12) {
+          const inv = 1 / cp, ra = (yt - Rt) * inv, rb = (yt + Rt) * inv;
+          if (ra < rb) { if (ra > w0) w0 = ra; if (rb < w1) w1 = rb; } else { if (rb > w0) w0 = rb; if (ra < w1) w1 = ra; }
+          if (w1 < w0 - 1e-7) continue;
+        }
+        let bm = 0; for (let b = b0; b <= b1 && bm <= w0; b++) { const v = this.blockMax(b, j); if (v > bm) bm = v; }
+        if (w0 - 1e-7 >= bm) continue;
+      }
       rayJ[nRays] = j; rayCp[nRays] = cp; raySp[nRays] = sp;
       rayInvCp[nRays] = Math.abs(cp) > 1e-12 ? 1 / cp : 0;
       rayTz0[nRays] = tz0; rayTz1[nRays] = tz1;
@@ -200,6 +298,9 @@ export class RadMap {
     }
     if (!nRays) return 0;
     let changed = 0;
+    // Zähler lokal (gleiche Rechnung, gleiche Reihenfolge – nur ohne Eigenschaftszugriffe in der innersten Schleife)
+    const hasV = this.cutV !== undefined, dxm = this.dx, minDeep = this.minDeep, BL = this.BL, GX = this.GX, GK = GX ? 2 * (this.K - 1) : 0;
+    let cutV = hasV ? this.cutV : 0, deep = this.deep, maxCut = this.maxCut;
     for (let i = i0; i <= i1; i++) {
       if (minTz0 >= this.maxR[i]) continue;
       const ddx = this.xc(i) - xt; if (Math.abs(ddx) > Rt) continue;
@@ -220,12 +321,46 @@ export class RadMap {
         } else if (!yIn) continue;
         if (!(t1 > t0) || t0 >= Rc) continue;
         if (!flat) {
-          // gewölbtes Profil: wie bisher nur, wenn der äußerste Punkt im Werkzeug liegt (Eintritt per Bisektion)
           const cp = rayCp[r], sp = raySp[r];
           const f = (rad) => { const dy = rad * cp - yt; return rad * sp - zt - p(Math.sqrt(dx2 + dy * dy)); };
-          if (Rc > t1 || f(Rc) < 0) continue;
-          if (f(t0) < 0) { let a0 = t0, b0 = Rc; for (let it = 0; it < 22; it++) { const m = (a0 + b0) / 2; if (f(m) >= 0) b0 = m; else a0 = m; } t0 = b0; }
-          t1 = Infinity;
+          if (GX) {
+            // Feinkarte fürs Bild: genau. Der Fräser (Profil konvex, Schaft darüber) ist ein konvexer Körper – auf dem Strahl
+            // liegt er auf einem Stück [u0, u1], f ist dort konkav. Auch Schnitte, bei denen der äußerste Punkt des Strahls
+            // nicht im Fräser liegt (seitlich unter Überhänge: Flanken, Bohren), sonst bliebe im Bild Material stehen.
+            const te = Rc < t1 ? Rc : t1;
+            if (!(te > t0)) continue;
+            if (f(te) >= 0) {
+              if (f(t0) < 0) { let a0 = t0, b0 = te; for (let it = 0; it < 26; it++) { const m = (a0 + b0) / 2; if (f(m) >= 0) b0 = m; else a0 = m; } t0 = b0; }
+              t1 = te < Rc ? te : Infinity;
+            } else {
+              if (Math.max(t0 * sp, te * sp) - zt - p(Math.sqrt(dx2)) < 0) continue;   // kann den Fräser nicht treffen
+              let a0 = t0, b0 = te;   // Höchstwert von f (konkav): Dreiteilung
+              for (let it = 0; it < 40 && b0 - a0 > 1e-6; it++) { const m1 = a0 + (b0 - a0) / 3, m2 = b0 - (b0 - a0) / 3; if (f(m1) < f(m2)) a0 = m1; else b0 = m2; }
+              const rm = (a0 + b0) / 2;
+              if (f(rm) < 0) continue;
+              let lo1 = rm, hi1 = te; for (let it = 0; it < 26; it++) { const m = (lo1 + hi1) / 2; if (f(m) >= 0) lo1 = m; else hi1 = m; }
+              if (f(t0) < 0) { let lo0 = t0, hi0 = rm; for (let it = 0; it < 26; it++) { const m = (lo0 + hi0) / 2; if (f(m) >= 0) hi0 = m; else lo0 = m; } t0 = hi0; }
+              t1 = lo1;
+            }
+          } else {
+            // gewölbtes Profil: nur, wenn der äußerste Punkt im Werkzeug liegt (Eintritt per Bisektion) – vorsichtig, so rechnen
+            // die Bahnen und die Prüfung
+            if (Rc > t1 || f(Rc) < 0) continue;
+            if (f(t0) < 0) { let a0 = t0, b0 = Rc; for (let it = 0; it < 22; it++) { const m = (a0 + b0) / 2; if (f(m) >= 0) b0 = m; else a0 = m; } t0 = b0; }
+            t1 = Infinity;
+          }
+        }
+        // Feinkarte (mehrere Lücken je Strahl, nur Anzeige): eigener Abtrag, wenn der Strahl schon Zusatzlücken hat oder
+        // eine zweite Lücke entstünde – sonst ist der übliche Weg unten genau gleich (und schneller)
+        if (GX && (GX[k * GK + 1] > GX[k * GK] || (G1[k] > G0[k] && t1 < Rc && !(t0 <= G1[k] && t1 >= G0[k])))) {
+          const rem = this._cutMulti(k, t0, t1, Rc, dry);
+          if (rem <= 1e-6) continue;
+          if (dry) { if (rem > minDeep) return 1; continue; }
+          changed++;
+          const R2 = M[k];
+          if (R2 < Rc) { BL[(i >> 3) * nth + j] = 1; if (Rc >= smax - 1e-5) markDirty = 1; }
+          if (rem > minDeep) deep++; if (rem > maxCut) maxCut = rem;
+          continue;
         }
         const g0 = G0[k], g1 = G1[k], gap = g1 > g0;
         // Materialstück im Werkzeug (Länge auf dem Strahl)
@@ -239,7 +374,7 @@ export class RadMap {
           rem = a1 > t0 ? a1 - t0 : 0;
         }
         if (rem <= 1e-6) continue;
-        if (dry) { if (rem > this.minDeep) return 1; continue; }
+        if (dry) { if (rem > minDeep) return 1; continue; }
         let R2 = Rc, n0 = g0, n1 = g1;
         if (t1 >= Rc) {
           // alles ab t0 weg (wie bisher); liegt t0 in der Lücke oder darunter, ist das obere Stück ganz weg
@@ -254,18 +389,29 @@ export class RadMap {
         else continue;
         if (n1 > n0 && n1 >= R2) { R2 = Math.min(R2, n0); n0 = n1 = 0; }
         if (R2 < Rc - 1e-6 || n0 !== g0 || n1 !== g1) {
-          if (this.cutV !== undefined) this.cutV += 0.5 * ((Rc * Rc - (gap ? g1 * g1 - g0 * g0 : 0)) - (R2 * R2 - (n1 > n0 ? n1 * n1 - n0 * n0 : 0))) * dth * this.dx;   // Abtragsvolumen (limitLoad)
+          if (hasV) cutV += Math.round(0.5 * ((Rc * Rc - (gap ? g1 * g1 - g0 * g0 : 0)) - (R2 * R2 - (n1 > n0 ? n1 * n1 - n0 * n0 : 0))) * dth * dxm * VOL_UNIT);   // Abtragsvolumen (limitLoad), ganzzahlig
           M[k] = R2; G0[k] = n0; G1[k] = n1; changed++;
+          if (R2 < Rc) BL[(i >> 3) * nth + j] = 1;
           if (R2 < Rc && Rc >= smax - 1e-5) markDirty = 1;
-          if (rem > this.minDeep) this.deep++; if (rem > this.maxCut) this.maxCut = rem;
+          if (rem > minDeep) deep++; if (rem > maxCut) maxCut = rem;
         }
       }
       if (markDirty) this.dirty[i] = 1;
     }
+    if (hasV) this.cutV = cutV;
+    this.deep = deep; this.maxCut = maxCut;
     return changed;
   }
   // Bewegungen (Maschine, STRIDE) mit A-Werten (Grad je Bewegung) abfahren; Eilgang im Material wird gezählt
   run(moves, A, prof, start = null, checkParts = null) {
+    // verteilt, wenn es sich lohnt (ohne Prüfung von Schaft/Mutter – die bleibt der Reihe nach)
+    if (!checkParts && PAR && moves.length >= 64 * STRIDE && SAB && this.R.buffer instanceof SAB) {
+      const pd = parProf(prof);
+      if (pd) return PAR.run(this, moves, A, pd, start);
+    }
+    return this.runSeq(moves, A, prof, start, checkParts);
+  }
+  runSeq(moves, A, prof, start = null, checkParts = null) {
     const ev = { rapidIn: 0, rapidAt: null, holder: 0, holderAt: null };
     let px = start ? start[0] : moves[1], py = start ? start[1] : moves[2], pz = start ? start[2] : moves[3], pa = start ? start[3] : A[0];
     const lin = Math.max(0.05, Math.min(0.2, prof.R * 0.3));
@@ -339,7 +485,12 @@ export class RadMap {
     return top;
   }
   // Material (mm³) über einer Mindesthöhe – für Messungen
-  volume() { let v = 0; for (let k = 0; k < this.R.length; k++) { const r = this.R[k], g0 = this.G0[k], g1 = this.G1[k]; v += 0.5 * (r * r - (g1 > g0 ? g1 * g1 - g0 * g0 : 0)) * this.dth * this.dx; } return v; }
+  volume() {
+    let v = 0;
+    for (let k = 0; k < this.R.length; k++) { const r = this.R[k], g0 = this.G0[k], g1 = this.G1[k]; v += 0.5 * (r * r - (g1 > g0 ? g1 * g1 - g0 * g0 : 0)) * this.dth * this.dx; }
+    if (this.GX) for (let q = 0; q < this.GX.length; q += 2) { const a = this.GX[q], b = this.GX[q + 1]; if (b > a) v -= 0.5 * (b * b - a * a) * this.dth * this.dx; }
+    return v;
+  }
 }
 // Spalten-Oberkante entlang einer Kante (y0,z0)-(y1,z1) (Kanten des sternförmigen Querschnitts)
 function edgeTop(col, grid, y0, z0, y1, z1) {
@@ -356,6 +507,75 @@ function edgeTop(col, grid, y0, z0, y1, z1) {
 }
 const _angOut = [0, 0], _angAll = [-Math.PI, Math.PI], _angY = new Float64Array(8), _angZ = new Float64Array(8);
 // Winkelbereich (Maschine) der Zone {|y−yt| ≤ R, z ≥ zt, y²+z² ≤ r0²} von der Achse aus; null = leer
+// Profil für das verteilte Abfahren: aus desc (Form wie im Rechenkern) neu gebaut. Nur wenn es an vielen Stellen
+// bitgenau dieselben Werte liefert wie prof.p – sonst null (dann rechnet die Karte der Reihe nach).
+const _parProf = new WeakMap();
+export function profFromDesc(R, isFlat, d) {
+  if (isFlat) return { R, isFlat: true, p: () => 0 };
+  const { kind, a, b, c, d: e, flute, shift, clamp } = d;
+  const base = kind === 1 ? (r) => (r >= a ? a : a - Math.sqrt(a * a - r * r))
+    : kind === 2 ? (r) => { if (r <= a) return 0; const u = Math.min(r - a, b); return b - Math.sqrt(Math.max(0, b * b - u * u)); }
+      : kind === 3 ? (r) => (r <= a ? 0 : (r - a) / b)
+        : kind === 4 ? (r) => (r <= b ? a - Math.sqrt(Math.max(0, a * a - r * r)) : c + (r - b) / e) : () => 0;
+  return { R, isFlat: false, p: (r) => { const q = r < clamp ? r : clamp; if (q <= shift) return 0; const v = base(q - shift); return v < flute ? v : flute; } };
+}
+export function parProf(prof) {
+  if (!prof || !(prof.R > 0)) return null;
+  if (_parProf.has(prof)) return _parProf.get(prof);
+  let out = null;
+  if (prof.isFlat) out = { R: prof.R, isFlat: true };
+  else if (prof.desc && typeof prof.p === 'function') {
+    const d = prof.desc, q = profFromDesc(prof.R, false, d);
+    let same = true;
+    for (let k = 0; k <= 400 && same; k++) { const r = prof.R * k / 400 * 1.02; if (!Object.is(q.p(r), prof.p(r))) same = false; }
+    if (same) out = { R: prof.R, isFlat: false, desc: { kind: d.kind, a: d.a, b: d.b, c: d.c, d: d.d, flute: d.flute, shift: d.shift, clamp: d.clamp } };
+  }
+  _parProf.set(prof, out);
+  return out;
+}
+// Ansicht einer (gemeinsamen) Karte für einen Rechenfaden: gleiche Felder, eigene Zähler und Hilfsfelder
+export function radView(m) {
+  const v = Object.create(RadMap.prototype);
+  for (const k of ['id', 'x0', 'dx', 'nx', 'nth', 'dth', 'r0', 'R', 'G0', 'G1', 'cos0', 'sin0', 'maxR', 'dirty', 'nb', 'BM', 'BL', 'minDeep', 'GX', 'K']) v[k] = m[k];
+  v.lo = 0; v.hi = v.nx; v.deep = 0; v.maxCut = 0;
+  v._rayJ = new Int32Array(v.nth);
+  v._rayCp = new Float64Array(v.nth); v._raySp = new Float64Array(v.nth); v._rayInvCp = new Float64Array(v.nth);
+  v._rayTz0 = new Float64Array(v.nth); v._rayTz1 = new Float64Array(v.nth);
+  return v;
+}
+// Eine Fensteraufgabe: Scheiben lo … hi−1 der Ansicht v, alle Bewegungen der Reihe nach (gleiche Zwischenpunkte wie
+// run bzw. limitLoad). out: Ergebniszeile dieses Rechenfadens.
+//  'run': out[0] += tiefe Abträge, out[1] = max. Schnitttiefe, out[2] += tiefe Abträge im Eilgang, out[3] = erste solche Bewegung
+//  'll' : out[s] += Abtragsvolumen (ganzzahlig) je Zwischenpunkt s (fortlaufend ab der ersten Bewegung des Stücks)
+export function radWindowTask(kind, v, P, lo, hi, out) {
+  const { moves, A, start, tick } = P, prof = P.prof, R = prof.R, r0 = v.r0;
+  v.lo = lo; v.hi = hi;
+  const xa = v.x0 + lo * v.dx - R - v.dx, xb = v.x0 + hi * v.dx + R + v.dx;
+  const ll = kind === 'll', lin = ll ? Math.max(0.05, Math.min(0.1, R * 0.2)) : Math.max(0.05, Math.min(0.2, R * 0.3));
+  let px = start ? start[0] : moves[1], py = start ? start[1] : moves[2], pz = start ? start[2] : moves[3], pa = start ? start[3] : A[0];
+  let si = 0, deep = 0, rapidIn = 0, rapidK = Infinity;
+  for (let k = 0, o = 0; o < moves.length; o += STRIDE, k++) {
+    if (tick && (k & 4095) === 0) tick();
+    const t = moves[o], x = moves[o + 1], y = moves[o + 2], z = moves[o + 3], a = A[k];
+    if (t === MOVE.DWELL || t === MOVE.SPINDLE) continue;
+    const L = Math.hypot(x - px, y - py, z - pz), rr = Math.max(Math.hypot(py, pz), Math.hypot(y, z), 1), da = (a - pa) * Math.PI / 180;
+    const n = Math.max(1, Math.ceil(L / lin), Math.ceil(Math.abs(da) * rr / lin));
+    if ((px > x ? px : x) < xa || (px < x ? px : x) > xb) { si += n; px = x; py = y; pz = z; pa = a; continue; }
+    for (let s = 1; s <= n; s++, si++) {
+      const u = s / n, xs = px + (x - px) * u, ys = py + (y - py) * u, zs = pz + (z - pz) * u, as = (pa + (a - pa) * u) * Math.PI / 180;
+      if (ll) {
+        if (zs < r0) { v.cutV = 0; v.stamp(prof, xs, ys, zs, as); if (v.cutV) out[si] += v.cutV; }
+      } else {
+        const d0 = v.deep, c = zs >= r0 ? 0 : v.stamp(prof, xs, ys, zs, as), dc = v.deep - d0;
+        if (c && dc && t === MOVE.RAPID) { rapidIn += dc; if (k < rapidK) rapidK = k; }
+      }
+    }
+    px = x; py = y; pz = z; pa = a;
+  }
+  if (ll) v.cutV = undefined;
+  else { out[0] += v.deep; if (v.maxCut > out[1]) out[1] = v.maxCut; out[2] += rapidIn; if (rapidK < out[3]) out[3] = rapidK; v.deep = 0; v.maxCut = 0; }
+}
+
 function angRange(yt, zt, R, r0) {
   if (zt >= r0) return null;
   if (yt === 0 && zt > 0) {
@@ -539,11 +759,13 @@ export async function roughIndexed(env, op, tool, prof, computeOperation, Grid, 
       for (const w of res.warnings || []) if (!warnings.includes(w) && !/Kein Material im Bereich/.test(w)) warnings.push(w);
       const m = res.moves;
       if (!m.length) break;
+      // Rohteil mit den Bahnen dieser Stufe nachführen – bei vielen Bahnen dauert das (vorher stand die Anzeige still)
+      cb.progress?.((si + (band + 1) / 8) / angles.length, `Seite ${si + 1}/${angles.length}, Stufe ${band + 1}: Rohteil nachführen …`);
       const v0 = map.volume(), n0 = out.length, last0 = last, keep = band > 0 ? [map.R.slice(), map.G0.slice(), map.G1.slice()] : null;
       const from = append(m), dv = v0 - map.volume();
       // weitere Stufe, die fast nichts mehr abträgt (die Mutter-Grenze hält dort weiter zurück): nicht anhängen –
       // sonst fuhr dieselbe Bahn noch einmal durch Luft (Turbo: 45 von 228 min)
-      if (keep && dv < Math.max(5, 0.002 * dv0)) { out.length = n0; outA.length = n0 / STRIDE; map.R.set(keep[0]); map.G0.set(keep[1]); map.G1.set(keep[2]); map.dirty.fill(1); last = last0; break; }
+      if (keep && dv < Math.max(5, 0.002 * dv0)) { out.length = n0; outA.length = n0 / STRIDE; map.R.set(keep[0]); map.G0.set(keep[1]); map.G1.set(keep[2]); map.invalidate(); last = last0; break; }
       if (band === 0) dv0 = dv;
       parts.push({ angle: aDeg, band, from, to: out.length / STRIDE, time: res.stats?.timeMin || 0 });
       if (limited) holderLimited = true;
@@ -562,7 +784,7 @@ export async function roughIndexed(env, op, tool, prof, computeOperation, Grid, 
       // Hinweis nur, wenn die Mutter-Grenze wirklich etwas zurückhält: Dort steht noch Material über dem Ziel (Modell bzw.
       // eingestellte Tiefe), und die Grenze liegt höher als das Ziel
       if (floor && body.length && !finishLimited) for (let k = 0; k < grid.n; k++) { const want = Math.max(Hc[k], sop.bottom); if (floor[k] > want + 0.05 && Sin[k] > want + 0.05 && Hc[k] > NEG / 2) { finishLimited = true; break; } }
-      if (res.moves.length) { const from = append(res.moves); parts.push({ angle: aDeg, band: 'finish', from, to: out.length / STRIDE, time: res.stats?.timeMin || 0 }); }
+      if (res.moves.length) { cb.progress?.((si + 1) / angles.length, `Seite ${si + 1}/${angles.length}, Schlichten: Rohteil nachführen …`); const from = append(res.moves); parts.push({ angle: aDeg, band: 'finish', from, to: out.length / STRIDE, time: res.stats?.timeMin || 0 }); }
     }
   }
   if (op.rough === false && !op.finish) warnings.push('Schruppen und Schlichten sind beide aus – es wird nichts gefräst.');
@@ -1152,28 +1374,48 @@ export function rotaryStats(moves, A, { rapidFeed = 3000, aRapid = 2400, rTool =
 // das Raster beim Rechnen hält aber schmale Grate am Zellrand schon für weg (Laufbuchse, 3+1: Eilgang auf 1 mm über der
 // Ebene durch einen 1 mm hohen Rest, Verbindungen mit 1400 mm/min durch 0,3 mm Wand – zwei Ø2-Fräser gebrochen).
 // Auch ohne qMax (Gleichmäßige Belastung aus) aktiv.
-export function limitLoad(map, moves, A, prof, qMax, { chunk = 0.3, fMin = 0.05, fCut = 0, touch = 0.0005 } = {}) {
+export function limitLoad(map, moves, A, prof, qMax, { chunk = 0.3, fMin = 0.05, fCut = 0, touch = 0.0005, progress = null } = {}) {
   const st = { len: 0, worst: 1, addMin: 0, slowed: 0, slowedLen: 0 };
   if (!(qMax > 0) && !(fCut > 0) || moves.length < 2 * STRIDE) return Object.assign({ moves, A }, st);
   const out = [], outA = [], lin = Math.max(0.05, Math.min(0.1, prof.R * 0.2)), cuts = [];
   map.cutV = 0;
+  // Abtragsvolumen je Zwischenpunkt (ganzzahlig, VOL_UNIT): verteilt stückweise vorab (gleiche Zwischenpunkte, gleiche
+  // Karte – gleiche Werte), sonst hier der Reihe nach
+  const pd = PAR && SAB && map.R.buffer instanceof SAB ? parProf(prof) : null;
+  const nOf = (o, px, py, pz, pa) => {
+    const x = moves[o + 1], y = moves[o + 2], z = moves[o + 3], a = A[o / STRIDE];
+    const L = Math.hypot(x - px, y - py, z - pz), rr = Math.max(Math.hypot(py, pz), Math.hypot(y, z), 1), da = (a - pa) * Math.PI / 180;
+    return Math.max(1, Math.ceil(L / lin), Math.ceil(Math.abs(da) * rr / lin));
+  };
+  let vol = null, vEnd = 0, vi = 0, cv = 0;
   let px = moves[1], py = moves[2], pz = moves[3], pa = A[0];
   for (let k = 0, o = 0; o < moves.length; o += STRIDE, k++) {
+    if (progress && k % 20000 === 0) progress(o / moves.length);   // lange Bahnen: Fortschritt (ändert nichts an der Bahn)
     const t = moves[o], x = moves[o + 1], y = moves[o + 2], z = moves[o + 3], f = moves[o + 4], a = A[k];
     if (t === MOVE.DWELL || t === MOVE.SPINDLE) { for (let q = 0; q < STRIDE; q++) out.push(moves[o + q]); outA.push(a); continue; }
+    if (pd && k >= vEnd) {
+      // nächstes Stück: Bewegungen k … vEnd−1 mit zusammen etwa 250 000 Zwischenpunkten
+      let ns = 0, e = k, qx = px, qy = py, qz = pz, qa = pa;
+      for (let oo = o; oo < moves.length && (ns < 250000 || e === k); oo += STRIDE, e++) {
+        const tt = moves[oo]; if (tt === MOVE.DWELL || tt === MOVE.SPINDLE) continue;
+        ns += nOf(oo, qx, qy, qz, qa); qx = moves[oo + 1]; qy = moves[oo + 2]; qz = moves[oo + 3]; qa = A[oo / STRIDE];
+      }
+      vol = PAR.ll(map, moves.subarray(o, e * STRIDE), A.subarray(k, e), pd, [px, py, pz, pa], ns); vEnd = e; vi = 0;
+    }
     const L = Math.hypot(x - px, y - py, z - pz), rr = Math.max(Math.hypot(py, pz), Math.hypot(y, z), 1), da = (a - pa) * Math.PI / 180;
     const n = Math.max(1, Math.ceil(L / lin), Math.ceil(Math.abs(da) * rr / lin));
     // schnell (Verbindung, Eintauchen, Eilgang): bei Materialkontakt höchstens Schnittvorschub
     const fast = fCut > 0 && k > 0 && (t === MOVE.LINK || t === MOVE.PLUNGE || t === MOVE.RAPID || (t === MOVE.LEAD && f > fCut));
     const lim = k > 0 && (fast || (qMax > 0 && f > 0 && (t === MOVE.CUT || t === MOVE.LINK || t === MOVE.LEAD || t === MOVE.RAMP)));
     cuts.length = 0;
-    let v0 = map.cutV, cl = 0;
+    let v0 = cv, cl = 0;
     for (let s = 1; s <= n; s++) {
       const u = s / n, xs = px + (x - px) * u, ys = py + (y - py) * u, zs = pz + (z - pz) * u, as = (pa + (a - pa) * u) * Math.PI / 180;
-      if (zs < map.r0) map.stamp(prof, xs, ys, zs, as);
+      if (vol) cv += vol[vi++];
+      else if (zs < map.r0) { const c0 = map.cutV; map.stamp(prof, xs, ys, zs, as); cv += map.cutV - c0; }
       if (!lim) continue;
       cl += partDist(px + (x - px) * (s - 1) / n, py + (y - py) * (s - 1) / n, pz + (z - pz) * (s - 1) / n, pa + (a - pa) * (s - 1) / n, xs, ys, zs, pa + (a - pa) * u, prof.R);
-      if (cl >= chunk || s === n) { cuts.push([u, map.cutV - v0, cl]); v0 = map.cutV; cl = 0; }
+      if (cl >= chunk || s === n) { cuts.push([u, (cv - v0) / VOL_UNIT, cl]); v0 = cv; cl = 0; }
     }
     // Vorschub je Stück (in 5-%-Stufen, damit gleiche Stücke zusammenbleiben); bis 15 % über der Einstellung bleibt er
     // c = [u, Volumen, Weg, Vorschub, Art]
@@ -1316,9 +1558,20 @@ export function clipMap(map, C) {
     if (C[k] >= R[k]) continue;
     R[k] = C[k];
     if (G1[k] > G0[k]) { if (G0[k] >= R[k]) { G0[k] = 0; G1[k] = 0; } else if (G1[k] > R[k]) G1[k] = R[k]; }
+    if (m.GX) { const K1 = m.K - 1, gx = k * 2 * K1; for (let q = 0; q < K1; q++) { const o = gx + 2 * q; if (m.GX[o + 1] > m.GX[o]) { if (m.GX[o] >= R[k]) { m.GX[o] = 0; m.GX[o + 1] = 0; } else if (m.GX[o + 1] > R[k]) m.GX[o + 1] = R[k]; } } }
   }
-  m.dirty.fill(1);
+  m.invalidate();
   return m;
+}
+// Feinkarte für die Anzeige (Simulation, Prüfung): Kopie mit bis zu K Lücken je Strahl. Die Bahnen rechnen weiter mit
+// einer Lücke (vorsichtig); beim Schruppen 3+1 von mehreren Seiten schneidet ein Strahl aber oft zwei Taschen – mit nur
+// einer Lücke bliebe im Bild Material stehen, das längst weg ist (Schräge in der Tasche, 04.12.2026).
+export function withGaps(map, K = 4) {
+  if (map.GX && map.K >= K) return map.clone();
+  const c = map.clone();
+  c.K = K; c.GX = newArr(Float32Array, map.nx * map.nth * 2 * (K - 1));
+  if (map.GX) { const K0 = map.K - 1; for (let k = 0; k < map.R.length; k++) for (let q = 0; q < 2 * K0; q++) c.GX[k * 2 * (K - 1) + q] = map.GX[k * 2 * K0 + q]; }
+  return c;
 }
 export function radMapGrid(map, fi = 2, fj = 4) {
   const nx = Math.ceil(map.nx / fi) + 1, nj = Math.ceil(map.nth / fj), dth = map.dth * fj;

@@ -20,7 +20,9 @@ export const DEFAULT_SETTINGS = {
   nativeFrame: false,         // true = Fensterrahmen des Systems statt eigener Titelleiste
   panelLeft: 0,               // Breite der Seitenleisten in px, 0 = Standard
   panelRight: 0,
-  toolbarHelp: true,          // Erklärung beim Verweilen über einem Symbol der Werkzeugleiste
+  toolbarHelp: true,
+  guideDone: {},              // Strategien, deren Führung man schon einmal bis zum Ende durchgegangen ist
+  guide: true,                // Geführte Einstellung startet bei jeder neuen Operation (guide.js)          // Erklärung beim Verweilen über einem Symbol der Werkzeugleiste
   toolbarIcon: 0,             // Größe der Symbole oben in px (Werkzeugleiste in der Höhe ziehen), 0 = Standard
   simHigh: false,             // Simulation: hohe Auflösung des Rohteils (mehr Rechenleistung)
   measSnap: { corner: true, mid: true, circle: true, edge: true, stock: true },   // Messen: worauf eingerastet wird

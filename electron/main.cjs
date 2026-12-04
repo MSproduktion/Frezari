@@ -36,6 +36,9 @@ if (process.platform === 'linux') {
   app.setDesktopName('frezari.desktop');
 }
 
+// Abgeschottete Seite (crossOriginIsolated): nur eigene Inhalte, kein fremdes Fenster greift zu – Voraussetzung für
+// gemeinsamen Speicher (SharedArrayBuffer), mit dem die 4-Achs-Rohteilkarte auf alle Prozessorkerne verteilt wird.
+const ISOLATE = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp', 'Cross-Origin-Resource-Policy': 'same-origin' };
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
 ]);
@@ -206,11 +209,14 @@ app.whenReady().then(() => {
     if (p.startsWith('/@posts/')) {
       const dir = userDir('posts'), file = path.normalize(path.join(dir, p.slice(8)));
       if (!file.startsWith(dir + path.sep) || !/\.m?js$/i.test(file)) return new Response('verboten', { status: 403 });
-      return new Response(fs.readFileSync(file), { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' } });
+      return new Response(fs.readFileSync(file), { headers: Object.assign({ 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' }, ISOLATE) });
     }
     const file = path.normalize(path.join(ROOT, p));
     if (!file.startsWith(ROOT + path.sep)) return new Response('verboten', { status: 403 });
-    return net.fetch(pathToFileURL(file).toString());
+    return net.fetch(pathToFileURL(file).toString()).then((r) => {
+      const hd = new Headers(r.headers); for (const [k, v] of Object.entries(ISOLATE)) hd.set(k, v);
+      return new Response(r.body, { status: r.status, statusText: r.statusText, headers: hd });
+    });
   });
   fs.mkdirSync(userDir('posts'), { recursive: true });
   // Unerwartet beendet? Beim Start liegt noch die Markierung des letzten Laufs (nur beim normalen Beenden gelöscht).

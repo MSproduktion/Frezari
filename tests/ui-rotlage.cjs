@@ -93,7 +93,7 @@ module.exports = async (win, app) => {
     const labels = async (i, tab = 'rot') => JSON.parse(await js(`(async () => { __fw.S.advanced = true; __fw.S.tab = '${tab}'; __fw.api.selectNode({ kind: 'op', id: __fw.S.project.ops[${i}].id }); await new Promise(r => setTimeout(r, 300)); return JSON.stringify([...document.querySelectorAll('#props .fld label')].map(l => l.textContent)); })()`));
     const lr = await labels(0), la = await labels(1);
     await check(`${['Aufmaß seitlich', 'Aufmaß radial', 'Gleichlauf', 'Kleinster Helix-Ø', 'Senkrechtes Eintauchen erlauben', 'Bahngenauigkeit', 'Abheben'].every(k => lr.includes(k))}`, `Schruppen 3+1: Aufmaß seitlich/radial, Gleichlauf, Eintauchen, Genauigkeit, Abheben (${lr.length} Felder)`);
-    await check(`${['Aufmaß seitlich', 'Gleichlauf', 'Kleinster Helix-Ø', 'Senkrechtes Eintauchen erlauben', 'Bahngenauigkeit'].every(k => la.includes(k))}`, `Adaptiv 4-Achs: Gleichlauf, Eintauchen, Genauigkeit (${la.length} Felder)`);
+    await check(`${['Aufmaß seitlich (Schruppen)', 'Gleichlauf', 'Kleinster Helix-Ø', 'Senkrechtes Eintauchen erlauben', 'Bahngenauigkeit'].every(k => la.includes(k))}`, `Adaptiv 4-Achs: Gleichlauf, Eintauchen, Genauigkeit (${la.length} Felder)`);
     // Schlichten bei Schruppen 3+1: eigener Reiter „Schlichten“ wie bei Adaptiv (seit 14.11.2026 abends), ein- und
     // ausschaltbar, Felder erst bei „an“; ohne Schlichtfräser/Drehzahl/Ausgangszustand (kennt die 4-Achs-Operation nicht)
     const tabsOf = async (i) => JSON.parse(await js(`(async () => { __fw.api.selectNode({ kind: 'op', id: __fw.S.project.ops[${i}].id }); await new Promise(r => setTimeout(r, 300)); return JSON.stringify([...document.querySelectorAll('#props .tabs .tab')].map(t => t.textContent)); })()`));

@@ -1,6 +1,8 @@
 // Frezari – Oberfläche
 import { Viewer, PATH_COLORS, moveShape } from './viewer.js';
 import { OP_TABS, getKey, setKey, BODY_UI, TOOL_UI } from './fields.js';
+import { guideStart, guideStop, guideActive, guideTab, guideDecorate } from './guide.js';
+import { holeThrough } from '../core/ops2.js';
 import { ICON, toolSvg } from './icons.js';
 import { openToolLibrary, openPostDialog, openAbout, openSettings, refreshPosts, numInput } from './dialogs.js';
 import { openAutoPlan } from './autoplan-ui.js';
@@ -684,7 +686,7 @@ export function setupWorker() {
   if (rotOn(p)) {
     const pos = transformMesh(m.orig, { rx: 0, ry: 0, rz: 0, scale: m.scale || 1 });
     S.worker.sideKeys = [];
-    S.worker.postMessage({ cmd: 'rotSetup', id, dec: base.dec, machine: base.machine, pos, rot: JSON.parse(JSON.stringify(p.rotary)) }, [pos.buffer]);
+    S.worker.postMessage({ cmd: 'rotSetup', id, dec: base.dec, machine: base.machine, poolSize: base.poolSize, pos, rot: JSON.parse(JSON.stringify(p.rotary)) }, [pos.buffer]);
     refreshTree();
     return S.workerReady;
   }
@@ -823,7 +825,7 @@ function addOp(type, opt = {}) {
     toast(isRotType(type) ? '4-Achs-Operationen brauchen die 4-Achs-Einrichtung: Einrichtung → Maschine „4-Achs (Drehachse A)“.' : 'In der 4-Achs-Einrichtung gibt es nur die 4-Achs-Operationen. Für 3-Achs: Einrichtung → Maschine „3-Achs“.', 'warn', 8000);
     return;
   }
-  if (isRotType(type)) return addRotOp(type);
+  if (isRotType(type)) return addRotOp(type, opt);
   // Werkzeug wählen: Vorschlag je Operation
   const lib = S.library;
   let tool;
@@ -910,6 +912,7 @@ function addOp(type, opt = {}) {
   S.project.ops.push(op);
   markDirty();
   S.tab = 'tool';
+  if (!opt.quiet && opt.guide !== false) guideStart(op);   // Test-Schnittstelle: nur auf Wunsch (opt.guide)
   selectNode({ kind: 'op', id: op.id });
   nestToolCheck();
   return op;
@@ -918,7 +921,7 @@ function addOp(type, opt = {}) {
 function showPath(id, r, opts = {}) { viewer.setPath(id, r && r.moves ? (r.A ? toPartFrame(r.moves, r.A, (r.info && r.info.viewLift) || 0) : r.moves) : null, opts); }
 // 4-Achs-Operation anlegen. Fräser: Schruppen und Abstechen Schaftfräser (nahe Ø 3,175), Umfang und Flanken
 // Kugelfräser (der kleinste ab Ø 2) – Umfang direkt nach dem Schruppen: Schaftfräser zum Vorschlichten mit Aufmaß.
-function addRotOp(type) {
+function addRotOp(type, opt = {}) {
   const lib = S.library, ops = S.project.ops;
   const flat = lib.filter(t => t.type === 'flat').sort((a, b) => Math.abs(a.diameter - 3.175) - Math.abs(b.diameter - 3.175))[0];
   const ball = lib.filter(t => t.type === 'ball').sort((a, b) => (a.diameter < 2) - (b.diameter < 2) || a.diameter - b.diameter)[0];
@@ -943,6 +946,7 @@ function addRotOp(type) {
   markDirty();
   // Bohren/Helix: zuerst die Bohrungen wählen (Reiter „Bereich“)
   S.tab = type === 'rotDrill' || type === 'rotBore' ? 'area' : 'rot';
+  if (opt.guide !== false) guideStart(op);
   selectNode({ kind: 'op', id: op.id });
 }
 export function bumpOp(op) { op.ver = (op.ver || 1) + 1; markDirty(); refreshTree(); updateFooter(); }
@@ -2576,7 +2580,7 @@ export function refreshTree() {
   if (!p.model) ns('Modell laden', 'STEP, STL, OBJ, IGES oder DAE (Collada, z. B. aus SketchUp) importieren.', 'Importieren …', importDialog);
   else if (!p.ops.length && rotOn(p)) ns('Schruppen', 'Drehachse und Rundmaterial prüfen, dann adaptiv schruppen.', '+ Adaptiv 4-Achs', () => addOp('rotAdaptive'));
   else if (!p.ops.length) ns('Schruppen', 'Rohteil prüfen, dann eine adaptive Bearbeitung anlegen.', '+ Adaptiv', () => addOp('adaptive'));
-  else if (enabled.some(o => opStatus(o) === 'rechnet')) ns('Rechnet …', 'Die Bahnen erscheinen schon während der Berechnung.', null);
+  else if (enabled.some(o => opStatus(o) === 'rechnet')) ns('Rechnet …', 'Der Fortschritt steht unten in der Statuszeile; jede Operation erscheint, sobald sie fertig ist.', null);
   else if (enabled.some(o => opStatus(o) !== 'fertig')) ns('Berechnen', 'Einstellungen prüfen und anwenden.', 'Alle berechnen', computeAll);
   else if (!verifyFresh()) ns('Prüfen', 'Simulation und Kollisionsprüfung durchführen.', 'Ergebnis prüfen', () => { selectNode({ kind: 'verify' }); verifyAll(); });
   else ns('Ausgeben', S.verify.gouge || S.verify.events.some(e => e.type === 'eilgang') ? 'Achtung: Prüfung hat Probleme gefunden.' : 'Alles geprüft – NC-Code erzeugen.', 'NC-Code …', () => ncOut());
@@ -2638,12 +2642,18 @@ function opSafe(op, st, mb) {
   return Object.assign({}, sh, { safeZ: Math.min(sh.safeZ, zc + Math.max(0.5, +op.retract || 5)), above: true, zc });
 }
 function depthPlanes(op, st, mb) {
-  if (['drill', 'thread', 'bore', 'engrave', 'laser'].includes(op.type) || rotOn(S.project)) return [];
+  if (['thread', 'engrave', 'laser'].includes(op.type) || rotOn(S.project)) return [];
+  if (op.type === 'drill' || op.type === 'bore') return holePlanes(op, st, mb);
   if (op.type === 'profile' && op.contourFrom === 'edges') return edgePlanes(op, st);
   const { top, bottom } = opHeights({ stock: st, modelBox: mb }, op), out = [];
   const below = (z) => fmt(st.zmax - z, 1);
   if (op.topMode && op.topMode !== 'stock' && op.type !== 'face') out.push({ z: top, color: 0x40c8e0, label: tr('Oberkante') + ' −' + below(top) + ' mm', part: 'all' });
-  if (op.bottomMode && op.bottomMode !== 'model') out.push({ z: bottom, color: 0x40c8e0, label: tr('Unterkante') + ' −' + below(bottom) + ' mm', part: 'all' });
+  // Unterkante immer zeigen (04.12.2026: auch bei „Modell unten“) – so wie gerechnet: Planen bis zur Abtragtiefe,
+  // Kontur „Durchtrennen“ unter das Rohteil
+  let zb = bottom, lab = 'Unterkante';
+  if (op.type === 'face') { zb = st.zmax - Math.max(0, +op.depth || 0); lab = 'Abtragtiefe'; }
+  else if (op.type === 'profile' && op.cutThrough) { zb = st.zmin - Math.max(0, +op.throughDepth || 0); lab = 'Durchtrennen'; }
+  out.push({ z: zb, color: 0x40c8e0, label: tr(lab) + ' −' + below(zb) + ' mm', part: 'all' });
   const b = op.boundary || {};
   if (['adaptive', 'rest', 'pocket', 'parallel', 'waterline'].includes(op.type)) for (const [side, name, color] of [['outer', 'Außen bis', 0x50e080], ['inner', 'Innen bis', 0xd070ff]]) {
     if (b[side] === false || !b[side + 'Limit']) continue;
@@ -2652,6 +2662,35 @@ function depthPlanes(op, st, mb) {
     out.push({ z, color, label: tr(name) + ' −' + below(z) + ' mm' + (none ? ' · ' + tr(side === 'inner' ? 'keine Tasche auf dieser Höhe' : 'außen nichts auf dieser Höhe') : ''), cells, inner: side === 'inner' });
   }
   return out;
+}
+// Bohren/Helix: Bohrgrund je gewählter Bohrung als Scheibe (Ø der Bohrung), gleiche Tiefe wie beim Rechnen (opDrill,
+// opBore): Wert ab Bohrungsoberkante, sonst Bohrungsgrund (Durchgang: + „Durchbohren um“), Spitze zugeben, Anbohren
+function holePlanes(op, st, mb) {
+  const holes = selectedHoles(op); if (!holes.length) return [];
+  const tool = getTool(op.toolId), ctx = { modelBox: mb, meshPos: S.project.model?.pos };
+  const spot = op.type === 'drill' && op.cycle === 'spot' && tool;
+  const tipLen = op.type === 'drill' && tool && (tool.type === 'drill' || tool.type === 'spot') ? tool.diameter / 2 / Math.tan(Math.max(1, tool.angle || 118) / 2 * Math.PI / 180) : 0;
+  const groups = new Map();
+  for (const hh of holes) {
+    let z;
+    if (spot) z = hh.zmax - spotSize(op, tool, 2 * hh.r).depth;
+    else {
+      const through = holeThrough(ctx, hh);
+      z = op.depthMode === 'value' ? hh.zmax - Math.max(0, +op.depth || 0) : hh.zmin - (through ? Math.max(0, +op.breakthrough || 0) : 0);
+      if (op.tipComp && tipLen) z -= tipLen;
+    }
+    const k = Math.round(z * 100); if (!groups.has(k)) groups.set(k, { z, list: [] }); groups.get(k).list.push(hh);
+  }
+  const hh0 = Math.max(0.1, Math.max(st.xmax - st.xmin, st.ymax - st.ymin) / 400), nx = Math.ceil((st.xmax - st.xmin) / hh0), ny = Math.ceil((st.ymax - st.ymin) / hh0);
+  return [...groups.values()].map(({ z, list }) => {
+    const m = new Uint8Array(nx * ny);
+    for (const hh of list) {
+      const r = Math.max(hh.r, hh0), i0 = Math.max(0, Math.floor((hh.cx - r - st.xmin) / hh0)), i1 = Math.min(nx - 1, Math.ceil((hh.cx + r - st.xmin) / hh0));
+      const j0 = Math.max(0, Math.floor((hh.cy - r - st.ymin) / hh0)), j1 = Math.min(ny - 1, Math.ceil((hh.cy + r - st.ymin) / hh0));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (Math.hypot(st.xmin + (i + 0.5) * hh0 - hh.cx, st.ymin + (j + 0.5) * hh0 - hh.cy) <= r) m[j * nx + i] = 1;
+    }
+    return { z, color: 0xffb020, label: tr('Bohrgrund') + ' −' + fmt(st.zmax - z, 1) + ' mm' + (list.length > 1 ? ` (${list.length}×)` : ''), cells: { x0: st.xmin, y0: st.ymin, h: hh0, nx, ny, m }, inner: true };
+  });
 }
 // Kontur ab Kante: je Endtiefe eine Ebene als Streifen entlang der gewählten Kanten (so breit wie der Fräser)
 function edgePlanes(op, st) {
@@ -2755,6 +2794,7 @@ function field(def, obj, onChange) {
     const thumb = h('span', { class: 'dthumb', html: diagram(def.img).replace(/<text[^>]*>[^<]*<\/text>/g, '') });
     lab.prepend(thumb);
   }
+  row.dataset.key = def.key;   // Geführte Einstellung (guide.js) findet die Zeile darüber
   return helpOn(row, def.label, def.tip, def.img);
 }
 // ---------------------------------------------------------------------------
@@ -3693,13 +3733,15 @@ function renderOp(el, op) {
     h('span', { class: 'mlbl' }, op.name !== tr(OP_TYPES[op.type].name) ? OP_TYPES[op.type].name : 'Einstellungen'),
     h('div', { class: 'seg' },
       h('button', { class: showAdv ? '' : 'on', title: 'Nur die wichtigsten Einstellungen', onclick: () => { S.advanced = false; renderProps(); } }, 'Einfach'),
-      h('button', { class: showAdv ? 'on' : '', title: 'Alle Einstellungen (Experten)', onclick: () => { S.advanced = true; renderProps(); } }, 'Alle'))));
+      h('button', { class: showAdv ? 'on' : '', title: 'Alle Einstellungen (Experten)', onclick: () => { S.advanced = true; renderProps(); } }, 'Alle')),
+    h('button', { class: 'btn small gbtn' + (guideActive(op) ? ' on' : ''), title: 'Geführte Einstellung: Schritt für Schritt durch die wichtigsten Einstellungen', onclick: () => { if (guideActive(op)) guideStop(); else guideStart(op, true); renderProps(); } }, 'Geführt')));
+  guideTab(op, S);
   const tabs = h('div', { class: 'tabs' });
   if (!OP_TABS.find(t => t.id === S.tab && t.groups.some(groupVisible))) S.tab = rotOp ? 'rot' : 'tool';
   for (const t of OP_TABS) {
     const visibleGroups = t.groups.filter(groupVisible);
     if (!visibleGroups.length) continue;
-    tabs.append(h('div', { class: 'tab' + (S.tab === t.id ? ' on' : ''), title: t.name, onclick: () => { S.tab = t.id; renderProps(); } }, t.name));
+    tabs.append(h('div', { class: 'tab' + (S.tab === t.id ? ' on' : ''), 'data-tab': t.id, title: t.name, onclick: () => { S.tab = t.id; renderProps(); } }, t.name));
   }
   el.append(tabs);
   const body = h('div', { class: 'pbody' });
@@ -3801,7 +3843,7 @@ function renderOp(el, op) {
   for (const g of tab.groups) {
     if (roughOff || !groupVisible(g)) continue;
     const gt = h('div', { class: 'gt' }, g.name);
-    const grp = h('div', { class: 'grp' }, gt);
+    const grp = h('div', { class: 'grp', 'data-grp': g.name }, gt);
     if (g.special === 'boundary') { renderBoundary(grp, op); body.append(grp); continue; }
     if (g.special === 'holes') { renderHoles(grp, op); body.append(grp); continue; }
     if (g.special === 'chamferInfo') { renderChamferInfo(grp, op, tool); body.append(grp); continue; }
@@ -3905,6 +3947,7 @@ function renderOp(el, op) {
     h('button', { class: 'btn small', onclick: () => duplicateOp(op), title: 'Strg+D' }, 'Duplizieren'),
     h('button', { class: 'btn small danger', onclick: () => deleteOp(op), title: 'Entf' }, 'Löschen'));
   body.append(acts);
+  guideDecorate(body, op, { S, rerender: renderProps, compute: () => computeOp(op) });
   footerEl = h('div', { class: 'pfoot' });
   el.append(footerEl);
   updateFooter();
@@ -5081,7 +5124,7 @@ async function init() {
     const dp = (a, b, path) => { if (JSON.stringify(a) === JSON.stringify(b)) return null; if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const r = dp(a[k], b[k], path + '.' + k); if (r) return r; } } return path + ' ' + JSON.stringify(a)?.slice(0, 40) + ' → ' + JSON.stringify(b)?.slice(0, 40); };
     const r = top.k === histKey(s) ? 'Modell' : dp(JSON.parse(top.k), JSON.parse(histKey(s)), '');
     if (!look) pushHistory(); return r;
-  }, loadHolePlate: () => { const pos = holePlate(); setModel({ name: 'Lochplatte.stl', orig: pos, origGroups: computeFaceGroups(pos), rot: [0, 0, 0], scale: 1, placeOnBed: true }); }, loadMesh: (arr, name = 'Teil.stl') => { const pos = new Float32Array(arr); setModel({ name, orig: pos, origGroups: computeFaceGroups(pos), rot: [0, 0, 0], scale: 1, placeOnBed: true }); }, modelHoles, selectedHoles, addOp, computeOp, openAutoPlan, stockSnapPts, computeAll, verifyAll, loadDemo, selectNode, openFile, saveProject, stockChanged, setModel, opStatus, toggleMeasure, setStockRotation, MEAS, setModelRot, rotateModelWorld, axisMat, orientFace, faceNormal, deleteOp, duplicateOp, moveOp, moveOpTo, toggleOpEnabled, roughingWarning, getTool, opParts, get MEM() { return MEM; }, toolSig, createSide2, switchSide, originPoint, modelToWorld, originLabel, stockBox, createNest, enterNest, exitNest, deleteNest, nestChanged, exportNest, nestDepKey, addMod, deleteMod: (id) => deleteMod(id), CUTS, setCutSet, toolCut, modMesh, addSide, deleteSide: (i) => deleteSide(i), turnSide: (k) => turnSide(k), setTurn: (t) => setTurn(t), fromPrev: (k) => fromPrev(k), sideKey: (i) => sideKey(i), holdToggleAt, startHoldPick, savedToast, allOps: () => allOps(), copyOffsets: () => copyOffsets(), modelCopyOffsets: () => modelCopyOffsets(), nestCopies: () => nestCopies() } };
+  }, loadHolePlate: () => { const pos = holePlate(); setModel({ name: 'Lochplatte.stl', orig: pos, origGroups: computeFaceGroups(pos), rot: [0, 0, 0], scale: 1, placeOnBed: true }); }, loadMesh: (arr, name = 'Teil.stl') => { const pos = new Float32Array(arr); setModel({ name, orig: pos, origGroups: computeFaceGroups(pos), rot: [0, 0, 0], scale: 1, placeOnBed: true }); }, modelHoles, selectedHoles, addOp: (type, opt = {}) => addOp(type, Object.assign({ guide: false }, opt)), computeOp, openAutoPlan, stockSnapPts, computeAll, verifyAll, loadDemo, selectNode, openFile, saveProject, stockChanged, setModel, opStatus, toggleMeasure, setStockRotation, MEAS, setModelRot, rotateModelWorld, axisMat, orientFace, faceNormal, deleteOp, duplicateOp, moveOp, moveOpTo, toggleOpEnabled, roughingWarning, getTool, opParts, get MEM() { return MEM; }, toolSig, createSide2, switchSide, originPoint, modelToWorld, originLabel, stockBox, createNest, enterNest, exitNest, deleteNest, nestChanged, exportNest, nestDepKey, addMod, deleteMod: (id) => deleteMod(id), CUTS, setCutSet, toolCut, modMesh, addSide, deleteSide: (i) => deleteSide(i), turnSide: (k) => turnSide(k), setTurn: (t) => setTurn(t), fromPrev: (k) => fromPrev(k), sideKey: (i) => sideKey(i), holdToggleAt, startHoldPick, savedToast, allOps: () => allOps(), copyOffsets: () => copyOffsets(), modelCopyOffsets: () => modelCopyOffsets(), nestCopies: () => nestCopies() } };
   simCtx = { S, getTool, opParts, selectedHoles, helpOn, stockBox, toast, status, verifyAll, verifyFresh, computeAll, fmtTime, fmt, h, progress, renderProps, opStatus, refreshTree, tr };
   sim = new SimPlayer(viewer, simCtx);
   try { const m = await window.fw?.storeGet('gemerkt'); if (m && m.last) MEM = Object.assign({ last: {}, byTool: {}, project: null }, m); } catch { /* ohne Gedächtnis */ }

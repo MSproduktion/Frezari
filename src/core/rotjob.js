@@ -57,8 +57,9 @@ export function defaultRotOp(type, tool, materialKey = 'alu') {
   if (type === 'rotAdaptive') {
     // Hochleistungs-Schruppen: wenig seitlich (Umschlingung ≈ 10 % Ø), dafür tief (2 × Ø, höchstens 90 % der Schneide);
     // Vorschub um die Spanausdünnung erhöht (gleiche Spandicke wie im Vollschnitt)
+    // Ausgleichslauf an (gehört zum Schruppen, hält das Schrupp-Aufmaß), eigener Schlichtlauf standardmäßig aus (04.12.2026)
     const fl = tool ? +tool.fluteLength || 12 : 12, sd = Math.round(Math.min(0.9 * fl, 2 * D) * 100) / 100;
-    Object.assign(base, { optimalLoad: c.optimalLoad, stepdown: sd, fineStep: Math.round(sd / 3 * 100) / 100, finalPass: true,
+    Object.assign(base, { optimalLoad: c.optimalLoad, stepdown: sd, fineStep: Math.round(sd / 3 * 100) / 100, finalPass: true, finalFinish: false,
       feed: Math.min(3000, Math.round(c.feed / chipThin(c.optimalLoad / D) / 10) * 10),
       stockRadial: 0.3, stockAxial: 0.3, leftKeep: 0.5, climb: true, rampFeed: c.ramp, linkFeed: linkFeedFor(c.feed), helixDiameter: Math.round(D * 0.9 * 100) / 100,
       helixMinDiameter: Math.round(D * 0.2 * 100) / 100, rampAngle: c.rampAngle, allowPlunge: true, maxStayDown: Math.max(20, D * 10), tolerance: 0.01 });
@@ -215,7 +216,7 @@ export async function computeRotOp(env, op, tool, map, cb = {}) {
   const q = op.loadLimit !== false && !holeOp ? rotLoadQ(op, prof) : 0, fCut = holeOp ? 0 : +op.feed || 0;
   if ((q > 0 || fCut > 0) && res.moves.length) {
     cb.progress?.(0.99, 'Belastung prüfen …');
-    const ll = limitLoad(map.clone(), res.moves, res.A, prof, q, { fCut });
+    const ll = limitLoad(map.clone(), res.moves, res.A, prof, q, { fCut, progress: (f) => cb.progress?.(0.99, `Belastung prüfen … ${Math.round(100 * f)} %`) });
     res.moves = ll.moves; res.A = ll.A; res.warnings = res.warnings || [];
     if (ll.slowed) res.warnings.push(`Sicherheit: ${ll.slowed === 1 ? 'Ein Stück Verbindungs-/Eilgangweg streift' : `${ll.slowed} Stücke Verbindungs-/Eilgangweg streifen`} Restmaterial (${ll.slowedLen >= 10 ? fmtLen(ll.slowedLen) : fmtMM(ll.slowedLen) + ' mm'}) – dort mit Schnittvorschub statt schnell.`);
     if (ll.len > 1) {

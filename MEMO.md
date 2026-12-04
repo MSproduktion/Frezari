@@ -5,6 +5,91 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 ---
 
 
+## 04.12.2026 – Version 1.2.0 (Release)
+
+- Version 1.2.0 (package.json): Anleitung, Höhen, 4-Achs Adaptiv, 3+1 auf allen Kernen, Simulation wie gefräst.
+- Volles `npm test` grün (2458 OK, 0 FEHLER). `ui-update.cjs` hatte 1.2.0 als „neue“ Testversion fest drin → mit
+  App-Version 1.2.0 FEHLER; Testversion jetzt 4.2.0 (neuer als die eigene, älter als Entwurf 9.0.0/fremd 5.0.0), 27 OK.
+- Pakete für Windows, macOS (Apple-Chip, Intel), Linux baut und prüft release.yml auf GitHub.
+
+## 04.12.2026 – 3+1 schneller (alle Kerne) und 4-Achs-Simulation zeigt, was gefräst wurde
+
+**Tempo** (Wunsch: „nicht 15 Minuten warten“): Rohteilkarte (`map.run`, `limitLoad`) auf alle Kerne verteilt –
+`radpar.js` + `rad-worker.js`, `SharedArrayBuffer` (COOP/COEP/CORP auf `app://` in main.cjs, `crossOriginIsolated`).
+Fenster aus 32 Scheiben (`RAD_WIN`), jede Zelle sieht alle Stellungen in derselben Reihenfolge → bitgenau wie der Reihe
+nach, unabhängig von der Kernzahl; Zähler ganzzahlig (`cutV` in 1e-9 mm³, `VOL_UNIT`); 120 s ohne Lebenszeichen →
+Fehler statt Hängen. Dazu Vorauswahl der Strahlen je Block (BM/BL, `invalidate()`). Projekt test.fwk: App 222 s → 43 s
+(984 473 Bewegungen, gleiche Bahn). `tests/radpar.js` (bitgenau seq/1/3 Worker). rotload/turbo rechnen `cutV / VOL_UNIT`.
+
+**Simulation** (Nutzer: schräge Wand, wo der Fräser durch war; zu langsam; „muss an Flanken und allen Tools stimmen“):
+- Bild aus Spalten mit Lücken (`radmesh.js`, Oberflächennetz über (x, θ, r), Durchgänge auf dem Strahl genau) statt
+  nur Außenradius → senkrechte Wände in Taschen.
+- Feinkarte `withGaps(map, 4)`: bis zu 4 Lücken je Strahl (`GX`, `_cutMulti`), nur für Simulation und Bild der Prüfung.
+  Strahlen ohne Zusatzlücke gehen den alten Weg (gleich schnell). Bahnen/Prüfung unverändert mit einer Lücke.
+- Kugel-/V-/Bohrfräser in der Feinkarte genau: Fräser konvex → auf dem Strahl ein Stück (Dreiteilung + Bisektion).
+  Vorher schnitten sie nur, wenn der äußerste Punkt des Strahls im Fräser lag → Flanken und Bohren zeigten bis 88 mm²
+  je Querschnitt Material, das weg war (gefunden mit dem neuen Test). Bahnen/Prüfung behalten das vorsichtige Verhalten.
+- Prüfung mit Querschnitten (0,05-mm-Raster, jede Fräserstellung nachgerechnet): Projekt test.fwk in 25 Schnitten
+  Karte = Wahrheit bis auf Rasterrand (< 0,6 mm²); die Absätze/Schrägen auf den Bildern sind echtes Restmaterial.
+  Fest als `tests/radsim.js`: alle 4-Achs-Operationen (3+1, simultan, Adaptiv, Umfang, Flanken, Bohren, Helix,
+  Gewinde, Abstechen) ohne Abweichung abseits der Ränder; Spalten teilweise neu = ganz neu; geänderte Abschnitte
+  vollständig erkannt; keine Nähte. `ui-rotary.cjs` angepasst (Volumen aller Abschnitte, Abschnitte bitgenau gleich
+  einer Nachrechnung im Fenster).
+- Tempo: nur Spalten im geänderten X-Bereich neu (`radColumns(…, prev, xr)`), Abschnitte zusätzlich im Winkel geteilt
+  (`NS = 8`), Abschnitte auf die Hilfs-Worker verteilt (`radPar.ask`, 'mesh'), Streutabelle statt dichtem Feld,
+  Stückgröße nach Tempo, Rechenzeit ≈ Bildzeit. Abspielen test.fwk: 20× 15→19, 200× 47→198, 2000× 328→1283
+  Sim-s/s; ganz ans Ende 13 s (Rechnen ~11 s auf 6 Kernen/12 Threads).
+- Offen: bei 2000× Tempo nur ~⅔; Ende-Sprung braucht die volle Rechnung (Vorausrechnen im Leerlauf läuft).
+
+## 04.12.2026 – „Schruppen 3+1 wird nicht berechnet“ (Projekt test.fwk)
+
+- Nachgestellt (unsichtbar, Projekt des Nutzers): Es rechnet, aber 222 s, 984 473 Bewegungen, Laufzeit 17 h 53 min.
+  Grund sind die Einstellungen: Zustellung 1 mm (Vorgabe ~3–4), quer 0,3, Vorschub 500, Ø3,175 räumt fast das ganze
+  Rundmaterial Ø58 weg; „kleinster Durchmesser 1 mm“ = bis fast zur Achse. Kein Fehler in der Bahn.
+- Warum es wie hängend aussah: nach „Stufe 1: Ebene 27/27“ 21 s ohne Meldung (Rohteil mit allen Bahnen der Stufe
+  nachführen, `map.run`), dann „Belastung prüfen …“ 130 s ohne Fortschritt; dazu der Hinweis „Die Bahnen erscheinen
+  schon während der Berechnung“ (stimmt nicht – eine Operation erscheint erst, wenn sie fertig ist).
+- Behoben: Meldung „Stufe n: Rohteil nachführen …“ (roughIndexed), `limitLoad` mit `progress` → „Belastung prüfen … x %“
+  (Bahn unverändert), Hinweis „Der Fortschritt steht unten in der Statuszeile; jede Operation erscheint, sobald sie fertig ist.“
+- Offen: 3+1 mit sehr vielen Bahnen ist langsam (Lastprüfung ~0,13 ms je Bewegung); Hinweis bei riesiger Laufzeit?
+
+## 04.12.2026 – Reiter „Höhen“: Endtiefe immer im Bild, Kleinigkeiten
+
+- Nutzer: im Reiter Höhen nur die Sicherheitshöhe zu sehen, nicht bis wo gefräst wird. `depthPlanes` (app.js) zeigt die
+  Unterkante jetzt immer (vorher nur, wenn nicht „Modell unten“); Planen: Abtragtiefe; Kontur durchtrennt: unter dem
+  Rohteil; Bohren/Helix: neue `holePlanes` – Bohrgrund je Bohrung als Scheibe (gleiche Formel wie opDrill/opBore).
+- Gefunden beim Durchsehen aller Werkzeuge (Skript: angezeigte Felder je Werkzeug gegen den Rechenkern): Planen zeigte
+  Unter- und Oberkante (Oberkante unter „Alle“), benutzt aber nur die Abtragtiefe → dort ausgeblendet. Sonst nur
+  Fehlalarme (heights(), threadGeometry, Gravur-Lage in der Oberfläche).
+- Nicht gemacht: Gewinde (Endtiefe hängt vom Platz am Zapfen ab, `shoulder` aus dem Höhenraster) und Gravur (ab Oberfläche).
+- Test `tests/ui-hoehen.cjs` (7 OK), in run-all eingetragen, ebenso `ui-guide.cjs`.
+
+## 04.12.2026 – Geführte Einstellung (Test) und 4-Achs Adaptiv: Ausgleichslauf + eigener Schlichtlauf
+
+**Geführte Einstellung** (Wunsch: Anfänger, „lernen beim Benutzen“, abschaltbar; zum Ausprobieren eingebaut):
+- `src/ui/guide.js` (Karte, Hervorheben, Abdunkeln) und `src/ui/guide-steps.js` (Schritte je Strategie, Texte; reine
+  Daten, damit `tests/texts.js` sie prüft). Schritt = 'Reiter:Feld' (data-key) oder 'Reiter:#Gruppe' (data-grp);
+  fehlende Einstellung wird übersprungen; eigener Reiterwechsel → Karte „Zum Schritt“.
+- Startet beim Anlegen einer Strategie, bis man sie einmal bis „Jetzt berechnen“ durchgegangen ist
+  (`SETTINGS.guideDone[Typ]`); Knopf „Geführt“ startet jederzeit; aus: Haken auf der Karte / Einstellungen → Allgemein
+  (`SETTINGS.guide`). Test-Schnittstelle `__fw.api.addOp` startet sie nur mit `{ guide: true }` (sonst wechselt sie in
+  allen Oberflächentests den Reiter); `ui-rotary.cjs` klickt Werkzeugleisten-Knöpfe → dort `SETTINGS.guide = false`.
+- Test `tests/ui-guide.cjs`: alle 23 Strategien (3- und 4-Achs) bis zum Ende, Abdunkeln, Reiterwechsel, gemerkt, aus.
+
+**4-Achs Adaptiv** (Wunsch: Schlichten standardmäßig aus, Aufmaß Schruppen und Schlichten getrennt, Vorschub/Schritt in X):
+- Erst „Schlusslauf aus als Standard“ probiert → `tests/haltesteg.js` 5 FEHLER: Ohne ihn bleibt der Steg Ø 7,3 statt 6,
+  die Walze 0,6 mm über Aufmaß (Schicht genau auf runder Fläche: Facetten → min(Z) < max(CL) → Wand), freie Bereiche nicht
+  bis zur Tiefe. Der Schlusslauf gehört also zum Schruppen (hält das Schrupp-Aufmaß).
+- Deshalb: `finalPass` = **Ausgleichslauf auf Schrupp-Aufmaß** (an, unter „Alle“, Bahnen unverändert – Kettenzeiten
+  92,0/107,6 min wie vorher). Neu `finalFinish` = **Schlichtlauf am Modell** (Standard aus) mit `finalStockRadial/Axial`
+  (leer = wie Schruppen), `finalStepover` (leer = 40 % Ø), `finalFeed` (leer = umgerechnet, nie schneller als bei 40 %).
+  Läuft nach dem Ausgleichslauf; gleiches Aufmaß + Bahnabstand → entfällt.
+- Gemessen (Impeller, Nachprüfung mit rundum dickerem Fräser): Standard hält 0,3 (sogar ≥ 0,45 ohne Ausgleichslauf);
+  Schlichtlauf 0,1: 0,08 frei, 0,15 berührt. Schlichtlauf Bahnabstand 0,6/Vorschub 333: Schnitt ≤ 333, frei.
+- Tests: rotadaptive 13 OK, haltesteg 19, rotary 26, rotload 14, turbo 8, texts, ui-lang, ui-guide.
+- Offen: Schicht genau auf runder Fläche (Facetten) – Ebenen auf „flachen“ Radien wie im 3-Achs (flatDetect) würden die
+  Schichten allein vollständiger machen; bisher erledigt das der Ausgleichslauf.
+
 ## 04.12.2026 – Erklärung „Schlusslauf am Modell“ (4-Achs Adaptiv)
 
 - Nutzer fand den Punkt unklar. Erklärung neu (DE+EN): Vorschlichten, nicht adaptiv, einmal am Profil entlang mit Aufmaß, 40 % Ø Schritt; danach gleichmäßiges Aufmaß. Code unverändert.

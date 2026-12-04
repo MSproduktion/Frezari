@@ -115,6 +115,8 @@ Nach jeder bestandenen Gruppe merkt sich `tests/auswahl.js`, was sie benutzt hat
 | `rotlage.js` | 4-Achs Lage auf der Drehachse (Achse aus Fläche, Mitte, außermittig, Drehung um die Achse) |
 | `haltesteg.js` | 4-Achs Haltesteg (links/rechts, Teil hält, andere Seite bis 0) |
 | `rotadaptive.js` | 4-Achs Adaptiv (Impeller, Verdichterrad: sicher, schneller als simultan) |
+| `radpar.js` | 4-Achs-Rohteilkarte auf allen Kernen (bitgenau wie der Reihe nach, 1 und 3 Hilfs-Worker) |
+| `radsim.js` | 4-Achs-Simulation zeigt, was gefräst wurde (alle Operationen gegen Nachrechnung jeder Fräserstellung, Bild-Abschnitte) |
 
 </details>
 

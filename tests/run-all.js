@@ -109,6 +109,8 @@ if (!process.argv.includes('--ohne-4achs')) run('Rechenkern: 4-Achs Flanken (Pro
 if (!process.argv.includes('--ohne-4achs')) run('Rechenkern: 4-Achs Flanken Umlauf ganz herum (Ring für Ring, Spirale)', process.execPath, ['tests/flankloop.js']);
 if (!process.argv.includes('--ohne-4achs')) run('Rechenkern: 4-Achs am Verdichterrad (3+1 ohne Fehlalarm, Flanken ohne Bohrung)', process.execPath, ['tests/turbo.js']);
 if (!process.argv.includes('--ohne-4achs')) run('Rechenkern: 4-Achs gleichmäßige Belastung (Abtragsrate nie über Einstellung)', process.execPath, ['tests/rotload.js']);
+if (!process.argv.includes('--ohne-4achs')) run('Rechenkern: 4-Achs Rohteilkarte verteilt (alle Kerne, bitgenau wie der Reihe nach)', process.execPath, ['tests/radpar.js']);
+if (!process.argv.includes('--ohne-4achs')) run('Rechenkern: 4-Achs Simulation zeigt, was gefräst wurde (alle Operationen gegen Wahrheit, Bild-Abschnitte)', process.execPath, ['tests/radsim.js']);
 run('Rechenkern: Schruppen 3+1 mit Schlichten (Kolben-Bohrung Ø6 maßhaltig, Aufmaß, nur Schlichten)', process.execPath, ['tests/rot31schlicht.js']);
 run('Rechenkern: 4-Achs Gewinde (Profile, Fräser passend/unpassend, Durchgänge, Schraubenlinie, Bund, Futter, Mutter)', process.execPath, ['tests/rotgewinde.js']);
 run('Rechenkern: 4-Achs Bohren/Helix quer zur Achse (suchen, Tiefe, beide Seiten, von Hand) und Bereich am Modell', process.execPath, ['tests/rotbohren.js']);
@@ -160,6 +162,8 @@ if (!process.argv.includes('--nur-kern')) {
   run('Oberfläche: Bohren, Gewinde, Kontur, Tasche', electron, ['.'], { FW_TEST: 'tests/ui-ops.cjs', FW_OUT: out, FW_NOASK: '1', FW_TEST_USERDATA: path.join(out, 'profil2') });
   run('Oberfläche: Bedienung (Rechtsklick, Tasten, Leisten, Drehen)', electron, ['.'], { FW_TEST: 'tests/ui-bedienung.cjs', FW_OUT: out, FW_NOASK: '1', FW_TEST_USERDATA: path.join(out, 'profil4') });
   run('Oberfläche: Rundgang beim ersten Start (Bereiche gerahmt, Rest abgedunkelt, Tasten, kleines Fenster, Hilfe)', electron, ['.'], { FW_TEST: 'tests/ui-tour.cjs', FW_TEST_TOUR: '1', FW_OUT: out, FW_NOASK: '1', FW_TEST_USERDATA: path.join(out, 'profil-rundgang') });
+  run('Oberfläche: Geführte Einstellung (alle Strategien, Abdunkeln, Reiterwechsel, gemerkt, abschaltbar)', electron, ['.'], { FW_TEST: 'tests/ui-guide.cjs', FW_OUT: out, FW_NOASK: '1', FW_TEST_USERDATA: path.join(out, 'profil-guide') });
+  run('Oberfläche: Reiter Höhen – Unterkante, Abtragtiefe, Bohrgrund im Bild', electron, ['.'], { FW_TEST: 'tests/ui-hoehen.cjs', FW_OUT: out, FW_NOASK: '1', FW_TEST_USERDATA: path.join(out, 'profil-hoehen') });
   run('Oberfläche: Rückgängig/Wiederholen überall (Strg+Z/Y, 60 Schritte, Aufspannungen, Aufnahme, 4-Achs, Modell)', electron, ['.'], { FW_TEST: 'tests/ui-verlauf.cjs', FW_OUT: out, FW_NOASK: '1', FW_TEST_USERDATA: path.join(out, 'profil-verlauf') });
   run('Oberfläche: Rohling fräsen – 3D-Ansicht (drehen, zoomen, aktualisieren)', electron, ['.'], { FW_TEST: 'tests/ui-rohling3d.cjs', FW_OUT: out, FW_NOASK: '1', FW_TEST_USERDATA: path.join(out, 'profil-rohling3d') });
   run('Oberfläche: Bereichsformen ändern (Ecken, Radius, Polygon-Punkte, Maße) und Rohteil je Aufspannung', electron, ['.'], { FW_TEST: 'tests/ui-formen.cjs', FW_OUT: out, FW_NOASK: '1', FW_TEST_USERDATA: path.join(out, 'profil-formen') });

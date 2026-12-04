@@ -15,6 +15,7 @@ module.exports = async (win, app) => {
   const check = async (cond, msg) => { const ok = await js(cond); console.log((ok ? 'OK    ' : 'FEHLER ') + msg); if (!ok) fails++; return ok; };
   try {
     win.setContentSize(1440, 900); await wait(1200);
+    await js('__fw.SETTINGS.guide = false');   // geführte Einstellung (eigener Test ui-guide.cjs) hier aus
     // Kugelfräser Ø2 × 12 (Schaft 3,175) wie beim Nutzer
     await js("__fw.S.library.push(Object.assign(JSON.parse(JSON.stringify(__fw.S.library.find(t => t.type === 'ball'))), { id: 'kugel2', number: 16, diameter: 2, fluteLength: 12, shankDiameter: 3.175, stickout: 18, name: 'Kugelfräser Ø2' }))");
     const b64 = fs.readFileSync(path.join(__dirname, 'data', 'impeller.obj')).toString('base64');
@@ -33,7 +34,7 @@ module.exports = async (win, app) => {
     await check('__fw.S.project.ops.length === 0', '3-Achs-Operation wird in der 4-Achs-Einrichtung nicht angelegt');
     // Operationen
     await js("document.querySelector('#tb-rotadapt').click()"); await wait(300);
-    await check("!!__fw.viewer.rotRegionObj && /Feine Zustellung/.test(document.querySelector('#props').textContent) && /Schlusslauf am Modell/.test(document.querySelector('#props').textContent)", 'Adaptiv 4-Achs: Einstellungen und Bereich im Bild');
+    await check("!!__fw.viewer.rotRegionObj && /Feine Zustellung/.test(document.querySelector('#props').textContent) && /Schlichtlauf am Modell/.test(document.querySelector('#props').textContent)", 'Adaptiv 4-Achs: Einstellungen und Bereich im Bild');
     await check("(() => { const o = __fw.S.project.ops[0]; return o.type === 'rotAdaptive' && __fw.api.getTool(o.toolId).type === 'flat' && o.stepdown > 3 && o.optimalLoad < 0.5 && o.feed > 600; })()", 'Adaptiv 4-Achs: Schaftfräser, tief und schmal, Vorschub mit Spanausdünnung');
     // Bereich von Hand: Felder erscheinen vorbelegt
     // (seit 15.11.2026 im Reiter „Bereich“: „Bereich festlegen“ statt Schalter „Ganzes Teil“)
@@ -85,19 +86,24 @@ module.exports = async (win, app) => {
     await js('__fw.sim.stop(true); __fw.sim.seek(__fw.sim.total)');
     { const t = Date.now(); while (Date.now() - t < 300000 && await js('!!__fw.sim._pending || !!__fw.sim._want')) await wait(300); }
     await wait(800);
-    const vol = JSON.parse(await js(`(() => { const V = (P) => { let v = 0; for (let t = 0; t < P.length; t += 9) v += (P[t] * (P[t + 4] * P[t + 8] - P[t + 5] * P[t + 7]) - P[t + 1] * (P[t + 3] * P[t + 8] - P[t + 5] * P[t + 6]) + P[t + 2] * (P[t + 3] * P[t + 7] - P[t + 4] * P[t + 6])) / 6; return v; };
-      const soup = (g) => { const P = g.attributes.position.array, I = g.index && g.index.array; if (!I) return P; const o = new Float32Array(I.length * 3); for (let i = 0; i < I.length; i++) { o[3 * i] = P[3 * I[i]]; o[3 * i + 1] = P[3 * I[i] + 1]; o[3 * i + 2] = P[3 * I[i] + 2]; } return o; };
-      const m = __fw.viewer.groups.sim.children[0]; const G = (g) => { let v = 0; const s = Math.sin(g.dth); for (let a = 0; a < g.nx - 1; a++) for (let b = 0; b < g.nj; b++) { const b1 = (b + 1) % g.nj; v += 0.25 * s * (g.xs[a + 1] - g.xs[a]) * (g.R[a * g.nj + b] * g.R[a * g.nj + b1] + g.R[(a + 1) * g.nj + b] * g.R[(a + 1) * g.nj + b1]); } return v; };
-      return JSON.stringify({ sim: V(soup(m.geometry)), ver: G(__fw.S.verify.stockGrid), fine: m.userData.nj === __fw.S.verify.stockGrid.nj }); })()`));
-    await check(`${Math.abs(vol.sim - vol.ver) < 0.03 * vol.ver}`, `Simulation am Ende = geprüfter Endzustand (${(vol.sim / 1000).toFixed(1)} / ${(vol.ver / 1000).toFixed(1)} cm³)`);
-    await check(`${vol.fine}`, 'Simulation angehalten: volles Raster wie die Prüfung (0,25°)');
+    // Volumen eines Netzes aus Abschnitten (zusammen geschlossen bis auf winzige Löcher an der Achse)
+    await js(`window.__chVol = (chunks) => { let v = 0; for (const ch of chunks) { if (!ch) continue; const P = ch.pos, I = ch.idx;
+        for (let t = 0; t < I.length; t += 3) { const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2];
+          v += (P[a] * (P[b + 1] * P[c + 2] - P[b + 2] * P[c + 1]) - P[a + 1] * (P[b] * P[c + 2] - P[b + 2] * P[c]) + P[a + 2] * (P[b] * P[c + 1] - P[b + 1] * P[c])) / 6; } } return v; };
+      window.__simChunks = () => (__fw.viewer.rotSimChunks?.meshes || []).map((m) => m && { pos: m.geometry.attributes.position.array, idx: m.geometry.index.array });
+      window.__simVol = () => __chVol(__simChunks()); true`);
+    // Bezug: Rohteilkarte neu aus der Einrichtung, alle Bahnen abgetragen (Feinkarte wie die Simulation) – deren Volumen
+    const vol = JSON.parse(await js(`(async () => {
+      const { RadMap, withGaps } = await import('./src/core/rotary.js'), { toolProfile } = await import('./src/core/tools.js');
+      const tl = __fw.sim.timeline, inf = __fw.S.rotInfo, m = withGaps(new RadMap(inf.x0, 0, 0.1, 1440, inf.r0), 4);
+      for (const sg of tl) if (sg.A.length) m.run(sg.moves, sg.A, toolProfile(sg.tool));
+      return JSON.stringify({ sim: window.__simVol(), ver: m.volume(), fine: __fw.viewer.rotSimChunks?.f === __fw.S.verify.stockChunks.f, verVol: __chVol(__fw.S.verify.stockChunks.chunks) }); })()`));
+    await check(`${Math.abs(vol.sim - vol.ver) < 0.03 * vol.ver && Math.abs(vol.verVol - vol.ver) < 0.03 * vol.ver}`, `Simulation am Ende = nachgerechneter Endzustand (${(vol.sim / 1000).toFixed(1)} / ${(vol.ver / 1000).toFixed(1)} cm³, Bild der Prüfung ${(vol.verVol / 1000).toFixed(1)} cm³)`);
+    await check(`${vol.fine}`, 'Simulation angehalten: gleiches Raster wie das Bild der Prüfung');
     await shot('rot-4-simulation');
     // Durchspulen von Hand (Regler wie slider.oninput): je Haltepunkt muss der Rechner zur Ruhe kommen und genau dort stehen.
     // Früher setzte er bei einem Ziel weit voraus in derselben Operation immer wieder auf deren Anfang zurück (Rohteil verschwand).
-    await js(`window.__simVol = () => { const g = __fw.viewer.rotSimMesh.geometry, P = g.attributes.position.array, I = g.index.array; let v = 0;
-      for (let t = 0; t < I.length; t += 3) { const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2];
-        v += (P[a] * (P[b + 1] * P[c + 2] - P[b + 2] * P[c + 1]) - P[a + 1] * (P[b] * P[c + 2] - P[b + 2] * P[c]) + P[a + 2] * (P[b] * P[c + 1] - P[b + 1] * P[c])) / 6; }
-      return v; }; true`);
+    // (window.__simVol: Volumen aller Abschnitte, siehe oben)
     const seekTo = async (v) => {
       await js(`__fw.sim.stop(true); __fw.sim.seek(__fw.sim.total * ${v}); __fw.sim._updBar();`);
       const t = Date.now(); let ok = false, vmax = 0;
@@ -108,15 +114,24 @@ module.exports = async (win, app) => {
       return s;
     };
     const s30 = await seekTo(0.3);
-    // genau: Rohteil-Karte aus der Einrichtung, Bahnen bis zum Haltepunkt abgetragen = gezeigtes Raster
-    const dR = await js(`(async () => {
-      const { RadMap, radMapGrid } = await import('./src/core/rotary.js'), { toolProfile } = await import('./src/core/tools.js');
-      const tl = __fw.sim.timeline, inf = __fw.S.rotInfo, m = new RadMap(inf.x0, 0, 0.1, 1440, inf.r0);
+    // genau: Rohteil-Karte aus der Einrichtung, Bahnen bis zum Haltepunkt abgetragen, daraus die Abschnitte gebaut =
+    // gezeigte Abschnitte (Punkte bitgenau gleich; die Simulation rechnet in Stücken und auf allen Kernen)
+    const dR = JSON.parse(await js(`(async () => {
+      const { RadMap, withGaps } = await import('./src/core/rotary.js'), { toolProfile } = await import('./src/core/tools.js');
+      const { radColumns, radChunkMesh, chunkCount } = await import('./src/core/radmesh.js');
+      const tl = __fw.sim.timeline, inf = __fw.S.rotInfo, m = withGaps(new RadMap(inf.x0, 0, 0.1, 1440, inf.r0), 4);
       for (let s = 0; s <= ${s30.seg} && s < tl.length; s++) { const n = s < ${s30.seg} ? tl[s].A.length : ${s30.mi}; if (n) m.run(tl[s].moves.subarray(0, n * 5), tl[s].A.subarray(0, n), toolProfile(tl[s].tool)); }
-      const f = Math.round(m.nth / __fw.viewer.rotSimMesh.userData.nj), g = radMapGrid(m, f, f), P = __fw.viewer.rotSimMesh.geometry.attributes.position.array;
-      let d = 0; for (let k = 0; k < g.R.length; k++) d = Math.max(d, Math.abs(Math.hypot(P[3 * k + 1], P[3 * k + 2]) - g.R[k]));
-      return d; })()`);
-    await check(`${dR < 0.02}`, `Durchspulen auf 30 %: gezeigtes Rohteil = nachgerechnetes (max. |ΔR| ${dR.toFixed(4)} mm)`);
+      const f = __fw.viewer.rotSimChunks.f, C = radColumns(m, f, f), dr = Math.max(0.05, Math.min(C.dx, C.r0 * C.dth)), shown = __simChunks();
+      let diff = 0, n = chunkCount(C), dmax = 0;
+      for (let c = 0; c < n; c++) {
+        const g = radChunkMesh(C, c, dr), sh = shown[c];
+        if (!g.idx.length && !sh) continue;
+        if (!sh || sh.pos.length !== g.pos.length) { diff++; continue; }
+        let d = 0; for (let k = 0; k < g.pos.length; k++) d = Math.max(d, Math.abs(g.pos[k] - sh.pos[k]));
+        if (d > 0) diff++; dmax = Math.max(dmax, d);
+      }
+      return JSON.stringify({ diff, n, dmax }); })()`));
+    await check(`${dR.diff === 0}`, `Durchspulen auf 30 %: gezeigtes Rohteil = nachgerechnetes (${dR.n - dR.diff} von ${dR.n} Abschnitten gleich, größte Abweichung ${dR.dmax.toFixed(4)} mm)`);
     const s72 = await seekTo(0.72), s90 = await seekTo(0.9);
     await check(`${s72.vol <= s30.vol + 1 && s90.vol <= s72.vol + 1 && vol.sim <= s90.vol + 1}`, `Durchspulen: Rohteil nimmt mit der Zeit ab (${[s30.vol, s72.vol, s90.vol, vol.sim].map(x => (x / 1000).toFixed(2)).join(' / ')} cm³)`);
     // vom Ende kurz zurück: Der Rechner beginnt am Haltepunkt davor, im Bild erscheint unterwegs nie mehr Material als am Ziel

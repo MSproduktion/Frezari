@@ -612,6 +612,33 @@ export class Viewer {
     this.groups.sim.add(m);
     this.render();
   }
+  // Simulations-Rohteil 4-Achs als Abschnitte entlang X (radmesh.js, mit Lücken der Rohteil-Karte): m = { reset, n, f, ver,
+  // chunks: [{ c, pos, nrm, idx }] } – nur geänderte Abschnitte kommen neu. rotSimVer(): Stand im Bild (−1: keiner)
+  setRotSimChunks(m) {
+    let R = this.rotSimChunks;
+    if (m.reset || !R || R.group.parent !== this.groups.sim || R.n !== m.n || R.f !== m.f) {
+      clear(this.groups.sim); this.simData = null; this.rotSimMesh = null;
+      if (!this._rotSimMat) this._rotSimMat = new THREE.MeshStandardMaterial({ color: 0xdba15c, roughness: 0.7, metalness: 0.1, side: THREE.DoubleSide });
+      R = this.rotSimChunks = { group: new THREE.Group(), meshes: new Array(m.n).fill(null), n: m.n, f: m.f, ver: -1 };
+      this.groups.sim.add(R.group);
+    }
+    for (const ch of m.chunks) {
+      const old = R.meshes[ch.c];
+      if (old) { R.group.remove(old); old.geometry.dispose(); R.meshes[ch.c] = null; }
+      if (!ch.idx.length) continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(ch.pos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(ch.nrm, 3));
+      geo.setIndex(new THREE.BufferAttribute(ch.idx, 1));
+      geo.computeBoundingSphere();
+      const mesh = new THREE.Mesh(geo, this._rotSimMat);
+      mesh.userData.chunk = ch.c;
+      R.meshes[ch.c] = mesh; R.group.add(mesh);
+    }
+    R.ver = m.ver;
+    this.render();
+  }
+  rotSimVer() { const R = this.rotSimChunks; return R && R.group.parent === this.groups.sim ? R.ver : -1; }
   // Simulations-Rohteil 4-Achs aus dem Radienraster (Scheibe × Winkelblock): ein Netz mit Index, das beim Nachführen nur neue
   // Positionen und Normalen bekommt (kein neues Netz je Bild, kleine Übertragung vom Rechner)
   setRotSimGrid(g) {

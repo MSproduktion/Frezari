@@ -10,7 +10,7 @@ import { defaultRotary, rotSetup, defaultRotOp, computeRotOp, verifyRot } from '
 import { finishFlanks } from '../src/core/flank4.js';
 import { STRIDE, MOVE, partDist } from '../src/core/toolpath.js';
 import { rotLoadQ } from '../src/core/rotjob.js';
-import { checkGouge, toolBodyParts } from '../src/core/rotary.js';
+import { checkGouge, toolBodyParts, VOL_UNIT } from '../src/core/rotary.js';   // cutV zählt ganzzahlig in 1/VOL_UNIT mm³
 
 let fails = 0, adapt = null;
 const ok = (c, m) => { console.log((c ? 'OK    ' : 'FEHLER ') + m); if (!c) fails++; };
@@ -49,7 +49,7 @@ const T5 = Object.assign(defaultTool('ball', 3.175), { id: 't5', number: 5, flut
     const n = Math.max(1, Math.ceil(Math.hypot(x - px, y - py, z - pz) / 0.1), Math.ceil(Math.abs(a - pa) * Math.PI / 180 * Math.max(Math.hypot(y, z), 1) / 0.1)), v0 = map.cutV;
     for (let s = 1; s <= n; s++) { const u = s / n, zs = pz + (z - pz) * u; if (zs < map.r0) map.stamp(prof, px + (x - px) * u, py + (y - py) * u, zs, (pa + (a - pa) * u) * Math.PI / 180); }
     const L = partDist(px, py, pz, pa, x, y, z, a, prof.R), t = mv[o];
-    if (t !== MOVE.RAPID && t !== MOVE.PLUNGE && L > 0.05) { const ratio = (map.cutV - v0) / (L / mv[o + 4]) / q; if (ratio > worst) worst = ratio; if (ratio > 1.3) over += L; }
+    if (t !== MOVE.RAPID && t !== MOVE.PLUNGE && L > 0.05) { const ratio = (map.cutV - v0) / VOL_UNIT / (L / mv[o + 4]) / q; if (ratio > worst) worst = ratio; if (ratio > 1.3) over += L; }
     px = x; py = y; pz = z; pa = a;
   }
   ok(worst < 1.5 && over < 5, `Adaptiv (Projekt): jede Bewegung ≤ ${worst.toFixed(2).replace('.', ',')} × eingestellte Last, über 1,3-fach ${over.toFixed(1)} mm Weg (${r.stats.timeMin.toFixed(0)} min)`);

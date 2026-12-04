@@ -16,6 +16,13 @@ Beim ersten Start werden die Pakete einmalig aus dem Internet geladen. Vorausset
 ist die Sprache des Systems (← → wechseln, Enter wählt). Danach zeigt ein kurzer Rundgang in dieser Sprache, welcher
 Bereich wofür ist. Später änderbar unter Einstellungen → Allgemein; den Rundgang gibt es wieder unter Hilfe → „Rundgang starten“.
 
+**Geführte Einstellung** (Lernen beim Benutzen): Legst du eine Strategie zum ersten Mal an, führt eine kleine Karte durch die
+wenigen Einstellungen, die man wirklich prüfen muss (Fräser, Schnittwerte – „Empfohlen übernehmen“ –, Bereich, Tiefe,
+Zustellung, Aufmaß …, je Strategie 3–7 Schritte). Die gefragte Einstellung bleibt hell und gerahmt, der Rest wird leicht
+dunkler; gesperrt wird nichts. Liegt sie in einem anderen Reiter, wechselt die Karte dorthin. Ist man eine Strategie einmal
+bis „Jetzt berechnen“ durchgegangen, startet ihre Führung nicht mehr von selbst – jederzeit wieder über **„Geführt“** oben
+im Einstellungsbereich. Ganz abschalten: Haken auf der Karte oder Einstellungen → Allgemein.
+
 Installationspakete bauen (optional): `npm run dist:linux` (AppImage), `npm run dist:win` (Installer, unter Windows bauen), `npm run dist:mac` (DMG, unter macOS bauen).
 
 ## Ablauf in 6 Schritten
@@ -741,6 +748,12 @@ seiner Achse auf der Drehachse (A dreht um X), Rundmaterial im Futter links, fre
 * **Prüfen**: rechnet alle 4-Achs-Operationen nach – Modell nicht verletzt (Eindringtiefe mit Schaft und Mutter),
   kein Eilgang im Material (Schruppen je Seite im feinen Höhenraster), Schaft/Mutter frei, Futter frei.
 * **Simulation**: das Teil steht, der Fräser kreist (im Teilrahmen); das Rohteil wird laufend nachgeführt.
+  Das Bild zeigt genau, was gefräst wurde (seit 04.12.2026): Taschen und Durchbrüche mit senkrechten Wänden, auch wenn
+  ein Strahl von der Achse aus mehrere Taschen kreuzt (bis zu 4 Lücken je Strahl), und Schnitte von Kugel-, V- und
+  Bohrfräsern seitlich unter Überhänge (Flanken, Bohren). Geprüft je 4-Achs-Operation gegen eine Nachrechnung jeder
+  Fräserstellung (`tests/radsim.js`). Die Bahnen und die Prüfung rechnen weiter vorsichtig mit einer Lücke je Strahl
+  (zeigen eher zu viel Material). Beim Abspielen wird nur neu gebaut, wo der Fräser war (Abschnitte längs der Achse
+  und im Winkel, auf alle Kerne verteilt); das Tempo wird bis etwa 200× gehalten.
 * **NC-Code (Carvera Air)**: A positionieren wie der offizielle Makera-Post (`G53 G0 Z-2.`, `G92.4 A… R0`, `G0 A…`),
   keine Bögen bei Drehbewegung. Vorschub mit A wird so umgerechnet, dass die Firmware (rechnet den A-Weg am Umfang
   + 30 mm) die gewünschte Schnittgeschwindigkeit fährt – gemessen als Weg der Fräserspitze am Teil (im Teilrahmen).
@@ -790,9 +803,16 @@ Schicht auf dem Radius der jeweiligen Schicht – damit passt es für jedes Dreh
   Vollschnitt-Vorschub × Spanausdünnung (bei 10 % Ø etwa × 1,67).
 * **Naht bei 360°**: Die Werkzeugmitte bleibt vor der Naht, das Material dahinter gilt als Wand (so wie es wirklich ist);
   einen zweiten Durchgang mit um 180° versetzter Naht für den schmalen Streifen. Kein doppeltes Bild, keine Luftfahrten.
-* **Schlusslauf am Modell** (abschaltbar): eine Bahn auf Modell + Aufmaß nimmt Stufen und die Keile an radialen Flanken
-  mit. Hintergrund: Ein radial stehender Schaftfräser berührt eine radiale Wand zuerst unten – nach oben bleibt ein
-  dünner Keil, je dicker die Schicht, desto größer.
+* **Ausgleichslauf auf Schrupp-Aufmaß** (früher „Schlusslauf“, gehört zum Schruppen, an; unter „Alle“): eine Bahn auf
+  Modell + Schrupp-Aufmaß nimmt Stufen und die Keile an radialen Flanken mit, bringt den Haltesteg auf Maß und räumt freie
+  Bereiche bis zur Tiefe aus. Hintergrund: Ein radial stehender Schaftfräser berührt eine radiale Wand zuerst unten – nach
+  oben bleibt ein dünner Keil, je dicker die Schicht, desto größer. Außerdem sieht eine Schicht genau auf einer runden
+  Fläche diese wegen der Facetten des Modells als Wand (ohne Ausgleichslauf bliebe sie bis 0,6 mm zu hoch).
+* **Schlichtlauf am Modell** (04.12.2026, Standard **aus**): danach ein eigener Lauf mit **eigenem Aufmaß** (leer = wie
+  beim Schruppen, 0 = auf Maß), eigenem **Bahnabstand** (Spirale: Schritt in X pro Umdrehung; leer = 40 % Ø) und eigenem
+  **Vorschub** (leer = aus dem Adaptiv-Vorschub umgerechnet, nie schneller als bei 40 % Ø). Er läuft auf dem Stand nach
+  dem Ausgleichslauf und nimmt nur noch den Unterschied der Aufmaße und die Rillen ab. Gleiches Aufmaß und gleicher
+  Bahnabstand wie der Ausgleichslauf: Er entfällt (nichts zu tun).
 * **Nachprüfung jeder Bewegung** gegen die Rohteil-Karte (genau wie „Ergebnis prüfen“): Überfahrten, die Material
   streifen würden, gehen auf Sicherheitshöhe; ein Eilgang hinunter mit Kontakt wird bis knapp darüber Eilgang, der Rest
   Eintauchen mit Vorschub; Verbindungen dürfen wie im 3-Achs-Kern nur tangential streifen (≤ ½ Rasterzelle).
@@ -989,6 +1009,13 @@ Die rechenintensivsten Stellen laufen in einem **Rechenkern in Rust**, übersetz
 
 Der Kern rechnet dieselben Formeln wie die JavaScript-Fassung, nur etwa 4× schneller. Die Bahnen sind
 bitgenau gleich; geprüft in `tests/kern.js`.
+
+**4-Achs-Rohteilkarte auf allen Kernen** (seit 04.12.2026, `src/core/radpar.js`, `src/worker/rad-worker.js`): Das
+Abfahren der Rohteilkarte (Rohteil nachführen, Lastprüfung, Simulation) teilen sich alle Kerne über gemeinsamen
+Speicher (`SharedArrayBuffer`; dafür sendet `app://` die Kopfzeilen COOP/COEP/CORP). Jeder Kern übernimmt Fenster aus
+32 Scheiben; jede Zelle sieht alle Fräserstellungen in derselben Reihenfolge – bitgenau dasselbe wie der Reihe nach
+(`tests/radpar.js`). Projekt des Nutzers (3+1, 984 473 Bewegungen): 222 s → 43 s. Dieselben Hilfs-Worker bauen beim
+Abspielen die Bild-Abschnitte der Simulation (`src/core/radmesh.js`).
 
 Unabhängige Ebenen verteilt ein **Rechner-Pool** auf alle Prozessorkerne bis auf einen (einstellbar unter
 Einstellungen → Rechnen). Das gilt für die Wasserlinie, die Schlicht-Geometrie und das Adaptiv-Ausräumen. Die
@@ -1587,6 +1614,13 @@ Fräsarten halten die Grenze von sich aus ein; eine Schlussprüfung im Rechenker
 (`info.liftClamped`). Werkzeugwechsel und Parkposition (G53/G28) sind Maschinenkoordinaten und davon unberührt.
 Test `tests/lift.js` (alle 9 Fräsarten, Grenze 2 mm und 0 mm).
 
+**Bis wohin gefräst wird** (seit 04.12.2026 immer im Bild, solange der Reiter „Höhen“ offen ist): türkise Ebene
+**Unterkante** – auch bei „Modell unten“ –, beim Planen **Abtragtiefe** (Planen kennt keine Ober-/Unterkante, die Felder
+gibt es dort nicht), bei der Kontur mit „Durchtrennen“ unter dem Rohteil. Dazu wie bisher Oberkante, Außen/Innen bis und
+Tiefe ab Kante. Bohren und Helix: goldene Scheibe **Bohrgrund** je gewählter Bohrung, so tief wie gerechnet (Durchbohren
+um, Spitze zugeben, Anbohren). Gewinde und Gravur zeigen keine Ebene (Tiefe hängt vom Platz am Zapfen bzw. von der
+Oberfläche ab). Test `tests/ui-hoehen.cjs`.
+
 ## Ansicht
 
 Links oben: Modell, Rohteil (durchsichtig), Werkzeugweg und Werkzeug einzeln ein-/ausblenden.
@@ -1814,7 +1848,9 @@ Rohteil nach den Operationen davor (wird veraltet, wenn sich eine davon ändert)
 | `src/core/chamfer.js` | Fase: Kanten am Netz finden, Schnitt-Plan, exakte Prüfung (Wand/Boden/Kante/Rohteil), Fasen-Zugabe für die Prüfung |
 | `src/core/finish.js` | Schlichtgang: exakte Werkzeug-Absenkung auf das Dreiecksnetz, Wasserlinie, Böden |
 | `src/core/holes.js` | Bohrungen/Zapfen im Modell finden, metrische Regelgewinde |
-| `src/core/rotary.js` | 4-Achs-Kern: Rohteil-Karte R(x, θ), exaktes Absenken bei beliebigem A, Schruppen 3+1, Umfang, Abstechen, Prüfung |
+| `src/core/rotary.js` | 4-Achs-Kern: Rohteil-Karte R(x, θ), exaktes Absenken bei beliebigem A, Schruppen 3+1, Umfang, Abstechen, Prüfung; Feinkarte fürs Bild (`withGaps`) |
+| `src/core/radpar.js`, `src/worker/rad-worker.js` | Rohteilkarte auf allen Kernen (gemeinsamer Speicher, bitgenau), Bild-Abschnitte bauen |
+| `src/core/radmesh.js` | Bild des 4-Achs-Rohteils: Spalten mit Lücken → Dreiecksnetz in Abschnitten (längs und im Winkel), nur Geändertes neu |
 | `src/core/rotholes.js` | Bohrungen quer zur Drehachse: suchen, von Hand, Öffnung prüfen, je Bohrung drehen und die 3-Achs-Operation (Bohren, Helix, Gewinde) im gedrehten Rahmen rechnen, Futter/Mutter prüfen |
 | `src/core/rotthread.js` | 4-Achs Gewinde: Soll-Profil, Fräserform dagegen (größte Tiefe je Lage), Durchgänge, Schraubenlinie, Prüfungen (Bund, Futter, Mutter) |
 | `src/core/flank4.js` | 4-Achs Flanken: Schnitte (Ebenen/Zylinder/Schichten über der Nabe, exakt verkettet), Grund zwischen den Schaufeln, Abtastung mit Kantenrollen, A-Verlauf (Glättung + Programmierung), Wenden, Verbindungsprüfung |

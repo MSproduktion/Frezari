@@ -7,7 +7,7 @@
 //   abgewickelten Bild breiter als gerechnet – er nimmt dort mehr mit, die Last wird aber nie größer als eingestellt.
 // - Schichten: tief (Zustelltiefe), dazwischen Stufen (feine Zustellung) nur dort, wo die tiefere Schicht nicht hinkam;
 //   dünnere Schichten mit gleichem Spanquerschnitt (breiter, Vorschub nach Spanausdünnung). Zum Schluss eine Bahn auf
-//   Modell + Aufmaß (Schlusslauf).
+//   Modell + Aufmaß (Ausgleichslauf), auf Wunsch ein eigener Schlichtlauf mit eigenem Aufmaß.
 // - Naht bei 360°: Die Werkzeugmitte bleibt vor der Naht, das Material dahinter gilt als Wand (so, wie es ist); den
 //   schmalen Streifen an der Naht nimmt ein zweiter Durchgang mit um 180° versetzter Naht.
 // - Material über der Schicht (von oben nicht erreichbar) ist Hindernis: gesperrt ist jede Werkzeugmitte, deren Streifen
@@ -401,7 +401,7 @@ export async function roughRotaryAdaptive(env, op, prof, computeOperation, cb = 
   let restKeep = 0;
   for (let li = 0; li < seq.length; li++) {
     const L = seq[li], z = L.z;
-    const fEnd = op.finalPass !== false ? 0.9 : 1, f0 = 0.25 + (fEnd - 0.25) * li / seq.length, f1 = 0.25 + (fEnd - 0.25) * (li + 1) / seq.length, fm = (f0 + f1) / 2;
+    const fEnd = op.finalPass !== false || op.finalFinish ? 0.9 : 1, f0 = 0.25 + (fEnd - 0.25) * li / seq.length, f1 = 0.25 + (fEnd - 0.25) * (li + 1) / seq.length, fm = (f0 + f1) / 2;
     const label = `Schicht ${li + 1}/${seq.length} (r ${z.toFixed(1)}${L.main ? '' : ', Stufe'})`;
     cb.progress?.(f0, label);
     await null;
@@ -424,24 +424,37 @@ export async function roughRotaryAdaptive(env, op, prof, computeOperation, cb = 
     if (out.length > n0) levelsDone++;
   }
   if (out.length) { const e = out.length - STRIDE; if (out[e + 3] < safeZ - 1e-6) { out.push(MOVE.RAPID, out[e + 1], 0, safeZ, 0); outA.push(outA[outA.length - 1]); scale.push(1); } }
-  // Schlusslauf: eine Bahn auf Modell + Aufmaß (wie beim simultanen Schruppen) nimmt die Stufen zwischen den Schichten
+  // Ausgleichslauf (früher „Schlusslauf“): eine Bahn auf Modell + Schrupp-Aufmaß (wie beim simultanen Schruppen) nimmt die Stufen zwischen den Schichten
   // und die Keile an radialen Flanken mit – nur wo Material steht. Seitlich 40 % Ø; Vorschub für diese Umschlingung
   // (Spanausdünnung) aus dem Adaptiv-Vorschub umgerechnet. Wo die Schichten nicht hinkamen (enge Lücken, Nut am Steg)
   // und mehr als die Zustelltiefe über der Bahn steht, geht er in Zwischenschichten hinunter (stepDeep).
-  let finalInfo = null;
-  if (op.finalPass !== false && out.length) {
-    const D = 2 * R, load0 = Math.max(0.01, +op.optimalLoad || 0.1 * D), so = Math.round(0.4 * D * 100) / 100;
-    const fop = Object.assign({}, op, { finalOnly: true, stepDeep: true, pattern: 'auto', stepover: so, stepdown: sd, finalPass: true, stockAxial: sa, stockRadial: sr,
-      feed: Math.round((+op.feed || 500) * chipThin(load0 / D) / chipThin(0.4)), xFrom: +op.xFrom - overL, xTo: +op.xTo, rMin });
-    const fr = roughRotary(Object.assign({}, env, { map: work }), fop, prof, { progress: (f, t) => cb.progress?.(0.9 + 0.1 * f, `Schlusslauf: ${t}`) });
+  // Schlichtlauf (04.12.2026, Standard aus): danach eine eigene Bahn mit eigenem Aufmaß, Bahnabstand und Vorschub
+  // (leer = wie beim Ausgleichslauf). Er läuft auf dem Stand nach dem Ausgleichslauf und nimmt so nur noch den
+  // Unterschied der Aufmaße und die Rillen zwischen den Bahnen ab. Automatischer Vorschub: aus dem Adaptiv-Vorschub
+  // umgerechnet; ein kleinerer Bahnabstand erhöht ihn nicht (Spanausdünnung höchstens wie bei 40 % Ø).
+  let finalInfo = null, finishInfo = null;
+  const D = 2 * R, load0 = Math.max(0.01, +op.optimalLoad || 0.1 * D), so0 = Math.round(0.4 * D * 100) / 100;
+  const feed0 = Math.round((+op.feed || 500) * chipThin(load0 / D) / chipThin(0.4));
+  const pass = (so, feed, pr, ps, label, p0) => {
+    const fop = Object.assign({}, op, { finalOnly: true, stepDeep: true, pattern: 'auto', stepover: so, stepdown: sd, finalPass: true, stockAxial: ps, stockRadial: pr,
+      feed, xFrom: +op.xFrom - overL, xTo: +op.xTo, rMin });
+    const fr = roughRotary(Object.assign({}, env, { map: work }), fop, prof, { progress: (f, t) => cb.progress?.(p0 + 0.05 * f, `${label}: ${t}`) });
     for (const w of fr.warnings || []) if (!warnings.includes(w)) warnings.push(w);
-    if (fr.moves.length) {
-      const prevA = outA[outA.length - 1], shift = Math.round((prevA - fr.A[0]) / 360) * 360;
-      for (let o = 0; o < fr.moves.length; o += STRIDE) { for (let q = 0; q < STRIDE; q++) out.push(fr.moves[o + q]); outA.push(fr.A[o / STRIDE] + shift); }
-      work.run(fr.moves, fr.A, prof);
-      finalInfo = { moves: fr.moves.length / STRIDE };
-    }
+    if (!fr.moves.length) return null;
+    const prevA = outA[outA.length - 1], shift = Math.round((prevA - fr.A[0]) / 360) * 360;
+    for (let o = 0; o < fr.moves.length; o += STRIDE) { for (let q = 0; q < STRIDE; q++) out.push(fr.moves[o + q]); outA.push(fr.A[o / STRIDE] + shift); }
+    work.run(fr.moves, fr.A, prof);
+    return { moves: fr.moves.length / STRIDE };
+  };
+  if (op.finalPass !== false && out.length) finalInfo = pass(so0, feed0, sr, sa, 'Ausgleichslauf', 0.9);
+  if (op.finalFinish && out.length) {
+    const own = (v, d) => (v != null && v !== '' && isFinite(+v) ? Math.max(0, +v) : d);
+    const fsr = own(op.finalStockRadial, sr), fsa = own(op.finalStockAxial, sa);
+    const so = +op.finalStepover > 0 ? Math.round(Math.max(0.02, Math.min(0.9 * D, +op.finalStepover)) * 100) / 100 : so0;
+    const fFin = +op.finalFeed > 0 ? +op.finalFeed : +op.finalStepover > 0 ? Math.round((+op.feed || 500) * chipThin(load0 / D) / chipThin(Math.max(0.4, so / D))) : feed0;
+    // gleich wie der Ausgleichslauf (gleiches Aufmaß, gleicher Bahnabstand): nichts mehr zu tun
+    if (!(finalInfo && fsr === sr && fsa === sa && so === so0)) finishInfo = pass(so, fFin, fsr, fsa, 'Schlichtlauf', 0.95);
   }
   if (holderTotal) warnings.push(`Schaft/Spannmutter berühren an ${holderTotal} Stellen Material – Fräser weiter ausspannen oder Bereich begrenzen.`);
-  return { moves: Float64Array.from(out), A: Float64Array.from(outA), warnings, layers: levelsDone, info: { levels: seq.length, finalPass: finalInfo, fixed: fixedTotal, raised: raisedTotal, hopped: hoppedTotal, holder: holderTotal, holderAt, passes: planned } };
+  return { moves: Float64Array.from(out), A: Float64Array.from(outA), warnings, layers: levelsDone, info: { levels: seq.length, finalPass: finalInfo, finish: finishInfo, fixed: fixedTotal, raised: raisedTotal, hopped: hoppedTotal, holder: holderTotal, holderAt, passes: planned } };
 }
