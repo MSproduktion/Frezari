@@ -5,6 +5,10 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 ---
 
 
+## 04.12.2026 – Erklärung „Schlusslauf am Modell“ (4-Achs Adaptiv)
+
+- Nutzer fand den Punkt unklar. Erklärung neu (DE+EN): Vorschlichten, nicht adaptiv, einmal am Profil entlang mit Aufmaß, 40 % Ø Schritt; danach gleichmäßiges Aufmaß. Code unverändert.
+
 ## 04.12.2026 – 4-Achs: alle Werkzeuge prüfen, vor allem Flanken; Adaptiv-„Spitzen“ (Turbo_Wheelflat)
 Auftrag: Flanken-Bahn ungleichmäßig (Abstände, komische Überlappungen), alle 4-Achs-Werkzeuge prüfen und verbessern
 (sicher, sauber, effizient), Spitzen im Rohteil nach Adaptiv erklären/beheben. Teile: Turbo_Wheelflat.fwk, Impeller_Test.fwk.
