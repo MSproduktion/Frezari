@@ -18,7 +18,7 @@ module.exports = async (win, app) => {
     await js("__fw.api.addOp('adaptive')"); await wait(300);
     // eigene Werte und anderer Fräser (Ø3,175), Werkstoff Messing
     await js(`(() => { const o = __fw.S.project.ops[0], t = __fw.S.library.find(t => t.type === 'flat' && Math.abs(t.diameter - 3.175) < 0.01) || __fw.S.library.find(t => t.type === 'flat' && t.id !== o.toolId);
-      window.__tid = t.id; o.toolId = t.id; Object.assign(o, { stepdown: 1.7, feed: 777, rpm: 11111, optimalLoad: 0.33, stockRadial: 0.15, finish: true, finishStepdown: 8, finishSlopes: false, finishToolId: __fw.S.library.find(x => x.type === 'flat' && x.id !== t.id).id, finishRpm: 4321 });
+      window.__tid = t.id; o.toolId = t.id; Object.assign(o, { stepdown: 1.7, feed: 777, rpm: 11111, optimalLoad: 0.33, stockRadial: 0.15, finish: true, finishStepdown: 8, finishSlopes: false, finishToolId: __fw.S.library.find(x => x.type === 'flat' && x.id !== t.id).id, finishRpm: 4321, rough: false });
       o.boundary.shapes = [{ type: 'rect', x0: 1, y0: 1, x1: 5, y1: 5 }]; __fw.S.project.material = 'brass';
       __fw.S.project.file = ${JSON.stringify(path.join(OUT, 'merken-test.fwk'))}; })()`);
     await js('__fw.api.saveProject(false)'); await wait(500);
@@ -31,6 +31,17 @@ module.exports = async (win, app) => {
     await check("(() => { const o = __fw.S.project.ops[0], t = __fw.api.getTool(o.toolId); return o.toolId === window.__tid && t.type === 'flat' && Math.abs(t.diameter - 3.175) < 0.01; })()", 'Neue Operation: gemerkter Fräser (Ø3,175)');
     await check("(() => { const o = __fw.S.project.ops[0]; return o.stepdown === 1.7 && o.feed === 777 && o.rpm === 11111 && o.optimalLoad === 0.33 && o.stockRadial === 0.15 && o.finish === true && o.finishStepdown === 8 && o.finishSlopes === false; })()", 'Neue Operation: Schnittwerte, Zustellung, Aufmaß, Schlichten gemerkt');
     await check("__fw.S.project.ops[0].boundary.shapes.length === 0", 'Gezeichneter Bereich (modellbezogen) wird nicht übernommen');
+    // gespeichert mit „Schruppen aus“ (Schlicht-Kopie): neue Operation schruppt trotzdem (06.12.2026)
+    await check("__fw.S.project.ops[0].rough !== false", 'Neue Operation: „Schruppen aus“ wird nicht übernommen');
+    // ältere Ablage (vor 06.12.2026) enthält rough: false noch – trotzdem nicht übernehmen
+    const memF = path.join(process.env.FW_TEST_USERDATA, 'gemerkt.json'), mem = JSON.parse(fs.readFileSync(memF, 'utf8'));
+    await check(`${mem.last.adaptive && !('rough' in mem.last.adaptive.vals)}`, 'Ablage: „rough“ wird nicht mehr gemerkt');
+    await js(`(() => { const M = __fw.api.MEM; for (const e of [M.last.adaptive, ...Object.values(M.byTool)]) if (e?.vals) e.vals.rough = false; __fw.api.addOp('adaptive'); })()`); await wait(300);
+    await check("__fw.S.project.ops[__fw.S.project.ops.length - 1].rough !== false", 'alte Ablage mit „Schruppen aus“: neue Operation schruppt');
+    await js("__fw.api.deleteOp(__fw.S.project.ops[__fw.S.project.ops.length - 1])"); await wait(300);
+    await js("__fw.S.project.ops[0].rough = false; __fw.S.tab = 'area'; __fw.api.selectNode({ kind: 'op', id: __fw.S.project.ops[0].id })"); await wait(400);
+    await js("document.getElementById('rough-on')?.click()"); await wait(300);
+    await check("__fw.S.project.ops[0].rough === true && !document.getElementById('rough-off')", 'Schruppen aus: Hinweis im Reiter „Bereich“, Knopf schaltet es ein');
     await check("(() => { const o = __fw.S.project.ops[0]; return o.finishToolId === '' && o.finishRpm !== 4321; })()", 'Neue Operation: Schlichten immer mit dem Schruppfräser (eigener Schlichtfräser und seine Drehzahl nicht übernommen)');
     // anderer Fräser in der Operation -> Standardwerte; zurück zum gemerkten -> gemerkte Werte
     await js("__fw.S.tab = 'tool'; __fw.api.selectNode({ kind: 'op', id: __fw.S.project.ops[0].id })"); await wait(300);

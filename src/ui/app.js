@@ -19,7 +19,7 @@ import { defaultOp, OP_TYPES, linkFeedFor, safeHeight, heights as opHeights, LOA
 import { coneOf, chamferPlan, edgeSelection, onEdge, edgeMid } from '../core/chamfer.js';
 import { contourEdges, edgeDistXY } from '../core/edges.js';
 import { nestDepth, nestMesh, nestPlace, nestTile, NEST_DEFAULTS } from '../core/nest.js';
-import { CUTS, cutSetOf, cutSetText, loadCutSets, toolCut } from './cutsets.js';
+import { CUTS, CUT_KEYS, cutSetOf, cutSetText, loadCutSets, toolCut, setToolCut } from './cutsets.js';
 import { toOBJ, toSTL } from '../core/meshexport.js';
 import { parseSTL, parseOBJ, fromOcct, computeFaceGroups, meshBounds, transformMesh } from '../core/importers.js';
 import { parseDAE } from './collada.js';
@@ -32,7 +32,7 @@ import { anchorXY } from '../core/blank.js';
 import { lineIntersect } from '../core/snapgeo.js';
 import { measureEntities, entityInfo } from '../core/measure.js';
 import { makeSolid, solidContains } from '../core/stocksim.js';
-import { profiles, arrangePitch, gapForPitch, flipped } from '../core/arrange.js';
+import { profiles, arrangePitch, gapForPitch, flipped, flipShiftXY } from '../core/arrange.js';
 import { supportMesh, supportAt, autoSupports } from '../core/supports.js';
 import { holderMesh, planarFace, holeAt, holeCenters } from '../core/holder.js';
 import { originGrid, offsetLabels, anchorSide, ANCHOR_NAMES, OFFSET_TIP, GRID_TIP } from './origin.js';
@@ -95,7 +95,10 @@ let jobSeq = 1;
 // in der Bibliothek geändert oder ist er neu, gelten wieder die Standardwerte. Modellbezogenes (gezeichnete Bereiche,
 // Bohrungen, feste Z-Werte) wird nicht gemerkt.
 let MEM = { last: {}, byTool: {}, project: null };
-const MEM_SKIP = new Set(['id', 'name', 'ver', 'visible', 'enabled', 'toolId', 'finishToolId', 'holes', 'holeData', 'top', 'bottom', 'bottomDepth', 'topDepth', 'boundary', 'edgeMode', 'edgePick', 'edgeSkip', 'contourFrom', 'edgeSel', 'body', 'ignoreStock']);
+const MEM_SKIP = new Set(['id', 'name', 'ver', 'visible', 'enabled', 'toolId', 'finishToolId', 'holes', 'holeData', 'top', 'bottom', 'bottomDepth', 'topDepth', 'boundary', 'edgeMode', 'edgePick', 'edgeSkip', 'contourFrom', 'edgeSel', 'body', 'ignoreStock',
+  // „Schruppen aus“ nie merken (06.12.2026): eine neue Adaptiv-Operation hatte sonst still nur geschlichtet (nur eine
+  // Kontur an den Wänden), weil die zuletzt gespeicherte Operation eine Schlicht-Kopie war
+  'rough']);
 // Werte, die vom Fräser abhängen (beim Fräserwechsel in einer Operation)
 const TOOL_KEYS = ['rpm', 'feed', 'plunge', 'rampFeed', 'linkFeed', 'optimalLoad', 'stepdown', 'helixDiameter', 'helixMinDiameter', 'rampAngle', 'stepover', 'peck', 'passStepover', 'leadRadius', 'finishStepdown', 'finishStepover'];
 export function toolSig(t) { return t ? JSON.stringify([t.type, t.diameter, t.fluteLength, t.cornerRadius, t.tipDiameter, t.angle, t.taper, t.shankDiameter, t.stickout, t.flutes, t.rpm, t.feed, t.plunge, t.ramp]) : ''; }
@@ -129,6 +132,7 @@ function memApply(op, e, keys = null) {
   for (const [k, x] of Object.entries(v)) {
     if (keys && !keys.includes(k)) continue;
     if (k === 'finishToolId' || k === 'finOwn' || (ownFin && FIN_CUT_KEYS.includes(k))) continue;
+    if (k === 'rough') continue;   // nie übernehmen – ältere Ablagen (vor 06.12.2026) enthalten es noch
     if (k === 'boundary') { Object.assign(op.boundary, Object.fromEntries(Object.entries(x).filter(([, y]) => y !== undefined))); continue; }
     op[k] = JSON.parse(JSON.stringify(x));
   }
@@ -296,7 +300,7 @@ function restoreLight(d, side, nest) {
     const g = deriveSide(p.sides[0], sd.turn);
     f = Object.assign({ ops: a.ops, stock: sideStockFor(side, g.stock), model: { rot: g.rot, scale: d.model.scale, stretch: d.model.stretch || null } }, originOf(a));
   }
-  const cg = (c) => c?.on && c.mode === 'model' ? [c.nx, c.ny, c.gapX, c.gapY, c.flip || 'none'] : null;   // nur das Modell kopiert: Geometrie
+  const cg = (c) => c?.on && c.mode === 'model' ? [c.nx, c.ny, c.gapX, c.gapY, c.flip || 'none', +c.flipShift || 0] : null;   // nur das Modell kopiert: Geometrie
   const geo = (o) => JSON.stringify([o.stock, o.accuracy, o.model && [o.model.rot, o.model.scale, o.model.stretch || null], o.supports || null, o.rotary || null, cg(o.copies)]);
   let geoChanged = geo({ stock: p.stock, accuracy: p.accuracy, model: p.model, supports: p.supports, rotary: p.rotary, copies: p.copies }) !== geo({ stock: f.stock, accuracy: d.accuracy, model: f.model, supports: d.supports, rotary: d.rotary, copies: d.copies });
   const modeChanged = rotOn(p) !== !!d.rotary?.on;
@@ -997,13 +1001,36 @@ function applyToolCut(op) {
   // Verbindungsvorschub nur nachführen, wenn er noch der Standard zum alten Vorschub war (eigene Werte bleiben)
   const l0 = op.linkFeed, f0 = op.feed;
   // 4-Achs-Adaptiv: wenig seitliche Zustellung → Vorschub um die Spanausdünnung höher (gleiche Spandicke wie im Vollschnitt)
-  const thin = op.type === 'rotAdaptive' && +op.optimalLoad > 0 && t.diameter > 0 ? 1 / chipThin(+op.optimalLoad / t.diameter) : 1;
+  const thin = cutThin(op, t);
   Object.assign(op, { rpm: c.rpm, feed: thin === 1 ? c.feed : Math.min(3000, Math.round(c.feed * thin / 10) * 10), plunge: c.plunge });
   if ('rampFeed' in op) op.rampFeed = c.ramp;
   if (l0 === undefined || l0 === linkFeedFor(f0) || (thin !== 1 && l0 === linkFeedFor(f0 / thin))) op.linkFeed = linkFeedFor(c.feed);
   else if (l0 === Math.max(f0, 1500)) op.linkFeed = Math.max(c.feed, 1500);
   setFinishCutting(op);
   return true;
+}
+function cutThin(op, t) { return op.type === 'rotAdaptive' && +op.optimalLoad > 0 && t.diameter > 0 ? 1 / chipThin(+op.optimalLoad / t.diameter) : 1; }
+const CUT_OP = { rpm: 'rpm', feed: 'feed', plunge: 'plunge', ramp: 'rampFeed' };
+// Schnittwerte der Operation, die vom Preset des Projekts abweichen (Schlüssel wie im Preset); null: kein Preset/Fräser
+function opCutDiff(op) {
+  const t = getTool(op.toolId), c = toolCutP(t); if (!c || t.type === 'laser') return null;
+  const thin = cutThin(op, t), want = { rpm: c.rpm, feed: thin === 1 ? c.feed : Math.min(3000, Math.round(c.feed * thin / 10) * 10), plunge: c.plunge, ramp: c.ramp };
+  return CUT_KEYS.filter(k => CUT_OP[k] in op && +op[CUT_OP[k]] > 0 && +op[CUT_OP[k]] !== +want[k]);
+}
+// Schnittwerte der Operation in das Preset des Projekts speichern (für diesen Fräser) – Nutzerwunsch 06.12.2026.
+// Andere Operationen mit diesem Fräser, die noch den alten Preset-Wert haben, ziehen mit (wie in der Fräser-Bibliothek).
+function saveOpCutToPreset(op) {
+  const s = activeCutSet(), t = getTool(op.toolId), diff = opCutDiff(op); if (!s || !t || !diff?.length) return;
+  const thin = cutThin(op, t), cur = toolCut(t, s.id), snap = (o) => JSON.stringify([o.rpm, o.feed, o.plunge, o.rampFeed, o.linkFeed, o.finishRpm, o.finishFeed, o.finishPlunge, o.finishRampFeed]);
+  const others = allOps().filter(o => o !== op), before = others.map(snap);
+  for (const k of diff) {
+    let v = +op[CUT_OP[k]];
+    if (k === 'feed' && thin !== 1) v = Math.round(v / thin / 10) * 10;   // 4-Achs-Adaptiv: Vorschub ohne Spanausdünnung
+    setToolCut(t, s.id, k, v); toolCutEdited(t, s.id, k, cur[k], v);
+  }
+  others.forEach((o, i) => { if (snap(o) !== before[i]) bumpOp(o); });
+  saveLibrary(); markDirty(); renderProps();
+  toast(tr('Schnittwerte für {0} im Preset „{1}“ gespeichert.').replace('{0}', t.name).replace('{1}', tr(s.name)), 'ok');
 }
 // Preset wechseln: Werkstoff mit, alle Operationen (alle Seiten, Aufnahme) bekommen die Werte ihrer Fräser
 function setCutSet(id) {
@@ -1475,7 +1502,8 @@ export function modelCopiesOn(p = S.project) { const c = p?.copies; if (!c?.on |
 // Profile je Netz zwischengespeichert, Versätze je Einstellung.
 const ARR = new WeakMap();
 function arrOf(pos) { let a = ARR.get(pos); if (!a) ARR.set(pos, a = { pr: profiles(pos), pitch: new Map() }); return a; }
-const copyCfg = (c, over = {}) => { const [nx, ny] = copyN(c); return Object.assign({ gapX: Math.max(0, +c.gapX || 0), gapY: Math.max(0, +c.gapY || 0), nx, ny, flip: c.flip || 'none' }, over); };
+const copyShift = (c) => (c.flip === 'x' || c.flip === 'y') ? +c.flipShift || 0 : 0;   // Verschiebung der gedrehten Teile (mm)
+const copyCfg = (c, over = {}) => { const [nx, ny] = copyN(c); return Object.assign({ gapX: Math.max(0, +c.gapX || 0), gapY: Math.max(0, +c.gapY || 0), nx, ny, flip: c.flip || 'none', shift: copyShift(c) }, over); };
 export function modelCopyPitch(p = S.project, c = p.copies) {
   const m = p.model; if (!m?.pos) return [0, 0];
   const a = arrOf(m.pos), cfg = copyCfg(c), key = JSON.stringify(cfg);
@@ -1483,7 +1511,11 @@ export function modelCopyPitch(p = S.project, c = p.copies) {
   return a.pitch.get(key);
 }
 // Lage der Teile [dx, dy, gedreht (0/1)] – gedrehte Teile drehen um die Mitte ihres Rechtecks
-const modelGrid = (c, px, py) => { const [nx, ny] = copyN(c), out = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) out.push([i * px, j * py, flipped(c.flip || 'none', i, j) ? 1 : 0]); return out; };
+const modelGrid = (c, px, py) => {
+  const [nx, ny] = copyN(c), fl = c.flip || 'none', [sx, sy] = flipShiftXY(fl, copyShift(c)), out = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const r = flipped(fl, i, j) ? 1 : 0; out.push([i * px + r * sx, j * py + r * sy, r]); }
+  return out;
+};
 export function modelCopyOffsets(p = S.project) {
   if (!modelCopiesOn(p)) return [];
   const [px, py] = modelCopyPitch(p);
@@ -1504,7 +1536,8 @@ function repMesh(pos, offs) {
 }
 function boxWithCopies(mb, offs) {
   if (!mb || offs.length < 2) return mb;
-  return Object.assign({}, mb, { xmax: mb.xmax + Math.max(...offs.map(o => o[0])), ymax: mb.ymax + Math.max(...offs.map(o => o[1])) });
+  // Versätze können negativ sein (gedrehte Teile nach vorne/links verschoben)
+  return Object.assign({}, mb, { xmin: mb.xmin + Math.min(...offs.map(o => o[0])), ymin: mb.ymin + Math.min(...offs.map(o => o[1])), xmax: mb.xmax + Math.max(...offs.map(o => o[0])), ymax: mb.ymax + Math.max(...offs.map(o => o[1])) });
 }
 // Auswahl am ersten Teil (Flächen, Bohrungen, Kanten, Formen, Gravur) für alle Teile übernehmen. Was außerhalb des
 // ersten Teils liegt (z. B. eine Form um alle Teile), bleibt wie gezeichnet.
@@ -1587,7 +1620,9 @@ function copiesFit(p, fill) {
   const c = p.copies, st = stockBox(), mb = modelBox(); if (!st || !mb) return;
   const res = [], pr = arrOf(p.model.pos).pr;
   for (const [ax, nk, gk, lo, hi, s0, s1] of [[0, 'nx', 'gapX', mb.xmin, mb.xmax, st.xmin, st.xmax], [1, 'ny', 'gapY', mb.ymin, mb.ymax, st.ymin, st.ymax]]) {
-    const w = hi - lo, room = (s1 - (lo - s0)) - lo;   // vom ersten Teil bis zum gleichen Rand auf der anderen Seite
+    // vom ersten Teil bis zum gleichen Rand auf der anderen Seite; verschobene gedrehte Teile brauchen quer mehr Platz
+    const sh = flipShiftXY(c.flip || 'none', copyShift(c))[ax], other = copyN(c)[1 - ax] > 1 ? Math.abs(sh) : 0;
+    const w = hi - lo + other, room = (s1 - (lo - s0)) - lo;
     let n = copyN(c)[ax];
     if (fill) { const pt = arrangePitch(pr, copyCfg(c, { [nk]: 2 }))[ax]; n = pt > 0 ? Math.max(1, Math.min(50, Math.floor((room - w) / pt + 1e-9) + 1)) : n; }
     if (n < 2) { c[nk] = n; continue; }
@@ -1636,6 +1671,8 @@ function copiesGroup(p) {
     g.append(field({ key: 'gapX', label: 'Abstand zwischen den Teilen X', type: 'num', unit: 'mm', step: 0.5, min: 0, tip: model ? 'Kürzester Abstand zwischen den Umrissen zweier Teile in X (von oben gesehen). Damit der Fräser zwischen den Teilen durchkommt, mindestens so groß wie sein Durchmesser.' : 'Lücke zwischen zwei Rohteilen in X (von Rohteilkante zu Rohteilkante).' }, c, ch));
     g.append(field({ key: 'gapY', label: 'Abstand zwischen den Teilen Y', type: 'num', unit: 'mm', step: 0.5, min: 0, tip: model ? 'Kürzester Abstand zwischen den Umrissen zweier Teile in Y (von oben gesehen). Damit der Fräser zwischen den Teilen durchkommt, mindestens so groß wie sein Durchmesser.' : 'Lücke zwischen zwei Rohteilen in Y (von Rohteilkante zu Rohteilkante).' }, c, ch));
     if (model) g.append(field({ key: 'flip', label: 'Jedes zweite Teil drehen', type: 'sel', options: [['none', 'nein'], ['x', 'in X: jede zweite Spalte um 180°'], ['y', 'in Y: jede zweite Reihe um 180°'], ['xy', 'schachbrettartig um 180°']], tip: 'Jedes zweite Teil wird um 180° gedreht (um seine Mitte). Teile mit breitem und schmalem Ende rücken so Kopf an Fuß enger zusammen – das spart Rohmaterial. Der Abstand gilt immer zwischen den echten Umrissen.' }, { flip: c.flip || 'none' }, (k, v) => ch(k, v)));
+    // Nutzerwunsch 06.12.2026: gedrehte Teile gegeneinander verschieben, um die Lücken zu regeln
+    if (model && (c.flip === 'x' || c.flip === 'y')) g.append(field({ key: 'flipShift', label: c.flip === 'x' ? 'Gedrehte Teile verschieben in Y' : 'Gedrehte Teile verschieben in X', type: 'num', unit: 'mm', step: 0.5, tip: 'Schiebt die gedrehten Teile gegenüber den anderen – positiv nach hinten (+Y) bzw. rechts (+X), negativ nach vorne bzw. links. So liegen z. B. breite Köpfe neben schmalen Stellen des Nachbarn. Der eingestellte Abstand zwischen den Umrissen bleibt dabei immer erhalten: Die Teile rücken von selbst so weit auseinander, wie nötig.' }, { flipShift: +c.flipShift || 0 }, (k, v) => ch(k, Number.isFinite(+v) ? +v : 0)));
     if (model && modelCopiesAllowed(p)) {
       const dragOn = viewer.gizmoActive && S.gizmoKind === 'copies';
       const refit = (fill) => { const before = modelCopySig(); copiesFit(p, fill); p.copies = c; if (modelCopySig() !== before) copiesSetupChanged(); else renderProps(); if (dragOn) viewer.setGizmo(copyGizmoPos(), copyGizmoCbs, 'translate', { showZ: false }); };
@@ -1650,12 +1687,13 @@ function copiesGroup(p) {
     const base = model ? mb : st;
     if (base) g.append(h('div', { class: 'kv' }, h('span', {}, 'Teile'), h('span', {}, `${n} (${nx} × ${ny})`),
       h('span', {}, 'Versatz je Teil'), h('span', {}, `X ${fmt(px)} · Y ${fmt(py)} mm`),
-      h('span', {}, model ? 'Fläche aller Teile' : 'Fläche gesamt'), h('span', {}, `${fmt((base.xmax - base.xmin) + (nx - 1) * px)} × ${fmt((base.ymax - base.ymin) + (ny - 1) * py)} mm`),
+      h('span', {}, model ? 'Fläche aller Teile' : 'Fläche gesamt'), h('span', {}, (() => { const ab = model ? boxWithCopies(base, modelGrid(c, px, py)) : null; return ab ? `${fmt(ab.xmax - ab.xmin)} × ${fmt(ab.ymax - ab.ymin)} mm` : `${fmt((base.xmax - base.xmin) + (nx - 1) * px)} × ${fmt((base.ymax - base.ymin) + (ny - 1) * py)} mm`; })()),
       ...(model && (c.flip || 'none') !== 'none' ? (() => { const [qx, qy] = modelCopyPitch(p, Object.assign({}, c, { flip: 'none' })); return [h('span', {}, 'ohne Drehen'), h('span', { id: 'copies-noflip' }, `${fmt((base.xmax - base.xmin) + (nx - 1) * qx)} × ${fmt((base.ymax - base.ymin) + (ny - 1) * qy)} mm`)]; })() : [])));
     if (copiesOn(p)) g.append(h('div', { class: 'note' }, 'Simulation und Prüfung zeigen das erste Teil; die anderen sind gleich. Nullpunkt am ersten Teil antasten.'));
     if (modelCopiesOn(p)) {
       const all = boxWithCopies(mb, modelCopyOffsets(p));
-      if (st && (all.xmax > st.xmax + 1e-6 || all.ymax > st.ymax + 1e-6)) g.append(h('div', { class: 'note warn', id: 'copies-out' }, tr('Die Teile ragen aus dem Rohteil (bis X {0} · Y {1} mm über den Rand). Weniger Teile, kleinerer Abstand oder größeres Rohteil.').replace('{0}', fmt(Math.max(0, all.xmax - st.xmax))).replace('{1}', fmt(Math.max(0, all.ymax - st.ymax)))));
+      const outX = st ? Math.max(0, all.xmax - st.xmax, st.xmin - all.xmin) : 0, outY = st ? Math.max(0, all.ymax - st.ymax, st.ymin - all.ymin) : 0;
+      if (outX > 1e-6 || outY > 1e-6) g.append(h('div', { class: 'note warn', id: 'copies-out' }, tr('Die Teile ragen aus dem Rohteil (bis X {0} · Y {1} mm über den Rand). Weniger Teile, kleinerer Abstand oder größeres Rohteil.').replace('{0}', fmt(outX)).replace('{1}', fmt(outY))));
       const ds = p.ops.filter(o => o.enabled !== false).map(o => getTool(o.toolId)?.diameter).filter(d => d > 0), dmin = ds.length ? Math.min(...ds) : 0;
       const gmin = Math.min(nx > 1 ? Math.max(0, +c.gapX || 0) : Infinity, ny > 1 ? Math.max(0, +c.gapY || 0) : Infinity);
       if (dmin && gmin < dmin) g.append(h('div', { class: 'note warn' }, tr('Der kleinste Fräser (Ø {0} mm) passt nicht zwischen die Teile ({1} mm) – dort bleibt Material stehen.').replace('{0}', fmt(dmin)).replace('{1}', fmt(gmin))));
@@ -3825,6 +3863,7 @@ function renderOp(el, op) {
     const needRerender = ['rough', 'finish', 'finishStart', 'finishRamp', 'finishToolId', 'finishWalls', 'finishFloors', 'finishSlopes', 'toolId', 'rpm', 'topMode', 'bottomMode', 'ignoreHoles', 'finishIgnoreHoles', 'restOnly', 'boundary.containment', 'boundary.innerLimit', 'boundary.outerLimit', 'threadPreset', 'cycle', 'spotMode', 'depthMode', 'lengthMode', 'entry', 'tabs', 'side', 'cutThrough', 'passes', 'liftLimit', 'liftMax', 'retract', 'clearance', 'flankAuto', 'regionAuto', 'depthLimit', 'holdWeb', 'holdSide', 'pattern', 'angleFromTool', 'chamferAngle', 'chamferDepth', 'tipOffset', 'depthPasses', 'entry', 'edgeKind', 'facePattern', 'pocketPattern', 'parPattern', 'scallopHeight', 'multiDepth', 'finishPass', 'shallowFill', 'minSlope', 'centerMode', 'finishPass', 'contourFrom', 'ignoreStock', 'finishSteepOnly'].includes(k)
       || op.type === 'rotThread'   // Gewinde 4-Achs: Felder und Übersicht hängen von fast jeder Einstellung ab
       || k === 'mhOpen'   // Bohrung von Hand: Felder ein-/ausklappen
+      || ['feed', 'plunge', 'rampFeed'].includes(k)   // Schnittwerte: Knopf „Im Preset speichern“ ein/aus
       || (REGION_TYPES.includes(op.type) && ['regSel', 'regSide', 'regLenMode', 'regLen', 'regAddR', 'regAddL', 'xFrom', 'xTo', 'depthBy', 'regContain'].includes(k));   // Bereich: Ergebniszeile neu
     if (needRerender) renderProps();
     else if (REGION_TYPES.includes(op.type)) updateRotRegion(op);
@@ -3840,6 +3879,10 @@ function renderOp(el, op) {
   // nur Schlichten: Schrupp-Einstellungen (Bahnen, Verbinden) gelten nicht
   const roughOff = op.rough === false && ['adaptive', 'rest', 'pocket'].includes(op.type) && ['passes', 'links'].includes(tab.id);
   if (roughOff) body.append(h('div', { class: 'note', style: 'margin:10px' }, 'Schruppen ist aus (Reiter „Schlichten“). Die Einstellungen hier gelten nur fürs Schruppen – fürs Schlichten stehen alle Werte im Reiter „Schlichten“.'));
+  // Schruppen aus: in jedem Reiter sichtbar, mit Knopf – sonst wundert man sich, warum nur an den Wänden gefräst wird
+  if (op.rough === false && ['adaptive', 'rest', 'pocket'].includes(op.type)) body.append(h('div', { class: 'note warn', id: 'rough-off', style: 'margin:10px' },
+    h('div', {}, tr('Schruppen ist aus: Diese Operation fräst nur an den Wänden und Böden entlang (Schlichten), das übrige Material bleibt stehen.')),
+    h('div', { class: 'btnrow', style: 'padding:6px 0 0' }, h('button', { class: 'btn small', id: 'rough-on', onclick: () => { op.rough = true; bumpOp(op); renderProps(); } }, tr('Schruppen einschalten (alles ausräumen)')))));
   for (const g of tab.groups) {
     if (roughOff || !groupVisible(g)) continue;
     const gt = h('div', { class: 'gt' }, g.name);
@@ -3864,11 +3907,22 @@ function renderOp(el, op) {
       if (op.type === 'parallel') op.stepover = c.finishStepover;
       bumpOp(op); renderProps(); toast(cutDoneMsg(), 'ok');
     } }, 'Vorschlagen'));
+    // Preset (Holz, Aluminium, Stahl …) gleich hier wählbar – gilt für das ganze Projekt wie in der Einrichtung
+    if (g.action === 'suggest' && CUTS.sets.length && tool && tool.type !== 'laser') {
+      const cs = activeCutSet();
+      grp.append(field({ key: 'cutSet', label: 'Preset', type: 'sel', options: [...(cs ? [] : [['', tr('nur Werkstoff (berechnet)')]]), ...CUTS.sets.map(x => [x.id, cutSetText(x, tr)])], tip: 'Schnittwert-Preset des Projekts, z. B. Holz, Aluminium, Stahl. Jeder Fräser hat darin eigene Werte. Wechseln übernimmt die Werte in alle Operationen (danach neu berechnen). Eigene Werte hier eintragen und „Im Preset speichern“ – dann bleiben sie für diesen Fräser im Preset.' }, { cutSet: cs ? cs.id : '' }, (k, v) => { if (v) setCutSet(v); }));
+    }
     for (const f of g.fields) {
       if (!fieldVisible(f)) continue;
       // Schnittgeschwindigkeit wird nicht gespeichert, sondern aus Drehzahl und Fräser-Ø gerechnet
       if (f.key === 'vc') { if (tool?.diameter > 0) grp.append(field(f, { vc: Math.round(Math.PI * tool.diameter * (op.rpm || 0) / 1000) }, (k, v) => setRpmFromVc(op, tool, v, onChange))); continue; }
       grp.append(field(f, op, onChange));
+    }
+    if (g.action === 'suggest') {
+      const diff = opCutDiff(op), cs = activeCutSet();
+      if (diff && cs) grp.append(h('div', { class: 'btnrow', id: 'cut-save-row' }, diff.length
+        ? h('button', { class: 'btn small', id: 'cut-save', title: tr('Drehzahl und Vorschübe dieser Operation als Werte des Fräsers im Preset speichern'), onclick: () => saveOpCutToPreset(op) }, tr('Im Preset „{0}“ speichern').replace('{0}', tr(cs.name)))
+        : h('span', { class: 'tsub', id: 'cut-same' }, tr('Werte wie im Preset „{0}“').replace('{0}', tr(cs.name)))));
     }
     if (g.after === 'rotDepthPick') renderRotDepthPick(grp, op);
     if (g.after === 'rotHoleAdd') renderRotHoleAdd(grp, op);

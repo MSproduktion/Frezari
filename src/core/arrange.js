@@ -70,18 +70,38 @@ export function profiles(pos) {
   return { X: [X, rotated(X)], Y: [Y, rotated(Y)] };
 }
 const up3 = (v) => Math.ceil(v * 1000 - 1e-6) / 1000;
-// Versatz je Teil [px, py] für Abstand gapX/gapY (kürzester Abstand der Umrisse), Anzahl nx/ny und Drehung
-export function arrangePitch(pr, { gapX = 0, gapY = 0, nx = 2, ny = 2, flip = 'none' } = {}) {
-  const pairs = (di, dj) => { const s = new Set(); for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) s.add(+flipped(flip, i, j) + ',' + +flipped(flip, i + di, j + dj)); return [...s].map(t => t.split(',').map(Number)); };
-  const along = (P, gap, list, dv = 0) => Math.max(...list.map(([a, c]) => needOffset(P[a], P[c], dv, gap)));
-  let px = nx > 1 ? along(pr.X, gapX, pairs(1, 0)) : 0, py = ny > 1 ? along(pr.Y, gapY, pairs(0, 1)) : 0;
+// gedrehte Teile zusätzlich verschoben (Nutzerwunsch 06.12.2026): bei 'x' quer in Y, bei 'y' quer in X; [sx, sy]
+export function flipShiftXY(flip, shift) { const s = +shift || 0; return flip === 'x' ? [0, s] : flip === 'y' ? [s, 0] : [0, 0]; }
+// Versatz je Teil [px, py] für Abstand gapX/gapY (kürzester Abstand der Umrisse), Anzahl nx/ny, Drehung und
+// Verschiebung der gedrehten Teile (shift, siehe flipShiftXY) – der Abstand gilt auch dann zwischen den echten Umrissen
+export function arrangePitch(pr, { gapX = 0, gapY = 0, nx = 2, ny = 2, flip = 'none', shift = 0 } = {}) {
+  const [sx, sy] = flipShiftXY(flip, shift);
+  // Nachbarn di Spalten bzw. dj Reihen weiter: Teil c gegenüber a quer um (c − a) · Verschiebung versetzt. Auch das
+  // übernächste Teil (gleiche Drehung) prüfen – bei verschachtelten oder verschobenen Teilen kann es näher kommen.
+  const along = (P, gap, n, sv, ax) => {
+    let need = 0;
+    for (let d = 1; d <= Math.min(2, n - 1); d++) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+      const a = +flipped(flip, i, j), c = ax ? +flipped(flip, i, j + d) : +flipped(flip, i + d, j);
+      need = Math.max(need, needOffset(P[a], P[c], (c - a) * sv, gap) / d);
+    }
+    return need;
+  };
+  let px = nx > 1 ? along(pr.X, gapX, nx, sy, 0) : 0, py = ny > 1 ? along(pr.Y, gapY, ny, sx, 1) : 0;
   px = Math.max(0, px); py = Math.max(0, py);
   if (nx > 1 && ny > 1) {
-    // schräg benachbarte Teile: falls sie sich zu nahe kommen, die Reihen weiter auseinander
-    const gd = Math.min(gapX, gapY), diag = [];
-    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { diag.push([+flipped(flip, i, j), +flipped(flip, i + 1, j + 1), 1]); diag.push([+flipped(flip, i, j + 1), +flipped(flip, i + 1, j), -1]); }
-    const step = pr.X[0].b;
-    for (let it = 0; it < 4000 && diag.some(([a, c, s]) => needOffset(pr.X[a], pr.X[c], s * py, gd) > px + 1e-9); it++) py += step;
+    // schräg benachbarte Teile (di = 1–2 Spalten weiter, dj Reihen höher/tiefer): falls sie sich zu nahe kommen, die
+    // Reihen weiter auseinander. Mit verschobenen gedrehten Teilen auch weiter entfernte Reihen (dj bis K).
+    const gd = Math.min(gapX, gapY), step = pr.X[0].b;
+    const near = () => {
+      const K = 1 + Math.ceil(Math.abs(sy) / Math.max(py, step));
+      for (let di = 1; di <= Math.min(2, nx - 1); di++) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) for (let dj = -K; dj <= K; dj++) {
+        if (!dj) continue;
+        const a = +flipped(flip, i, j + 2 * K), c = +flipped(flip, i + di, j + dj + 2 * K);   // + 2K: Reihennummer nie negativ (−1 % 2 = −1)
+        if (needOffset(pr.X[a], pr.X[c], dj * py + (c - a) * sy, gd) > di * px + (c - a) * sx + 1e-9) return true;
+      }
+      return false;
+    };
+    for (let it = 0; it < 4000 && near(); it++) py += step;
   }
   return [nx > 1 ? up3(px) : 0, ny > 1 ? up3(py) : 0];
 }

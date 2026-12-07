@@ -77,7 +77,7 @@ danach weg. Jede Operation lässt sich danach wie gewohnt ändern. Kern `src/cor
 | 2D | Gravieren | Text oder DXF/SVG: auf der Linie, V-Carve (Tiefe nach Breite) oder ausräumen; folgt der Oberfläche |
 | | Laser | Carvera-Lasermodul: Linien brennen/schneiden oder Flächen füllen (M321 … M322, Leistung als S) |
 | Bohren | Bohren | Bohrungen anklicken; einfach, Tieflochbohren, Spanbruch, Verweilzeit; Anbohren/Vorbohren (Kegel mit Fasen-/V-Fräser) |
-| | Helix | Bohrung fräsen: kleinerer Schaftfräser auf einer Schraubenlinie (jeder Ø ohne passenden Bohrer), große Bohrungen in mehreren Kreisen (innerster Kreis immer eine Helix mit Ø 95 % des Fräsers, nie senkrecht eintauchen); schon freie Kreise – vorgebohrt oder ausgeräumt – werden ausgelassen, die Helix beginnt erst knapp über dem Material); Schlichtrunde mit Aufmaß im Reiter Schlichten; Maßkorrektur Ø ± |
+| | Helix | Bohrung fräsen: kleinerer Schaftfräser auf einer Schraubenlinie (jeder Ø ohne passenden Bohrer), große Bohrungen in mehreren Kreisen (innerster Kreis immer eine Helix mit Ø 95 % des Fräsers, nie senkrecht eintauchen); schon freie Kreise – vorgebohrt oder ausgeräumt – werden ausgelassen, die Helix beginnt erst knapp über dem Material); Schlichtrunde mit Aufmaß im Reiter Schlichten; Maßkorrektur Ø ± ; Bohrungen, die oben enger sind als unten (z. B. Senkung von unten), werden übersprungen (mit Hinweis), weil die Helix sonst die enge Stelle aufweitet – auch bei Bohren und Gewinde |
 | | Gewinde | metrisch innen/außen, rechts/links, mehrere radiale Durchgänge, Maßkorrektur Ø ± |
 
 ### Bahnarten der einfachen Strategien (Reiter „Bahnen“)
@@ -256,6 +256,12 @@ einen Rohteil, das Rohteil selbst wird nicht kopiert.
   zusammen und sparen Rohmaterial; das Feld zeigt zum Vergleich die Fläche „ohne Drehen“. Beispiel Pfeil (Kopf 30 mm,
   Schaft 4 mm, Abstand 3 mm): Versatz 20 statt 33 mm. Code `src/core/arrange.js` (Umriss als Streifen-Profil, je
   Streifen exakt zugeschnitten; schräg benachbarte Teile werden mitgeprüft).
+- **Gedrehte Teile verschieben in Y** (bzw. **in X** bei gedrehten Reihen; 06.12.2026): schiebt die gedrehten Teile
+  gegenüber den anderen – positiv nach hinten/rechts, negativ nach vorne/links. So lassen sich die Teile so legen, dass
+  breite Stellen neben schmalen des Nachbarn liegen. Der eingestellte Abstand zwischen den Umrissen bleibt immer
+  erhalten (die Teile rücken von selbst auseinander, auch das übernächste, gleich gedrehte Teil wird geprüft). Für einen
+  Fräser zwischen den Teilen den **Abstand** mindestens so groß wie seinen Durchmesser stellen (z. B. 3 mm für Ø3).
+  Ragen verschobene Teile aus dem Rohteil, erscheint eine Warnung. Nicht bei „schachbrettartig“.
 - **↔ Im Bild ziehen**: Pfeile am letzten Teil. In X oder Y ziehen – die Teile verteilen sich gleichmäßig zwischen dem
   ersten Teil und dem Pfeil, die Statuszeile zeigt dabei den Abstand. Steht in einer Richtung erst ein Teil, zieht der
   Pfeil ein zweites heraus. Das Quadrat zwischen den Pfeilen zieht in X und Y zugleich.
@@ -363,7 +369,8 @@ Test: `tests/ui-update.cjs` (Quelle `FW_UPDATE_FEED` statt GitHub, fertiges Pake
   Grundtest (`tests/ui-smoke.cjs`) und die **echte** Update-Suche (`tests/paket-update.cjs`, ohne Testquelle,
   eigene Version als 0.0.1 vorgespielt über `FW_TEST_VERSION`). `--nachher=1.1.0` prüft nach dem Veröffentlichen.
 - **Release:** Versionsnummer in `package.json`/`package-lock.json` erhöhen, `tools/paket/release-notes.md`
-  („Neu in {V}“) anpassen, pushen, dann auf GitHub Actions → **Release** → „Run workflow“ mit Haken
+  anpassen: „### Neu in X.Y.Z“ und „### New in X.Y.Z“ mit fester Versionsnummer, Liste ganz neu aus den Änderungen
+  seit dem letzten Release (`git log vALT..HEAD`); fehlen die Überschriften, bricht der Ablauf gleich am Anfang ab. Pushen, dann auf GitHub Actions → **Release** → „Run workflow“ mit Haken
   „veroeffentlichen“ (oder `gh workflow run release.yml -f veroeffentlichen=true`). Der Ablauf baut auf echten Rechnern
   (Windows, macOS Apple-Chip, macOS Intel, Linux), prüft dort, veröffentlicht nur, wenn alle vier bestehen, lädt
   danach jedes Paket aus dem Release herunter und prüft, dass Version 1.0.0 die neue meldet.
@@ -976,6 +983,12 @@ Jeder Fräser hat **je Preset eigene Schnittwerte** (Drehzahl, Vorschub, Eintauc
 - **Einstellen:** Fräser-Bibliothek (oder Knopf „Presets bearbeiten …“) → Fräser wählen → „Schnittwerte je Preset“:
   Preset wählen (✓ = Preset des Projekts), Werte eintragen. Ohne eigene Werte zeigt Frezari den Vorschlag aus dem
   Werkstoff des Presets (Hinweis darunter); sobald man einen Wert ändert, ist er für diesen Fräser gespeichert.
+- **In der Operation** (06.12.2026): Reiter „Werkzeug“ → Schnittwerte → Feld **Preset** – dieselbe Auswahl wie in der
+  Einrichtung (gilt fürs ganze Projekt). Trägt man dort eigene Werte ein, erscheint **„Im Preset „…“ speichern“**: Der
+  Knopf schreibt Drehzahl, Vorschub, Eintauch- und Rampenvorschub der Operation als Werte dieses Fräsers ins Preset
+  (dauerhaft in der Fräser-Bibliothek). Andere Operationen mit dem Fräser, die noch den alten Preset-Wert hatten, ziehen
+  mit. Stimmen die Werte mit dem Preset überein, steht dort „Werte wie im Preset“. 4-Achs-Adaptiv: gespeichert wird der
+  Vorschub ohne Spanausdünnung.
   „Vorschlagen“ setzt alle vier Werte aus dem Werkstoff.
 - Ändert man einen Wert im Preset des Projekts, ziehen Operationen mit, die noch den alten Wert haben. **Selbst in der
   Operation geänderte Werte bleiben** – bis man das Preset wechselt.
@@ -1411,10 +1424,12 @@ Fläche – oben am Teil, an Absätzen, Zapfen, Bohrungen, Taschen und Durchbrü
 * **Stopp vor Wänden:** Jede Bahnposition wird exakt gegen das 3D-Modell geprüft. Der Fräser darf nur das Fasendreieck
   an seiner Kante abtragen. Läuft eine Kante gegen eine höhere Wand, stößt die Spitze auf den Boden, käme der Fräser an
   eine andere Kante oder steht noch viel Rohmaterial an der Kante, endet die Fase vorher – mit dem „Abstand zu Wänden“.
-  **Teil gilt als fertig bearbeitet** (Standard an): Für diese Prüfung gilt das Rohteil als schon auf das Modell gefräst –
-  die Fase geht also auch, wenn davor keine oder nur eine Schrupp-Operation steht. An-/Abfahren richten sich weiter nach
-  dem wirklichen Rohteil. Aus: Kanten mit viel Rohmaterial daneben werden ausgelassen. Auch die Belastung (Vorschub)
-  wird dann am fertigen Teil gemessen.
+  **Teil gilt als fertig bearbeitet** (Standard aus, seit 05.12.2026): Aus = die Fase rechnet mit dem Rohmaterial, das
+  nach den Operationen davor übrig ist. Kanten mit viel Rohmaterial daneben (z. B. Innenecken, die erst „Restmaterial“
+  ausräumt, oder ein nicht abgeplantes Rohteil oben) werden ausgelassen, mit Hinweis – die Fase fährt nie in noch nicht
+  bearbeitete Stellen. Deshalb gehört die Fase ans Ende. An (Haken setzen) = für diese Prüfung gilt das Rohteil als schon
+  auf das Modell gefräst; die Fase geht dann auch, wenn davor keine oder nur eine Schrupp-Operation steht, und die
+  Belastung (Vorschub) wird am fertigen Teil gemessen. An-/Abfahren richten sich immer nach dem wirklichen Rohteil.
 * **Kante dicht vor einer Wand** (z. B. Bohrung mit schmaler Senkung, 1 mm Absatz): Stößt der Kegel mit dem
   eingestellten Spitzenabstand oben an die Wand, taucht die Spitze tiefer ein und schneidet höher am Kegel – der Fräser
   rückt so von der Wand weg. Gewählt wird je Kante die Lage mit den wenigsten gesperrten Stellen.
@@ -1429,6 +1444,9 @@ Fläche – oben am Teil, an Absätzen, Zapfen, Bohrungen, Taschen und Durchbrü
   sonst nichts (mit Wandabstand). Steigt die Kante, wird die Fase dort minimal größer (eingerechnet). Senkrechte Kanten
   (z. B. die Kante zwischen zwei Seitenwänden) kann ein senkrechter Fräser nicht fasen. Code `src/core/chamfer3d.js`,
   Test `tests/chamfer3d.js` (Keil mit schräger Oberseite, schräg abgeschnittener Zylinder, Kugelfräser).
+  Sinkt die Oberseite an Spitzen oder schmalen Stellen im Netz nur um ein paar Hundertstel ab (schmale, leicht geneigte
+  Dreiecke, typisch für STEP-Netze), gehört die Kante trotzdem zur waagerechten Kante (Toleranz bis 0,015 mm bzw. ein
+  Zehntel der Fasentiefe): eine Bahn rund um die Spitze, kein zweites Fasen als schräge Kante (Test `tests/chamfer.js`, Nr. 9).
 * **Kanten wählen (Reiter „Fase“):** „Automatisch“ (Standard) fast alle gefundenen Kanten; „Manuell“ nur die
   angeklickten – ein Klick auf „Manuell“ zeigt die Kanten sofort zum Anklicken; solange gewählt wird, steht unten in der
   Ansicht die Anzahl und **„✓ Auswahl fertig“** (gilt auch für Kontur ab Kante und Bohrungen anklicken).

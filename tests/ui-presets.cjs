@@ -71,6 +71,28 @@ module.exports = async (win, app) => {
     // zurück auf Aluminium: Werte von T1 dort (777)
     await js("__fw.api.setCutSet('s2')"); await wait(300);
     await check(`${op0}.feed === 777 && __fw.S.project.material === 'alu'`, 'zurück auf Preset 2: Vorschub wieder 777');
+    // Nutzerwunsch 06.12.2026: Preset direkt in der Operation (Reiter „Werkzeug“, Schnittwerte) wählen und eigene Werte
+    // dort ins Preset speichern
+    await js(`__fw.S.tab = 'tool'; __fw.api.selectNode({ kind: 'op', id: ${op0}.id })`); await wait(500);
+    const opFld = (l) => `[...document.querySelectorAll('.grp[data-grp="Schnittwerte"] .fld')].find(x => x.querySelector('label')?.textContent === '${l}')`;
+    await check(`!!${opFld('Preset')} && ${opFld('Preset')}.querySelector('select').value === 's2' && ${opFld('Preset')}.querySelector('select').options.length === 3 && !!document.getElementById('cut-same') && !document.getElementById('cut-save')`, 'Operation: Feld „Preset“ (Aluminium), Werte wie im Preset');
+    await js(`(() => { const i = ${opFld('Vorschub')}.querySelector('input'); i.value = '888'; i.dispatchEvent(new Event('change')); })()`); await wait(400);
+    await check(`${op0}.feed === 888 && /Aluminium/.test(document.getElementById('cut-save')?.textContent || '')`, 'Vorschub 888 eingetragen: Knopf „Im Preset „Aluminium“ speichern“');
+    await js("__fw.api.addOp('adaptive', { tool: __fw.S.library.find(t => t.number === 1) })"); await wait(300);
+    const op1 = '__fw.S.project.ops[1]';
+    await check(`${op1}.feed === 777`, 'zweite Operation mit T1: noch Vorschub 777');
+    await js(`__fw.S.tab = 'tool'; __fw.api.selectNode({ kind: 'op', id: ${op0}.id })`); await wait(500);
+    await js("document.getElementById('cut-save').click()"); await wait(500);
+    await check(`__fw.S.library.find(t => t.number === 1).cuts.s2.feed === 888 && ${op1}.feed === 888 && !!document.getElementById('cut-same')`, 'gespeichert: T1 im Preset Aluminium 888, zweite Operation zieht mit');
+    const lib2 = () => JSON.parse(fs.readFileSync(path.join(process.env.FW_TEST_USERDATA, 'werkzeuge.json'), 'utf8'));
+    await check(`${lib2().find(t => t.number === 1).cuts.s2.feed === 888}`, 'Bibliothek dauerhaft gespeichert (888)');
+    // Preset in der Operation wechseln: gilt fürs Projekt, alle Operationen bekommen die Holz-Werte
+    await js(`(() => { const s = ${opFld('Preset')}.querySelector('select'); s.value = 's1'; s.dispatchEvent(new Event('change')); })()`); await wait(500);
+    await check(`__fw.S.project.cutSet === 's1' && __fw.S.project.material === 'hartholz' && ${op0}.feed === ${op1}.feed && ${op0}.feed !== 888`, 'Preset in der Operation auf Holz: Projekt und alle Operationen');
+    await js("__fw.api.setCutSet('s2')"); await wait(300);
+    await check(`${op0}.feed === 888 && ${op1}.feed === 888`, 'zurück auf Aluminium: 888 aus dem Preset');
+    await js(`__fw.api.deleteOp(${op1})`); await wait(300);
+    await js("(() => { const t = __fw.S.library.find(t => t.number === 1); t.cuts.s2.feed = 777; __fw.api.setCutSet('s2'); })()"); await wait(300);   // Ausgangslage für die folgenden Prüfungen
     // gespeichert dauerhaft (Programm-Ablage) und im Projekt
     const store = JSON.parse(fs.readFileSync(path.join(process.env.FW_TEST_USERDATA, 'schnittwerte.json'), 'utf8'));
     const lib = JSON.parse(fs.readFileSync(path.join(process.env.FW_TEST_USERDATA, 'werkzeuge.json'), 'utf8'));

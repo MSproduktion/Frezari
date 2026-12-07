@@ -4,13 +4,154 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 
 ---
 
+## 06.12.2026 – Helix-Bohrung macht Löcher zu groß (Nutzermeldung, Projekt 1404-Holzarm)
+
+- Ursache: 32 der gewählten Bohrungen (Ø4,5, z 0–4) sind Senkungen **von unten**; darüber (z 4–7) ist die Bohrung enger.
+  Nachgewiesen am Netz (Strahl bei r = 2,03 < 2,25: Modell von z 4 bis 7). Die Helix fuhr von oben mit Ø4,5 durch die
+  enge Stelle und weitete sie auf. Andere Bohrungen (Ø2,4 / Ø2 / Ø4 / Ø1,5) waren richtig (Bahn genau Ø).
+- Lösung: `holeUnderModel(ctx, hh, r)` in `src/core/ops2.js` – Modellhöhe (Zellmitten) im Kreis r − 0,75 Zellen höher als
+  Bohrungsoberkante + 0,05 → Bohrung übersprungen, Hinweis „N× Bohrung ØX liegt unter Material … Aufspannung 2“.
+  Gilt für Helix (r = Außenkante des Schlichtkreises), Bohren (r = Bohrer bzw. Anbohr-Ø) und Innengewinde (r = Bohrung).
+  Normale Durchgangs- und Sacklöcher: im Kreis nur Luft/Grund → nicht betroffen.
+- Projekt (Kopie, Original unverändert): 32× Ø4,5 übersprungen, alles andere gefräst, „Ergebnis prüfen“ 0 Verletzungen.
+- Test: `tests/newops.js` (Helix und Bohren mit erfundener Bohrung unter Material, Ø5 durch und Ø6,8 Sackloch bleiben).
+- Offen: Gewinde-Fall ohne eigenen Test. Für das Projekt: Senkungen Ø4,5 in Aufspannung 2 (von unten) fräsen.
+- Hochladen auf GitHub auf Wunsch des Nutzers vorerst abgebrochen (volles `npm test` gestoppt).
+
+---
+
+## 06.12.2026 – Frezari „stürzt ab“ beim Speichern auf den USB-Stick (Nutzermeldung)
+
+- Systemprotokoll: seit 01.12. fünfmal endete Frezari 1,5–3,5 s nachdem ein Dateidialog (xdg-desktop-portal-cosmic)
+  schloss (01.12. 00:26, 05.12. 14:04, 06.12. 17:39, 18:00:31, 18:00:44). apport.log: **kein** Signal (kein
+  Segfault/Abort) → Programm wurde beendet, nicht abgestürzt. Kein Crashpad-Bericht (crashReporter aus).
+- Messung am echten Stick (ESD-USB, vfat mit `flush`): `writeFileSync` im Hauptprozess blockiert ihn 2,6 MB ≈ 0,56 s,
+  26 MB ≈ 4,3 s. Unter Wayland liest der blockierte Hauptprozess keine Nachrichten; läuft der Puffer voll (Mausbewegung),
+  trennt der Compositor den Client und Chromium beendet sich – bekanntes Wayland-Verhalten (KDE-Bug 392376, Lutris/
+  Gaming-Mäuse, Firefox „Lost connection to Wayland compositor“). Nicht direkt bewiesen (cosmic-comp protokolliert
+  das Trennen nicht), passt aber zu allem: nur manchmal, nach dem Dialog, kein Signal, langsamer Stick.
+- Behoben: `fw:save`, `fw:writeFile` und `readFileObj` (Öffnen) über `fs.promises` – danach blockiert der Hauptprozess
+  beim selben Schreiben höchstens 21 ms (2,6 MB) bzw. 135 ms (26 MB, IPC-Kopie).
+- Test: `tests/usb.js` prüft, dass diese drei nicht blockierend arbeiten. ui-usb, ui-fehler-melden (mit
+  FW_TEST_STRICT), ui-knoepfe bestanden. Testdateien auf dem Stick wieder gelöscht.
+- Falls es trotzdem wieder passiert: Frezari aus dem Terminal starten (`… electron ~/Fraeswerk 2> ~/frezari.log`) –
+  Chromium schreibt dann den Grund („Wayland …“) ins Protokoll.
+
+## 06.12.2026 – Adaptiv fräste nur eine Kontur: „Schruppen aus“ war gemerkt (Nutzerfrage)
+
+- 1404-Holzarm: neue Adaptiv-Operation fräste nur an den Wänden. Ursache: `gemerkt.json` → `last.adaptive.vals.rough:
+  false` (zuletzt gespeichert war eine Schlicht-Kopie „Adaptives Ausräumen (Kopie)“). Neue Operationen übernahmen das still.
+- Behoben: `rough` steht in `MEM_SKIP` und wird in `memApply` übersprungen (alte Ablagen enthalten es noch). Neuer
+  Hinweis in jedem Reiter, wenn Schruppen aus ist (`#rough-off`), mit Knopf „Schruppen einschalten (alles ausräumen)“.
+- Test `tests/ui-memory.cjs` erweitert (nicht gemerkt, alte Ablage, Hinweis + Knopf) – bestanden.
+
+## 06.12.2026 – Schnittwert-Preset in der Operation wählen und speichern (Nutzerwunsch)
+
+- Wunsch: im Reiter „Werkzeug“ jeder Operation die Presets (Holz, Metall, Stahl) haben; gespeicherte Werte bleiben im Preset.
+- `app.js`: Gruppe „Schnittwerte“ bekommt oben das Feld **Preset** (= Projekt-Preset, `setCutSet`), unten
+  „Im Preset „X“ speichern“ (`saveOpCutToPreset`: `setToolCut` + `toolCutEdited`, betroffene andere Operationen
+  `bumpOp`, `saveLibrary`) bzw. „Werte wie im Preset“. Abweichung über `opCutDiff` (4-Achs-Adaptiv mit Spanausdünnung
+  `cutThin`, aus `applyToolCut` herausgezogen). Änderung an feed/plunge/rampFeed rendert neu (Knopf ein/aus). Nicht bei Laser.
+- Entscheidung: Speichern nur per Knopf, nicht automatisch – sonst würde jede Anpassung in einer einzelnen Operation
+  (z. B. langsamer schlichten) den Fräser im Preset für alle ändern.
+- Test `tests/ui-presets.cjs` erweitert (Feld, Knopf, Speichern 888, zweite Operation zieht mit, Bibliothek auf
+  Platte, Wechsel in der Operation gilt fürs Projekt) – bestanden.
+
+## 06.12.2026 – Mehrere Teile: gedrehte Teile verschieben (Nutzerwunsch)
+
+- Wunsch: bei „Jedes zweite Teil drehen“ die gedrehten Teile gegeneinander verschieben, um die Lücken zu regeln
+  (z. B. damit ein Ø3-Fräser durchpasst). Neu: Feld **„Gedrehte Teile verschieben in Y“** (bei 'x') bzw. **„in X“**
+  (bei 'y'), `copies.flipShift` in mm, auch negativ. Nicht bei 'xy'.
+- `src/core/arrange.js`: `arrangePitch(..., shift)`, `flipShiftXY`. Der Abstand (gapX/gapY) gilt weiter zwischen den
+  echten Umrissen. **Zusätzlich behoben:** das übernächste Teil (gleiche Drehung, 2 × Versatz) wurde nie geprüft – mit
+  Verschiebung (Pfeil −35 mm) lagen sonst die Köpfe von Teil 1 und 3 übereinander. Schrägnachbarn jetzt allgemein
+  (1–2 Spalten, Reihen bis K); Reihennummer + 2K, weil `-1 % 2 = -1` sonst eine gedrehte Reihe als ungedreht zählte
+  (eigener Fehler, von der Gegenprüfung gefunden).
+- Ohne Verschiebung bleiben die Versätze gleich (Pfeil 33 / 20 mm). Gegenprüfung mit exakter Polygon-Abstandsmessung
+  (Pfeil, L, T, Keil; alle Drehungen; Verschiebung −70…+70 mm; 4×1, 1×4, 3×3, 4×2; Abstand 0/3): 7808 Fälle, keiner
+  zu nah.
+- `app.js`: `modelGrid` verschiebt gedrehte Teile; `boxWithCopies` mit xmin/ymin (Versätze können negativ sein);
+  Warnung „ragen aus dem Rohteil“ auch vorne/links; „Fläche aller Teile“ aus der echten Lage; „Gleichmäßig verteilen /
+  Rohteil füllen“ rechnen die Verschiebung quer mit ein. Geometrie-Signatur (Seitenwechsel) enthält `flipShift`.
+- Test `tests/ui-kopien-modell.cjs` erweitert: Versatz 16,5 mm bei −35 mm, Warnung vorne 30 mm, +10 mm gerechnet und
+  geprüft (keine Bauteilverletzung), zurück auf 0, kein Feld bei schachbrettartig – bestanden.
+- Hinweis an den Nutzer: der Abstand X ist schon der kürzeste Abstand der Umrisse – 3 mm eintragen reicht für Ø3.
+
+## 06.12.2026 – Adaptiv/Rest: viele Helixe in einer Tasche (OP.fwk, Rest Ø1)
+
+Nutzer: Rest Ø1 (Zustellung 0,5, Umschlingung 0,1, Helix Ø0,9) taucht in den schmalen Blatt-Taschen auf einer Ebene
+10–20× mit Helix ein – „einmal eintauchen reicht doch für die Tasche“. Unsichtbar nachgerechnet (Worker-Nachrichten
+aus der Oberfläche aufgezeichnet, in Node mit `compute-main.js` nachgespielt: 759 998 Bewegungen = Oberfläche):
+- **Befund:** Nach jeder Helix nur 0,1 mm Schnitt, dann Abheben, ~50 mm Verbindung, 2–3 mm weiter die nächste Helix
+  (Tasche am Stiel: 14 Helixe auf Ebene 4,33). Raster 0,16 mm (automatisch aus 152 × 151) → Umschlingung 0,625 Zellen,
+  Soll je Schritt T = 0,25 Zellen². Die Sichel fasst nur ganze Zellen (0 oder 1): `searchAngle` nahm „0 Abtrag“ als
+  nah genug am Soll (Toleranz 0,3 Zellen) → Bahn fuhr ins Leere, `air` > maxAir → Durchgang verworfen → neue Helix.
+  Zugleich lag Tmax (0,4) unter einer Zelle: jeder Schritt mit Kontakt wäre „zu viel“ gewesen.
+- **Änderung (adaptive.js + kern/src/adaptive.rs, bitgleich):** Ist T < 1 Zelle, wird die Schrittlänge `ds` so
+  verlängert, dass T ≥ 1 Zelle (höchstens Re/2). Normale Fälle (T ≥ 1) unverändert.
+- **Messwerte OP.fwk Rest:** Helixe 284 → 197, Schrupp-Bewegungen 325 426 → 137 255 (gesamt 760 k → 571 k), Rechenzeit
+  75 → 72 s. Kleine Tasche (−12,9 | 13): 3 Helixe je Ebene → 1. Übrig: je getrennter Vertiefung und Ebene eine Helix
+  (geschlossene Taschen brauchen je Ebene einen Einstieg). Zum Vergleich alter Code mit feinerem Raster: 0,08 → 197 (162 s),
+  0,05 → 167 (306 s).
+- Prüfung: keine Ereignisse der Rest-Operation; Modellverletzungs-Zellen mit Rest alt wie neu +2 (bekannter Fehlalarm an
+  Wandzellen, s. u.). Oberfläche nach Neurechnen aller Ops: dieselben 14 Ereignisse wie vorher, alle in Op 2.
+- **Auffällig im Projekt (nicht geändert):** Op 2 „Adaptives Ausräumen (Kopie)“ nutzt T18 = Fasenfräser 90° Ø3,175 →
+  5 Eilgänge bis 0,58 mm im Material (Z 6,22) und 9 Schaftberührungen. Dem Nutzer gesagt.
+- Neuer Test `tests/adaptiv-kleine-tasche.js` (Tasche 4,9 × 2,8, Ø1, 0,1 mm, Raster 0,16): alt 4 Helixe je Ebene
+  (FEHLER), neu 1; geräumt, nie ins Modell. `tests/kern.js` grün (Rust = JS).
+- Rust gebaut mit rustup im Scratchpad (System-cargo ohne wasm32).
+- `npm run test:schnell`: 62 Gruppen, alle bestanden (0 FEHLER). Volles `npm test` vor dem Commit noch offen.
+
+## 05.12.2026 – Nutzerprojekt OP.fwk (Grabsteinschild) streng geprüft
+
+- Fertigen NC-Code Bewegung für Bewegung auf 0,04-mm-Raster nachgefahren (Skript im Scratchpad, nicht eingecheckt;
+  Randzellen des Fräsers ausgenommen = Rasterreste). Adaptiv T23 Ø2, Fase T18, Rest T25 Ø1; 1,31 Mio. Bewegungen.
+- **Eilgänge:** 14 587, keiner im Material (3 Treffer je ≤ 0,005 mm³ = einzelne Rasterzellen).
+- **Verbindung/Eintauchen F3000/F4000:** 38 km, zusammen 50 mm³ Abtrag (Splitter 0,04–0,08 mm, wo nötig schon auf
+  F1200–3200 gebremst). Kein Eintauchen ins volle Material.
+- **Schnittvorschub:** Adaptiv F800 fast nur bei < 1 mm² Querschnitt, schwere Stellen (2–4 mm²) laufen mit F240–440
+  (Lastbegrenzung wirkt). Einzelne Spitzen nur auf Wegen von 0,02–0,2 mm.
+- **Echt:** Fase T18 berührt an 6 Stellen mit dem Schaft Material (bis 1,3 mm; (-66,-4), (-62,-3), (-10,58), (-9,55),
+  (-11,53), (-73,10)), dort Querschnitt bis 35 mm² bei F500. Fase hinter Restmaterial verschieben ändert nichts.
+- **Fehlalarm in „Ergebnis prüfen“:** 246 Zellen „Verletzung 4,67 mm“ (Raster 0,16) = Wandzellen. Auf 0,04 mm
+  nachgemessen: Wand höchstens 0,1 mm versetzt (gewollt −0,05 Aufmaß + Raster), Fase ≤ 0,25 mm (Fasendreieck). Offen.
+- **Fase korrigiert (`chamfer.js` findEdges):** Ursache der „7 unnötigen Fasen“ und der Schaftberührung: An 4 Blattspitzen
+  sinkt die Oberseite im Netz um ~0,01 mm (schmale, bis 40° geneigte Dreiecke). Schnitt lag bei Kante − 0,002 → die
+  waagerechte Kante brach dort ab, der 3D-Teil nahm die Spitze als schräge Kante mit 8 Bahnen (Rautiefe), je eigenes
+  Anfahren, tief am Kegel → Schaft an der Wand. Jetzt: Schnitt bei Kante − zSag (min(0,015, 0,1·c)), Oberseite mit dieser
+  Toleranz; 3D-Kantenstücke innerhalb der Fasenbreite einer waagerechten Kante gleicher Höhe fallen weg (nie doppelt).
+  OP.fwk: Schaft 6 → 0, Bahnen je Kante 8 → 1, Stücke 239 → 222, Abtrag 414 → 369 mm³, keine doppelten Wege.
+  Test `tests/chamfer.js` Nr. 9 (Spitze mit 0,01 mm Senke; schlägt mit altem Code fehl). test:schnell 61 Gruppen grün.
+- Hinweis an Nutzer: Fase steht vor „Restmaterial“ → schneidet an Innenecken Rest des Ø2 mit (bis ~3 mm² auf ~1 mm Weg).
+  Fase ans Ende stellen ist sauberer. Fehlalarm der Prüfung (246 Zellen) weiter offen.
+- **Fräserbruch Ø2 an der Maschine (Hartholz, nach 5 h 39 min, Zeile 525613 von OP2.cnc, Adaptiv bei 96 %):** Mein
+  nachgerechneter NC-Code ist an dieser Zeile identisch. Material bis dorthin simuliert (0,04 mm), Fenster −75 s … +6 s:
+  kein Eilgang im Material, G1 > F800 zusammen 0,2 mm³, Querschnitt ≤ 2,3 mm² bei F800 (Abtrag ≤ 1,8 cm³/min), sonst
+  per Lastgrenze gebremst (F96–F440). Gleiches Lastbild wie die 5 h davor. Ebene Z −7,85 (Zustellung 4 → 3,85 mm je
+  Ebene), Kanal 3–4 mm breit, eine Seite offen. **Kein Programmfehler gefunden, nichts geändert.** Wahrscheinlich
+  Späne im tiefen Kanal (7,85 von 8 mm Schneide, Ø2, Hartholz) oder Verschleiß/Rutschen in der Spannzange.
+  Nachtrag (Bild des Nutzers): Bruchstelle liegt direkt neben einer Blattspitze des Modells (NC X96–98 Y145–150): Steg
+  5 mm hoch (Z −7,85 … −2,88), 2,5 → 0,3 mm breit, die andere Seite war schon frei. Zweite Ebene schneidet 3,85 mm am
+  freistehenden Steg → Holzsteg bricht, Stück klemmt den Ø2 (Vermutung des Nutzers, passt zu allen Daten). Rat:
+  Zustellung ~1 mm, damit der Steg beim Schneiden unten gestützt bleibt. Angebot offen: dünne Stege automatisch mit
+  kleiner Zustellung. Am Rohteilrand fährt Adaptiv bis 1,9 mm über den Rand (G0 bis Z −6,85 außerhalb) – nur sicher,
+  wenn das echte Rohteil genau so groß liegt wie eingestellt (hier 3 s nach der Bruchstelle, nicht die Ursache).
+- **Fase: Standard jetzt „Teil gilt als fertig bearbeitet“ aus** (Wunsch des Nutzers): neue Fasen rechnen mit dem Rohteil
+  der Operationen davor und fahren nicht in unbearbeitete Stellen; Haken setzen = alte Annahme. Alte Projekte behalten
+  ihren Wert. OP.fwk (Fase vor Rest): Weg 3511 → 2875 mm, Abtrag 369 → 195 mm³, größter Querschnitt 4,6 → 0,36 mm²;
+  627 mm Kante ausgelassen (Innenecken für den Ø1 und 0,1–0,2 mm Rest oben); Fase hinter Rest: 409 mm (Adern, wo auch
+  der Ø1 nicht hinkommt). Test chamfer.js Nr. 4 angepasst. test:schnell 103 Gruppen, 2026 OK, 0 FEHLER.
+
 
 ## 04.12.2026 – Version 1.2.0 (Release)
+- **Release-Text 1.2.0 korrigiert:** unter „Neu in 1.2.0“ stand die Liste von 1.1.0 (Vorlage hatte festen Text, nur {V} ersetzt). Vorlage `tools/paket/release-notes.md` mit echter 1.2.0-Liste (DE/EN), Text auf GitHub ersetzt (Downloads unverändert). `release.yml` bricht jetzt gleich am Anfang ab, wenn „### Neu in <Version>“ / „### New in <Version>“ fehlt → vor jedem Release Neuigkeiten eintragen.
+- **Download-Stand 04.12.2026 ~21 Uhr** (Vergleichswert; eigene Prüf-Downloads zählen mit): v1.0.0 Win 28 / Linux 7 / Mac-Apple 7 / Mac-Intel 5 = 47; v1.1.0 Win 80 / Linux 16 / Mac-Apple 19 / Mac-Intel 5 = 120; v1.2.0 Win 3 / Linux 3 / Mac-Apple 3 / Mac-Intel 2 = 11 (fast nur eigene Prüfung). Gesamt 178. Abfrage: `gh api repos/MSproduktion/Frezari/releases`.
 
 - Version 1.2.0 (package.json): Anleitung, Höhen, 4-Achs Adaptiv, 3+1 auf allen Kernen, Simulation wie gefräst.
 - Volles `npm test` grün (2458 OK, 0 FEHLER). `ui-update.cjs` hatte 1.2.0 als „neue“ Testversion fest drin → mit
   App-Version 1.2.0 FEHLER; Testversion jetzt 4.2.0 (neuer als die eigene, älter als Entwurf 9.0.0/fremd 5.0.0), 27 OK.
-- Pakete für Windows, macOS (Apple-Chip, Intel), Linux baut und prüft release.yml auf GitHub.
+- **Release v1.2.0 veröffentlicht** (Lauf 47417485229, Commit b3b8c2d): alle 4 Pakete gebaut, geprüft, nachgeprüft.
+- Echte 1.1.0 (Linux) heruntergeladen: meldet von selbst „Frezari 1.2.0 ist erschienen“ (vom Nutzer geprüft); Testkopie danach gelöscht.
 
 ## 04.12.2026 – 3+1 schneller (alle Kerne) und 4-Achs-Simulation zeigt, was gefräst wurde
 

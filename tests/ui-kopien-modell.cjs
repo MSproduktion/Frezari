@@ -129,6 +129,24 @@ module.exports = async (win, app) => {
     await setup(); await wait(400);
     await js("document.getElementById('copies-even').click()"); await wait(800);
     await check("(() => { const st = __fw.api.stockBox(), mb = __fw.S.project.model.box, o = __fw.viewer._copyOff, x = Math.max(...o.map(q => q[0])); return Math.abs(st.xmax - (mb.xmax + x) - 5) < 0.05 && __fw.S.project.copies.gapX > 3; })()", 'Gleichmäßig verteilen mit gedrehten Teilen: Rand rechts 5 mm');
+    // Gedrehte Teile verschieben (Nutzerwunsch 06.12.2026): Pfeile um −35 mm in Y – die Köpfe liegen dann unter dem
+    // Schaftende des Nachbarn, die Schäfte rücken bis auf 4 + 3 mm zusammen; das übernächste Teil (gleich gedreht) begrenzt
+    // den Versatz auf (30 + 3) / 2 = 16,5 mm. Der Abstand zwischen den Umrissen bleibt immer erhalten.
+    await setNum('Abstand zwischen den Teilen X', 3); await wait(300);
+    await check("!!" + fld('Gedrehte Teile verschieben in Y'), 'Feld „Gedrehte Teile verschieben in Y“ bei gedrehten Spalten');
+    await setNum('Gedrehte Teile verschieben in Y', -35); await wait(600);
+    await check("(() => { const o = __fw.viewer._copyOff, e = [[16.5, -35, 1], [33, 0, 0], [49.5, -35, 1]]; return __fw.S.project.copies.flipShift === -35 && o.length === 3 && o.every((q, k) => Math.abs(q[0] - e[k][0]) < 0.01 && Math.abs(q[1] - e[k][1]) < 0.01 && q[2] === e[k][2]); })()", 'verschoben: Versatz 16,5 mm, gedrehte Teile 35 mm nach vorne');
+    await check("/X 0 · Y 30 mm/.test(document.getElementById('copies-out')?.textContent || '')", 'Warnung: gedrehte Teile ragen vorne 30 mm aus dem Rohteil');
+    // +10 mm (bleibt im Rohteil): rechnen und prüfen – die verschobenen Teile dürfen nicht angefräst werden
+    await setNum('Gedrehte Teile verschieben in Y', 10); await wait(600);
+    await js('__fw.api.computeAll()'); await wait(300); await idle();
+    await js('__fw.api.verifyAll()'); await idle();
+    await check("__fw.viewer._copyOff[0][1] === 10 && __fw.S.verify && __fw.S.verify.gouge === 0", 'gedrehte Teile 10 mm verschoben: gerechnet, keine Bauteilverletzung');
+    await setup(); await wait(400);
+    await setNum('Gedrehte Teile verschieben in Y', 0); await wait(600);
+    await check("Math.abs(__fw.viewer._copyOff[2][0] - 60) < 0.05 && !document.getElementById('copies-out')", 'zurück auf 0: wieder 20 mm Versatz, keine Warnung');
+    await setSel('Jedes zweite Teil drehen', 'xy'); await wait(400);
+    await check("!" + fld('Gedrehte Teile verschieben in Y') + " && !" + fld('Gedrehte Teile verschieben in X'), 'schachbrettartig: kein Verschieben-Feld');
     console.log(fails ? `${fails} FEHLER` : 'Kopien-im-Rohteil-Test bestanden.');
   } catch (e) { console.error('Abbruch:', e); fails++; }
   app.exit(fails ? 1 : 0);
