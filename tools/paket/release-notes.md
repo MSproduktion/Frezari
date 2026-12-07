@@ -11,25 +11,25 @@
 
 Die Dateien stehen auch ganz unten unter **Assets**.
 
-### Neu in {V}
+### Neu in 1.2.0
 
-- **Automatische Update-Suche:** Frezari sucht ab dieser Version von selbst einmal am Tag nach neuen Versionen und zeigt
-  dann einen Hinweis mit Download-Knopf. Gesendet wird nur die Anfrage an GitHub. Abschaltbar unter
-  Einstellungen → Allgemein. Wer 1.0.0 hat, muss dieses eine Mal noch selbst herunterladen.
-- **Collada (.dae), z. B. aus SketchUp:** Frezari öffnet jetzt auch Collada-Dateien. Zoll werden in mm umgerechnet,
-  Bauteile und Gruppen landen an ihrer Stelle, doppelte Flächen werden weggelassen.
-- **Mehrere Teile in einem Rohteil:** nur das 3D-Modell kopieren, mit den Pfeilen im Bild in X und Y herausziehen,
-  „Gleichmäßig verteilen“, „Rohteil füllen“. Der Abstand richtet sich nach dem echten Umriss der Teile. Auf Wunsch wird
-  jedes zweite Teil um 180° gedreht, damit die Teile enger zusammenpassen.
-- **Ohne 3D-Grafik:** Lässt sich die 3D-Grafik nicht einschalten (Grafiktreiber, virtuelle Maschine), zeigt Frezari eine
-  klare Meldung statt eines leeren Fensters.
-- **Kontur übersichtlicher:** Haken für außen und innen, Bohrungen lassen sich ignorieren.
-- **Adaptiv und 3D-Tasche „nur innen“:** keine Bearbeitung mehr außen über Gruben im Raster.
-- **„Fehler melden“** in der Hilfe öffnet eine vorbereitete Meldung auf GitHub im Browser.
-- **Schutz gegen fremde Dateien:** Projekte und Modelle aus fremder Hand können keine Dateien lesen oder Programme starten.
-- **Pakete:** Jedes Paket wurde auf einem echten Rechner mit seinem System gebaut und dort geprüft (Windows, macOS
-  Apple-Chip, macOS Intel, Linux): Programm startet, rechnet ein Beispielteil, findet Updates. Das Mac-Paket ist jetzt
-  mit Apples eigenem Werkzeug unterschrieben (ad hoc, nicht bei Apple angemeldet).
+- **3+1 schneller:** Die 4-Achs-Rohteilberechnung nutzt jetzt alle Prozessorkerne. Die Bahnen sind dabei genau
+  dieselben wie vorher.
+- **4-Achs-Simulation zeigt genau, was gefräst wurde:** auch Hohlräume und Hinterschnitte, genauer Eingriff für
+  Kugel- und V-Fräser. Das Bild baut sich schneller auf.
+- **Innen fräsen in drei Stufen:** „nur Taschen“, „Taschen mit engen Ausläufern“ oder „alles innerhalb des Randes“.
+- **Mehrere Taschen in einer Aufnahme:** mehrere gleiche Taschen in X und Y in einem Opferblock; jedes Teil lässt
+  sich einzeln an- und ausschalten. Die Aufnahme berücksichtigt die gerundeten Innenecken des Teils, das gewendete Teil
+  wird halb durchsichtig in der Tasche gezeigt.
+- **Modell skalieren:** X, Y und Z einzeln oder alle gleich.
+- **Problem melden:** Fehler, Idee oder Frage mit Systemangaben, Bildschirmfoto und Projektkopie (du wählst, was
+  dabei ist). Nach einem Absturz fragt Frezari beim nächsten Start, ob du ihn melden willst.
+- **Werkzeugübersicht vor dem NC-Code:** welche Fräser in welcher Reihenfolge; Klartext vor jedem Werkzeugwechsel.
+- **Bessere Bahnen:** Restmaterial nur dort, wo wirklich Rest steht, Bereich für Bereich (weniger Eilgang, kürzere
+  Laufzeit). Schlichten verwirft keine Wandstücke neben Innenecken mehr. Adaptiv ohne Zickzack-Rampen durch schon
+  Geräumtes. 3D-Tasche ohne leere Runden, Laser-Füllen Form für Form, Gravieren (V-Carve) mit weniger Schichten.
+  Ecken: Der Schaft berührt das Rohteil nicht mehr. Fase: kein Eilgang ins Rohteil.
+- **Verständlicher:** Anleitung, Höhen-Ebenen und 4-Achs-Adaptiv besser erklärt.
 
 **Erster Start:** Frezari fragt nach der Sprache (Deutsch / English), danach folgt ein kurzer Rundgang.
 Die Pakete sind nicht bei Microsoft bzw. Apple angemeldet, das System fragt deshalb einmal nach:
@@ -67,25 +67,24 @@ Sinumerik, Heidenhain) sind nur nach deren Regeln geprüft, nicht an echten Masc
 
 The files are also listed at the very bottom under **Assets**.
 
-### New in {V}
+### New in 1.2.0
 
-- **Automatic update check:** from this version on, Frezari checks for new versions once a day by itself and then shows
-  a notice with a download button. Only the request to GitHub is sent. Can be switched off under Settings → General.
-  If you have 1.0.0, you need to download this version yourself one last time.
-- **Collada (.dae), e.g. from SketchUp:** Frezari now also opens Collada files. Inches are converted to mm, components
-  and groups end up in their place, duplicate faces are dropped.
-- **Several parts in one stock:** copy only the 3D model, drag the copies out along X and Y with the arrows in the view,
-  “Spread evenly”, “Fill stock”. The spacing follows the real outline of the parts. Optionally every second part is
-  rotated by 180° so the parts nest more tightly.
-- **Without 3D graphics:** if 3D graphics cannot be enabled (graphics driver, virtual machine), Frezari shows a clear
-  message instead of an empty window.
-- **Clearer contour settings:** checkboxes for outside and inside, holes can be ignored.
-- **Adaptive and 3D pocket “inside only”:** no more machining outside over pits in the grid.
-- **“Report a problem”** in Help opens a prepared report on GitHub in the browser.
-- **Protection against foreign files:** projects and models from others cannot read files or start programs.
-- **Packages:** every package was built and checked on a real machine running its system (Windows, macOS Apple chip,
-  macOS Intel, Linux): the program starts, computes a sample part and finds updates. The Mac package is now signed with
-  Apple's own tool (ad hoc, not registered with Apple).
+- **Faster 3+1:** the 4-axis stock calculation now uses all processor cores. The toolpaths stay exactly the same.
+- **4-axis simulation shows exactly what was milled:** including cavities and undercuts, exact engagement for ball
+  and V cutters. The view builds faster.
+- **Machine inside in three levels:** “pockets only”, “pockets with narrow spurs” or “everything inside the edge”.
+- **Multiple pockets in one fixture:** several identical pockets in X and Y in one sacrificial block; each part can
+  be switched on and off. The fixture allows for the part's rounded inside corners, and the flipped part is shown
+  semi-transparent in the pocket.
+- **Scale model:** X, Y and Z separately or all equal.
+- **Report a problem:** bug, idea or question with system info, screenshot and a project copy (you choose what is
+  included). After a crash, Frezari asks at the next start whether you want to report it.
+- **Tool overview before the NC code:** which cutters in which order; plain text before every tool change.
+- **Better toolpaths:** rest machining only where real rest material is, area by area (less rapid travel, shorter
+  run time). Finishing no longer drops wall pieces next to inside corners. Adaptive without zigzag ramps through
+  cleared areas. 3D pocket without empty passes, laser fill shape by shape, engraving (V-carve) with fewer layers.
+  Corners: the shank no longer touches the stock. Chamfer: no rapid into the stock.
+- **Easier to understand:** guide, height levels and 4-axis adaptive explained better.
 
 **First start:** Frezari asks for the language (Deutsch / English), then a short tour follows.
 The packages are not registered with Microsoft or Apple, so the system asks once:

@@ -71,6 +71,12 @@ HANDBUCH, geprüft von `tests/ui-fehler-melden.cjs`) bleibt bestehen:
   Nutzers, abschaltbar unter Einstellungen → Allgemein), nur die Anfrage an die GitHub-API.
 - Pakete nur mit `tools/paket/bauen.mjs` bauen, Releases nur über den Ablauf `.github/workflows/release.yml`
   (baut und prüft auf echtem Windows, macOS und Linux; HANDBUCH „Pakete bauen und veröffentlichen“).
+- **Vor jedem Release die Neuigkeiten neu schreiben:** In `tools/paket/release-notes.md` die Abschnitte
+  „### Neu in X.Y.Z“ und „### New in X.Y.Z“ (feste Versionsnummer, kein `{V}`) komplett ersetzen, nicht die alte Liste
+  stehen lassen. Inhalt nur aus den echten Änderungen seit dem letzten Release: `git log --oneline vALT..HEAD` und
+  `git diff vALT HEAD -- src/ui/i18n-en.js` (neue Texte = neue Funktionen). Jeder Punkt muss stimmen; nichts aus
+  älteren Versionen wiederholen. Die Liste dem Menschen zeigen, bevor das Release startet. `release.yml` bricht ab,
+  wenn die Überschriften für die neue Version fehlen.
 
 ### Oberfläche und Texte
 

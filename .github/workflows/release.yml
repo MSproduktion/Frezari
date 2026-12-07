@@ -47,6 +47,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Neuigkeiten dieser Version in der Release-Vorlage?
+        run: |
+          V=$(node -p "require('./package.json').version")
+          grep -qxF "### Neu in $V" tools/paket/release-notes.md && grep -qxF "### New in $V" tools/paket/release-notes.md \
+            || { echo "::error::tools/paket/release-notes.md: „### Neu in $V“ und „### New in $V“ fehlen – Neuigkeiten eintragen"; exit 1; }
       - run: npm ci
       - name: resedit (Symbol und Versionsangaben der Windows-.exe)
         if: matrix.ziel == 'win-x64'
