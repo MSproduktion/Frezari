@@ -4,6 +4,14 @@ Kurz: was gemacht wurde, was offen ist, was vielleicht nicht stimmt. Neueste Sit
 
 ---
 
+## 07.12.2026 – Version 1.2.5 (Release)
+
+- Änderungen seit 1.2.0 (6 Commits ac645b5 … 3784325) nach vollem `npm test` (2489 OK, alle bestanden) hochgeladen.
+- Neuigkeiten in `tools/paket/release-notes.md` neu geschrieben (Neu in / New in 1.2.5), dem Nutzer gezeigt, „ok“.
+- package.json 1.2.5, Release über `release.yml` (veroeffentlichen) gestartet.
+
+---
+
 ## 06.12.2026 – Helix-Bohrung macht Löcher zu groß (Nutzermeldung, Projekt 1404-Holzarm)
 
 - Ursache: 32 der gewählten Bohrungen (Ø4,5, z 0–4) sind Senkungen **von unten**; darüber (z 4–7) ist die Bohrung enger.

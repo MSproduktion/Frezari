@@ -11,25 +11,24 @@
 
 Die Dateien stehen auch ganz unten unter **Assets**.
 
-### Neu in 1.2.0
+### Neu in 1.2.5
 
-- **3+1 schneller:** Die 4-Achs-Rohteilberechnung nutzt jetzt alle Prozessorkerne. Die Bahnen sind dabei genau
-  dieselben wie vorher.
-- **4-Achs-Simulation zeigt genau, was gefräst wurde:** auch Hohlräume und Hinterschnitte, genauer Eingriff für
-  Kugel- und V-Fräser. Das Bild baut sich schneller auf.
-- **Innen fräsen in drei Stufen:** „nur Taschen“, „Taschen mit engen Ausläufern“ oder „alles innerhalb des Randes“.
-- **Mehrere Taschen in einer Aufnahme:** mehrere gleiche Taschen in X und Y in einem Opferblock; jedes Teil lässt
-  sich einzeln an- und ausschalten. Die Aufnahme berücksichtigt die gerundeten Innenecken des Teils, das gewendete Teil
-  wird halb durchsichtig in der Tasche gezeigt.
-- **Modell skalieren:** X, Y und Z einzeln oder alle gleich.
-- **Problem melden:** Fehler, Idee oder Frage mit Systemangaben, Bildschirmfoto und Projektkopie (du wählst, was
-  dabei ist). Nach einem Absturz fragt Frezari beim nächsten Start, ob du ihn melden willst.
-- **Werkzeugübersicht vor dem NC-Code:** welche Fräser in welcher Reihenfolge; Klartext vor jedem Werkzeugwechsel.
-- **Bessere Bahnen:** Restmaterial nur dort, wo wirklich Rest steht, Bereich für Bereich (weniger Eilgang, kürzere
-  Laufzeit). Schlichten verwirft keine Wandstücke neben Innenecken mehr. Adaptiv ohne Zickzack-Rampen durch schon
-  Geräumtes. 3D-Tasche ohne leere Runden, Laser-Füllen Form für Form, Gravieren (V-Carve) mit weniger Schichten.
-  Ecken: Der Schaft berührt das Rohteil nicht mehr. Fase: kein Eilgang ins Rohteil.
-- **Verständlicher:** Anleitung, Höhen-Ebenen und 4-Achs-Adaptiv besser erklärt.
+- **Bohrungen nicht mehr zu groß:** Ist eine Bohrung oben enger als unten (z. B. Senkung von der Unterseite), fräst
+  Frezari sie nicht mehr von oben. Vorher hat „Bohrung fräsen (Helix)“ dabei die enge Stelle aufgeweitet. Solche
+  Bohrungen werden jetzt übersprungen, mit Hinweis (auch bei Bohren und Gewinde). Sie gehören in die zweite
+  Aufspannung.
+- **Speichern auf den USB-Stick:** Das Programm friert beim Speichern auf langsame Laufwerke nicht mehr ein. Unter Linux
+  konnte es sich dabei sogar beenden.
+- **Mehrere Teile:** Die gedrehten Teile lassen sich gegenüber den anderen verschieben, damit z. B. ein dünner Fräser
+  zwischen die Teile passt.
+- **Schnittwert-Preset in der Operation:** Holz, Aluminium, Stahl … direkt im Reiter „Werkzeug“ wählen. Geänderte
+  Drehzahl und Vorschübe lassen sich mit einem Klick im Preset speichern.
+- **Schruppen aus:** Ist „Schruppen“ ausgeschaltet, zeigt die Operation einen Hinweis mit Knopf zum Einschalten. Neue
+  Operationen übernehmen „Schruppen aus“ nicht mehr aus den gemerkten Einstellungen.
+- **Adaptiv und Restmaterial:** In kleinen geschlossenen Taschen mit kleinem Fräser nur noch eine Helix je Ebene statt
+  vieler (weniger Eintauchen, kürzere Bahnen).
+- **Fase:** Leicht abfallende Spitzen werden als waagrechte Kante gefast (vorher unnötige Zusatzbahnen). Standardmäßig
+  fährt die Fase nicht mehr in Stellen, die noch nicht bearbeitet sind.
 
 **Erster Start:** Frezari fragt nach der Sprache (Deutsch / English), danach folgt ein kurzer Rundgang.
 Die Pakete sind nicht bei Microsoft bzw. Apple angemeldet, das System fragt deshalb einmal nach:
@@ -67,24 +66,22 @@ Sinumerik, Heidenhain) sind nur nach deren Regeln geprüft, nicht an echten Masc
 
 The files are also listed at the very bottom under **Assets**.
 
-### New in 1.2.0
+### New in 1.2.5
 
-- **Faster 3+1:** the 4-axis stock calculation now uses all processor cores. The toolpaths stay exactly the same.
-- **4-axis simulation shows exactly what was milled:** including cavities and undercuts, exact engagement for ball
-  and V cutters. The view builds faster.
-- **Machine inside in three levels:** “pockets only”, “pockets with narrow spurs” or “everything inside the edge”.
-- **Multiple pockets in one fixture:** several identical pockets in X and Y in one sacrificial block; each part can
-  be switched on and off. The fixture allows for the part's rounded inside corners, and the flipped part is shown
-  semi-transparent in the pocket.
-- **Scale model:** X, Y and Z separately or all equal.
-- **Report a problem:** bug, idea or question with system info, screenshot and a project copy (you choose what is
-  included). After a crash, Frezari asks at the next start whether you want to report it.
-- **Tool overview before the NC code:** which cutters in which order; plain text before every tool change.
-- **Better toolpaths:** rest machining only where real rest material is, area by area (less rapid travel, shorter
-  run time). Finishing no longer drops wall pieces next to inside corners. Adaptive without zigzag ramps through
-  cleared areas. 3D pocket without empty passes, laser fill shape by shape, engraving (V-carve) with fewer layers.
-  Corners: the shank no longer touches the stock. Chamfer: no rapid into the stock.
-- **Easier to understand:** guide, height levels and 4-axis adaptive explained better.
+- **Holes no longer too large:** if a hole is narrower at the top than at the bottom (e.g. a counterbore from the
+  underside), Frezari no longer mills it from the top. Before, “Helix bore milling” widened the narrow part. Such
+  holes are now skipped with a notice (also for drilling and threads). They belong in the second setup.
+- **Saving to a USB stick:** the program no longer freezes while saving to slow drives. On Linux it could even close.
+- **Multiple parts:** the rotated parts can be shifted against the others, so that e.g. a thin cutter fits between
+  the parts.
+- **Cutting data preset in the operation:** choose wood, aluminium, steel … right in the “Tool” tab. Changed spindle
+  speed and feeds can be saved to the preset with one click.
+- **Roughing off:** if “Roughing” is switched off, the operation shows a notice with a button to switch it on. New
+  operations no longer take over “roughing off” from the remembered settings.
+- **Adaptive and rest machining:** in small closed pockets with a small cutter only one helix per level instead of
+  many (less plunging, shorter toolpaths).
+- **Chamfer:** slightly sloping tips are chamfered as a horizontal edge (before: needless extra passes). By default the
+  chamfer no longer moves into areas that have not been machined yet.
 
 **First start:** Frezari asks for the language (Deutsch / English), then a short tour follows.
 The packages are not registered with Microsoft or Apple, so the system asks once:
