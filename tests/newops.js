@@ -187,6 +187,20 @@ ok(r.warnings.some(w => w.includes('passt nicht in das Kernloch')) && !r.moves.s
   ok(Math.abs(maxR(rb, h5[0]) - 0.9) < 1e-6 && !rb.warnings.length, `Helix Maßkorrektur −0,2 (Aufmaß zum Reiben) mit Schlichtrunde: r = ${maxR(rb, h5[0]).toFixed(3)}`);
   bo.diaAdjust = 1; rb = await computeOperation(ctx, bo, TF3, S.slice());
   ok(rb.warnings.some(w => /ungewöhnlich groß/.test(w)), 'Helix Maßkorrektur 1 mm: Hinweis „ungewöhnlich groß“');
+  // Bohrung unter Material (06.12.2026, Holzarm: Senkung Ø4,5 von unten, darüber Ø2,4): von oben würde die Helix die
+  // enge Stelle auf Ø4,5 aufweiten → überspringen und sagen. Normale Durchgangs- und Sacklöcher bleiben.
+  {
+    const hu = { cx: 20, cy: 10, r: 2.25, zmin: 0, zmax: 4, internal: true };
+    const near = (r, h) => { let c = 0; for (let o = 0; o < r.moves.length; o += STRIDE) if (r.moves[o] !== MOVE.RAPID && Math.hypot(r.moves[o + 1] - h.cx, r.moves[o + 2] - h.cy) < h.r + 1.5) c++; return c; };
+    const bu = Object.assign(defaultOp('bore', TF3), { holeData: [h5[0], h68, hu], finishPass: false, roughStock: 0 });
+    const ru = await computeOperation(ctx, bu, TF3, S.slice());
+    const wu = ru.warnings.filter(w => /unter Material/.test(w));
+    ok(wu.length === 1 && /^1× Bohrung Ø4,5/.test(wu[0]) && !near(ru, hu) && near(ru, h5[0]) > 0 && near(ru, h68) > 0,
+      `Helix: Bohrung unter Material übersprungen (${wu.join(' | ')}), Ø5 durch und Ø6,8 Sackloch gefräst`);
+    const TD = Object.assign(defaultTool('drill', 4.5), { number: 11, fluteLength: 25, shankDiameter: 4.5, stickout: 30 });
+    const rd = await computeOperation(ctx, Object.assign(defaultOp('drill', TD), { holeData: [hu] }), TD, S.slice());
+    ok(rd.warnings.some(w => /unter Material/.test(w)) && !near(rd, hu), 'Bohren: Bohrung unter Material übersprungen');
+  }
   // nie senkrecht eintauchen (15.11.2026, Einlassbuchse): Ø1-Fräser, große Zustellung – früher fiel der innerste Kreis
   // auf 0 und der Fräser tauchte senkrecht ins Volle. Jetzt: innerster Kreis Helix Ø 95 % des Fräsers, Abstände ≤ Zustellung
   {

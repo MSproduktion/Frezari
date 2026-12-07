@@ -99,6 +99,24 @@ export function holeThrough(ctx, hh) {
   return true;
 }
 
+// Bohrung unter Material? (06.12.2026) Ist die Bohrung oben enger als unten (z. B. Senkung von unten: unten Ø4,5,
+// darüber Ø2,4), liegt über ihr im Kreis Modell. Von oben würde das Werkzeug mit dem großen Ø durch die enge Stelle
+// fahren und sie aufweiten. Geprüft wird die Modellhöhe (Zellmitten) im Kreis r − 0,75 Zellen: höher als die
+// Bohrungsoberkante → von oben nicht erreichbar. Bei normalen Bohrungen liegt dort nur Luft oder der Grund.
+export function holeUnderModel(ctx, hh, r) {
+  const g = ctx.grid, Hc = ctx.Hc; if (!g || !Hc) return false;
+  const h = g.h, gx = (hh.cx - g.x0) / h, gy = (hh.cy - g.y0) / h, rc = r / h - 0.75, lim = hh.zmax + 0.05;
+  if (rc <= 0) return false;
+  const j0 = Math.max(0, Math.ceil(gy - rc - 0.5)), j1 = Math.min(g.ny - 1, Math.floor(gy + rc - 0.5));
+  const i0 = Math.max(0, Math.ceil(gx - rc - 0.5)), i1 = Math.min(g.nx - 1, Math.floor(gx + rc - 0.5));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const dx = i + 0.5 - gx, dy = j + 0.5 - gy;
+    if (dx * dx + dy * dy <= rc * rc && Hc[j * g.nx + i] > lim) return true;
+  }
+  return false;
+}
+const underMsg = (m) => [...m].map(([d, k]) => `${k}× Bohrung Ø${d} liegt unter Material (oben enger, z. B. Senkung von unten) – von oben nicht fräsbar, übersprungen. Auf der anderen Seite fräsen (Aufspannung 2).`);
+
 export function opDrill(ctx, op, tool, Sin, cb) {
   const g = ctx.grid, prof = toolProfile(tool), R = prof.R, warnings = [];
   const hts = heights(ctx, op);
@@ -118,6 +136,7 @@ export function opDrill(ctx, op, tool, Sin, cb) {
   let clipWarned = false, tipWarned = false;
   const order = tourOrder(holes, (hh) => [hh.cx, hh.cy], null);
   let n = 0;
+  const under = new Map();
   for (const hh of order) {
     cb.progress?.(n / order.length, `Bohrung ${++n}/${order.length}`);
     const D = hh.r * 2;
@@ -131,6 +150,7 @@ export function opDrill(ctx, op, tool, Sin, cb) {
       if (D > 2 * tool.diameter + 0.05) warnings.push(`Bohrung Ø${fmt(D)} ist mehr als doppelt so groß wie der Bohrer Ø${fmt(tool.diameter)} – besser mit Kontur (innen) oder 3D-Tasche fräsen.`);
       else if (tool.diameter < D * 0.9 - 0.05) warnings.push(`Bohrung Ø${fmt(D)}: Bohrer Ø${fmt(tool.diameter)} ist kleiner (Vorbohren).`);
     }
+    if (holeUnderModel(ctx, hh, spot ? Math.min(hh.r, sz.dia / 2) : Math.min(hh.r, R))) { const d = fmt(D); under.set(d, (under.get(d) || 0) + 1); continue; }
     const ztop = hh.zmax;
     const through = !spot && holeThrough(ctx, hh);
     let depth = spot ? ztop - sz.depth : op.depthMode === 'value' ? ztop - Math.max(0, +op.depth || 0) : hh.zmin - (through ? Math.max(0, +op.breakthrough || 0) : 0);
@@ -167,6 +187,7 @@ export function opDrill(ctx, op, tool, Sin, cb) {
     if (dwell > 0) pb.push(MOVE.DWELL, hh.cx, hh.cy, depth, dwell);
     pb.rapid(hh.cx, hh.cy, zR);
   }
+  warnings.push(...underMsg(under));
   return finish(ctx, prof, Sin, pb, mv, warnings, { holes: order.length });
 }
 
@@ -190,6 +211,7 @@ export function opThread(ctx, op, tool, Sin, cb) {
   const order = tourOrder(holes, (hh) => [hh.cx, hh.cy], null);
   const tol = 0.003;
   let n = 0;
+  const under = new Map();
   for (const hh of order) {
     cb.progress?.(n / order.length, `Gewinde ${++n}/${order.length}`);
     const internal = !!hh.internal;
@@ -202,6 +224,7 @@ export function opThread(ctx, op, tool, Sin, cb) {
       else warnings.push(`Fräser T${tool.number} hat feste Zahnsteigung ${fmt(tool.pitch)} mm, das Gewinde hat ${fmt(P)} mm – nicht möglich. Fräser mit passender Steigung oder Einzelprofil-Fräser (Steigung 0 im Werkzeug) verwenden.`);
       continue;
     }
+    if (internal && holeUnderModel(ctx, hh, hh.r)) { const d = fmt(2 * hh.r); under.set(d, (under.get(d) || 0) + 1); continue; }
     if (internal) {
       if (tool.diameter >= G.D1 - 0.1) { warnings.push(`Gewindefräser Ø${fmt(tool.diameter)} passt nicht in das Kernloch Ø${fmt(G.D1)} (M${fmt(G.Dn)}×${fmt(P)}).`); continue; }
       const holeD = hh.r * 2;
@@ -306,6 +329,7 @@ export function opThread(ctx, op, tool, Sin, cb) {
       }
     }
   }
+  warnings.push(...underMsg(under));
   return finish(ctx, prof, Sin, pb, mv, warnings, { holes: order.length });
 }
 // Bogen/Schraubenlinie als Polylinie (Sehnenfehler <= tol)
@@ -471,10 +495,12 @@ export function opBore(ctx, op, tool, Sin, cb) {
   const fStock = finCircle ? +op.finishStock || 0 : rStock, fPitch = Math.max(0, +op.finishPitch || 0);
   if (finCircle && Math.abs(fStock) > 0.5) warnings.push(`Aufmaß nach dem Schlichten ${fmt(fStock)} mm ist ungewöhnlich groß – gemeint sind wenige Hundertstel bis Zehntel je Seite.`);
   let n = 0, small = 0;
+  const under = new Map();
   for (const hh of tourOrder(holes, (q) => [q.cx, q.cy], null)) {
     cb.progress?.(n / holes.length, `Bohrung ${++n}/${holes.length}`);
     const rFin = hh.r + dAdj / 2 - R - fStock;
     if (rFin < 0.05) { small++; continue; }
+    if (holeUnderModel(ctx, hh, Math.min(hh.r, rFin + R))) { const d = fmt(2 * hh.r); under.set(d, (under.get(d) || 0) + 1); continue; }
     const through = holeThrough(ctx, hh);
     const zb = op.depthMode === 'value' ? hh.zmax - Math.max(0, +op.depth || 0) : hh.zmin - (through ? Math.max(0, +op.breakthrough || 0) : 0);
     const mt = materialTop(Sin, ctx.Hc, g, hh.cx, hh.cy, hh.r);
@@ -511,6 +537,7 @@ export function opBore(ctx, op, tool, Sin, cb) {
     }
   }
   if (small) warnings.push(`${small} Bohrung(en) sind nicht größer als der Fräser Ø${fmt(tool.diameter)} – übersprungen (bohren statt fräsen).`);
+  warnings.push(...underMsg(under));
   return finish(ctx, prof, Sin, pb, mv, warnings, { holes: holes.length });
 }
 
