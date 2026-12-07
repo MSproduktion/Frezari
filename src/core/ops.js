@@ -83,7 +83,7 @@ export function defaultOp(type, tool, materialKey = 'alu') {
     // Winkel vom Fasenfräser (Kegel-Halbwinkel), sonst 45°; Bogen höchstens so groß wie der Fräserradius
     const cone = coneOf(tool);
     Object.assign(base, { restFromPrevious: true, chamferDepth: 0.5, chamferAngle: cone ? cone.half : 45, angleFromTool: true, tipOffset: 0.2, scallop: 0.02, depthPasses: 1,
-      edgeMode: 'auto', edgePick: [], edgeSkip: [], assumeMachined: true, edgeKind: 'all', minEdgeAngle: 30, outerEdges: true, innerEdges: true, wallGap: 0.2, minLength: 1, entry: 'arc', leadRadius: round(Math.max(0.3, Math.min(1, D / 4))), overlap: 1, climb: true,
+      edgeMode: 'auto', edgePick: [], edgeSkip: [], assumeMachined: false, edgeKind: 'all', minEdgeAngle: 30, outerEdges: true, innerEdges: true, wallGap: 0.2, minLength: 1, entry: 'arc', leadRadius: round(Math.max(0.3, Math.min(1, D / 4))), overlap: 1, climb: true,
       boundary: { shapes: [], faces: [], containment: 'center', offset: 0 } });
   }
   if (type === 'waterline') Object.assign(base, { stepdown: round(Math.max(0.1, D * 0.1)), minSlope: 30, climb: true, cutOrder: 'region', shallowFill: false, shallowStepover: round(Math.max(0.05, D * 0.1)), shallowAngle: 45, restOnly: false, restThreshold: 0.05, boundary: { shapes: [], faces: [], containment: 'center', offset: 0 } });

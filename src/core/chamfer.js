@@ -453,6 +453,30 @@ function findEdges(ctx, op, area, { c, w, hts, info, cb = {}, listing = false })
   const topAt = (x, y) => CC.top.drop(x, y);
   const inR = (z) => z <= hts.top + 1e-6 && z >= hts.bottom - 1e-6;
   const pieces = [], pieces3 = [], list = [];
+  // Netze sind an Spitzen und schmalen Stellen oft nicht ganz eben: Die Oberseite sinkt dort um ein paar Hundertstel ab
+  // (schmale, leicht geneigte Dreiecke; Grabsteinschild 05.12.2026: 0,01 mm an jeder Blattspitze). Solche Kanten gehören
+  // zur waagerechten Kante: Schnitt etwas tiefer und Oberseite mit dieser Toleranz – sonst bricht die Kante dort ab, und
+  // der Teil für schräge Kanten fast die Spitze mit mehreren Bahnen, eigenem Anfahren und Schaftberührung.
+  const zSag = Math.min(0.015, 0.1 * c);
+  const flatSegs = new Map();   // Kantenstücke waagerechter Kanten (Raster 0,5 mm), damit schräge Kanten sie nicht doppeln
+  const fsKey = (x, y) => Math.floor(x / 0.5) + ',' + Math.floor(y / 0.5);
+  const addFlatSeg = (ax, ay, bx, by, zf) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.5)), seen = new Set();
+    for (let k = 0; k <= n; k++) { const key = fsKey(ax + (bx - ax) * k / n, ay + (by - ay) * k / n); if (seen.has(key)) continue; seen.add(key); const l = flatSegs.get(key); if (l) l.push([ax, ay, bx, by, zf]); else flatSegs.set(key, [[ax, ay, bx, by, zf]]); }
+  };
+  // liegt (x, y, z) innerhalb der Fasenbreite einer waagerechten Kante derselben Höhe (bis zur Senke darunter)?
+  const nearFlat = (x, y, z) => {
+    const dMax = Math.max(0.2, w), i0 = Math.floor(x / 0.5), j0 = Math.floor(y / 0.5);
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      const l = flatSegs.get((i0 + di) + ',' + (j0 + dj)); if (!l) continue;
+      for (const [ax, ay, bx, by, zf] of l) {
+        if (z > zf + 0.003 || z < zf - zSag - 0.01) continue;
+        const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy, t = L2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / L2)) : 0;
+        if (Math.hypot(ax + vx * t - x, ay + vy * t - y) <= dMax) return true;
+      }
+    }
+    return false;
+  };
 
   // Ebene Flächen (Kantenhöhen); außerhalb des Höhenbereichs nur, wenn dort Kanten gewählt sein können
   if (!CC.flats) CC.flats = exactFlats(pos, ctx.Hc, g, Math.max(0.02, h * h));
@@ -464,7 +488,7 @@ function findEdges(ctx, op, area, { c, w, hts, info, cb = {}, listing = false })
   for (let li = 0; li < flats.length; li++) {
     const zf = flats[li], zIn = inR(zf);
     cb.progress?.(0.4 * li / flats.length, `Fase: Kanten auf Z=${zf.toFixed(2)} suchen`);
-    const z0 = zf - Math.min(0.002, 0.1 * c);
+    const z0 = zf - zSag;
     const loops = sliceMesh(pos, z0);
     if (!loops.length) continue;
     let fmask = null;
@@ -493,7 +517,7 @@ function findEdges(ctx, op, area, { c, w, hts, info, cb = {}, listing = false })
         bis[2 * i] = ax; bis[2 * i + 1] = ay;
         const x = p[2 * i], y = p[2 * i + 1];
         const tr = topAt(x + ax * eta2, y + ay * eta2), tl = topAt(x - ax * eta2, y - ay * eta2);
-        const fl = Math.abs(tl - zf) <= 0.003, fr = Math.abs(tr - zf) <= 0.003;
+        const fl = tl <= zf + 0.003 && tl >= zf - zSag - 0.003, fr = tr <= zf + 0.003 && tr >= zf - zSag - 0.003;
         if (fl && tr < zf - 0.01) { side[i] = 1; vl++; } else if (fr && tl < zf - 0.01) { side[i] = -1; vr++; }
       }
       if (!vl && !vr) continue;
@@ -503,6 +527,8 @@ function findEdges(ctx, op, area, { c, w, hts, info, cb = {}, listing = false })
         for (let i = n - 1, k = 0; i >= 0; i--, k++) { q.push(p[2 * i], p[2 * i + 1]); qb[2 * k] = -bis[2 * i]; qb[2 * k + 1] = -bis[2 * i + 1]; qs[k] = -side[i]; }
         p = q; bis.set(qb); side.set(qs);
       }
+      // waagerechte Kante hier (scharf, gerundet oder niedrig – das entscheidet dieser Teil, nicht der für schräge Kanten)
+      for (let i = 0; i < m; i++) { const j = (i + 1) % n; if (side[i] === 1 && side[j] === 1) addFlatSeg(p[2 * i], p[2 * i + 1], p[2 * j], p[2 * j + 1], zf); }
       // Kantenpunkte: links ebene Fläche auf Kantenhöhe, rechts deutlich tiefer (scharfe Kante); filt = im Bereich
       const sharp = new Uint8Array(n), filt = new Uint8Array(n);
       for (let i = 0; i < n; i++) {
@@ -551,8 +577,11 @@ function findEdges(ctx, op, area, { c, w, hts, info, cb = {}, listing = false })
     const reachAt = (zr) => { const key = Math.round(zr * 4); let R0 = reachCache.get(key); if (!R0) { R0 = reachMask(ctx, key / 4); reachCache.set(key, R0); } return R0; };
     for (const ch of chains) {
       const n = ch.P.length / 3, m = ch.closed ? n : n - 1, P = ch.P;
+      // Stücke an einer waagerechten Kante (leicht abgesenkte Spitze) fast der Teil für waagerechte Kanten – nie doppelt
+      const dup = new Uint8Array(m);
+      for (let i = 0; i < m; i++) { const j = (i + 1) % n; dup[i] = nearFlat((P[3 * i] + P[3 * j]) / 2, (P[3 * i + 1] + P[3 * j + 1]) / 2, (P[3 * i + 2] + P[3 * j + 2]) / 2) ? 1 : 0; }
       const segOk = (i) => {
-        if (op.edgeKind === 'flat') return false;
+        if (op.edgeKind === 'flat' || dup[i]) return false;
         const j = (i + 1) % n, sg = ch.seg[i];
         const mx = (P[3 * i] + P[3 * j]) / 2, my = (P[3 * i + 1] + P[3 * j + 1]) / 2, mz = (P[3 * i + 2] + P[3 * j + 2]) / 2;
         if (!inR(mz)) return false;
@@ -569,8 +598,8 @@ function findEdges(ctx, op, area, { c, w, hts, info, cb = {}, listing = false })
       for (const e of splitEdges(P, 3, ch.closed)) {
         const Q = edgePoints(P, 3, e, 0), st = sel.state(Q);
         const au = e.map(s => (segOk(s) ? 1 : 0));
-        e.forEach((s, k) => { on[s] = sel.manual ? (st.picked ? 1 : 0) : (au[k] && !st.skipped) || st.picked ? 1 : 0; });
-        if (listing) list.push({ Q, sharp: e.map(() => 1), auto: au, kind: '3d' });
+        e.forEach((s, k) => { on[s] = dup[s] ? 0 : sel.manual ? (st.picked ? 1 : 0) : (au[k] && !st.skipped) || st.picked ? 1 : 0; });
+        if (listing && e.some(s => !dup[s])) list.push({ Q, sharp: e.map(s => (dup[s] ? 0 : 1)), auto: au, kind: '3d' });
       }
       for (const run of runsOf(m, ch.closed, (s) => !!on[s])) {
         const whole = ch.closed && run.length === m;

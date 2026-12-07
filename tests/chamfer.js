@@ -121,18 +121,19 @@ const cham = Object.assign(defaultTool('chamfer', 6), { angle: 90, tipDiameter: 
   ok(deep.passes.length === 3 && Math.abs(deep.passes[2].dz + 1.2) < 1e-9, 'Tiefe in 3 Durchgängen');
 }
 
-// --- 4. Rohteil noch voll: „Teil gilt als fertig bearbeitet“ (Standard) fast trotzdem wie am fertigen Teil;
-// ausgeschaltet nirgends fasen (Fräser würde ins volle Material fahren)
+// --- 4. Rohteil noch voll: „Teil gilt als fertig bearbeitet“ an fast trotzdem wie am fertigen Teil;
+// aus (Standard seit 05.12.2026: Rohteil der Operationen davor zählt) nirgends fasen (Fräser würde ins volle Material fahren)
 {
   const S0 = initialStock(grid, stock);
   const cuts = (r) => { let n = 0; for (let q = 0; q < r.moves.length; q += STRIDE) if (r.moves[q] === MOVE.CUT) n++; return n; };
+  ok(defaultOp('chamfer', cham, 'alu').assumeMachined === false, 'Standard: Fase rechnet mit dem Rohteil der Operationen davor');
   const { r: rf } = await run(cham);
-  const { r: ra, events: eva } = await run(cham, {}, S0);
+  const { r: ra, events: eva } = await run(cham, { assumeMachined: true }, S0);
   // An-/Abfahren nach dem echten Rohteil: kein Eilgang hinunter ins noch stehende Rohteil (bis 03.12.2026 nach min(S, Modell))
   ok(!eva.some(e => e.type === 'eilgang'), `volles Rohteil, als fertig angenommen: kein Eilgang im Rohteil (${eva.filter(e => e.type === 'eilgang').length})`);
   ok(cuts(ra) === cuts(rf) && Math.abs(ra.info.cutLen - rf.info.cutLen) < 1 && !ra.warnings.some(w => w.includes('Rohmaterial')), `volles Rohteil, als fertig angenommen: gleiche Fase wie am fertigen Teil (${cuts(ra)} / ${cuts(rf)} Schnitte)`);
-  const { r } = await run(cham, { assumeMachined: false }, S0);
-  ok(cuts(r) === 0 && r.warnings.some(w => w.includes('Rohmaterial')), `volles Rohteil, Annahme aus: keine Fase, Hinweis (${cuts(r)} Schnitte)`);
+  const { r } = await run(cham, {}, S0);
+  ok(cuts(r) === 0 && r.warnings.some(w => w.includes('Rohmaterial')), `volles Rohteil, Standard (Annahme aus): keine Fase, Hinweis (${cuts(r)} Schnitte)`);
 }
 
 // --- Überlappung (03.12.2026): genau so viel mm über den Anfang hinaus – vorher eine ganze (vereinfachte) Seite
@@ -241,6 +242,33 @@ const cham = Object.assign(defaultTool('chamfer', 6), { angle: 90, tipDiameter: 
     const r = await computeOperation(c2, Object.assign(defaultOp('chamfer', cham, 'alu'), base, { edgePick: both.slice(1) }), cham, Sf.slice());
     ok(!r.warnings.some(w => /an allen Kanten|anderen Spitzenabstand/.test(w)) && zsOf(r).get('block') === 7.3, 'c) nur Block: eingestellter Abstand, kein Hinweis');
   }
+}
+
+// --- 9. Spitze mit leicht abgesenkter Oberseite (Grabsteinschild 05.12.2026): Im Netz sinkt die Oberseite an der Spitze
+// um 0,01 mm (schmale, schräge Dreiecke). Vorher brach die waagerechte Kante dort ab, der Teil für schräge Kanten fuhr die
+// Spitze mit bis zu 8 Bahnen (je eigenes Anfahren) und stieß mit dem Schaft an. Jetzt: eine Bahn, keine schräge Kante.
+{
+  const q = [], tri = (a, b, c) => q.push(...a, ...b, ...c);
+  const A = [0, 0], B = [20, -3], C = [20, 3], D = [3, -0.45], E = [3, 0.45], zt = 5, zA = 4.99;
+  const T = (p, z) => [p[0], p[1], z];
+  tri(T(A, zA), T(D, zt), T(E, zt)); tri(T(D, zt), T(B, zt), T(C, zt)); tri(T(D, zt), T(C, zt), T(E, zt));   // Oberseite
+  tri(T(A, 0), T(C, 0), T(B, 0));                                                                                // Unterseite
+  const wall = (P0, z0, P1, z1) => { tri(T(P0, 0), T(P1, 0), T(P1, z1)); tri(T(P0, 0), T(P1, z1), T(P0, z0)); };
+  wall(A, zA, D, zt); wall(D, zt, B, zt); wall(B, zt, C, zt); wall(C, zt, E, zt); wall(E, zt, A, zA);
+  const P = new Float32Array(q), g2 = Grid.around(-4, -6, 24, 6, 0.05, 6), R2 = rasterizeMesh(P, g2);
+  const c2 = { grid: g2, Hc: R2.center, Hk: R2.cons, meshPos: P, stock: { type: 'box', xmin: -4, ymin: -6, zmin: 0, xmax: 24, ymax: 6, zmax: 5 }, modelBox: { xmin: 0, ymin: -3, zmin: 0, xmax: 20, ymax: 3, zmax: 5 }, machine: { rapidFeed: 3000 } };
+  const Sf = new Float32Array(g2.n); for (let k = 0; k < g2.n; k++) Sf[k] = R2.center[k] > NEG / 2 ? R2.center[k] : NEG;
+  const tool = Object.assign(defaultTool('chamfer', 3.175), { angle: 90, tipDiameter: 0.5, fluteLength: 3.175, shankDiameter: 3.175 });
+  const op = Object.assign(defaultOp('chamfer', tool, 'holz'), { chamferDepth: 0.3, tipOffset: 0.2 });
+  const r = await computeOperation(c2, op, tool, Sf.slice());
+  const L = chamferEdgeList(c2, op, tool);
+  const S = Sf.slice(), sim = new StockSim(g2, S, toolProfile(tool)); sim.run(r.moves, [r.moves[1], r.moves[2], r.moves[3]]);
+  let near = Infinity, zs = new Set();
+  for (let k = 0; k < r.moves.length; k += STRIDE) if (r.moves[k] === MOVE.CUT) { near = Math.min(near, Math.hypot(r.moves[k + 1], r.moves[k + 2])); zs.add(r.moves[k + 3].toFixed(3)); }
+  ok(!L.some(e => e.kind === '3d' && e.auto.some(Boolean)), `Spitze: keine schräge Kante neben der waagerechten (${L.filter(e => e.kind === '3d').length} schräge)`);
+  ok(r.info.passes === 1 && zs.size === 1, `Spitze: eine Bahn auf einer Höhe (Bahnen ${r.info.passes}, Höhen ${[...zs].join(' ')})`);
+  ok(!sim.events.some(e => e.type === 'schaft'), 'Spitze: Schaft frei');
+  ok(near < 2.5, `Spitze: Fase reicht bis nah an die Spitze (${near.toFixed(2)} mm)`);
 }
 
 console.log(fails ? `\n${fails} FEHLER` : '\nAlle Prüfungen bestanden.');
