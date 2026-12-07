@@ -90,6 +90,7 @@ Nach jeder bestandenen Gruppe merkt sich `tests/auswahl.js`, was sie benutzt hat
 | `rest-axial.js` | Restmaterial auch axial (feine Zustellung an Schrägen, Bodenaufmaß) |
 | `rest-nur-rest.js` | Restmaterial nur echter Rest: Schriftzug im Rechteck, keine leeren Stücke, Bodenaufmaß der vorigen Operation kein Rest, derselbe Fräser = leer, Hinweis bei „Bohrungen ignorieren“ |
 | `rest-taschenecken.js` | Rechteckige Tasche mit Bereich: Rest Ecke für Ecke (Randstreifen und Krümel kein eigenes Stück), Schlicht-Rampe beginnt über dem Kernmaterial statt an der Oberkante des Wandaufmaßes |
+| `adaptiv-kleine-tasche.js` | Kleine geschlossene Tasche, Ø1 mit 0,1 mm Umschlingung auf 0,16-mm-Raster: je Ebene genau eine Helix, Tasche geräumt, nie ins Modell |
 | `schlichten-taschenwand.js` | Nachbau test.fwk: jede Taschenwand auf jeder Schlichthöhe durchgehend, kein Wandaufmaß-Streifen (lange gerade Wandbahn fiel wegen einer Prüfstelle in der Innenecke ganz weg) |
 | `schlicht-mass.js` | Parallel und Wasserlinie maßhaltig, schnell nur frei von Flächen |
 | `region.js` | Bereich bearbeiten / nicht bearbeiten (alle Fräsarten) |

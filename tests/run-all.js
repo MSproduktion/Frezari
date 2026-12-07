@@ -88,6 +88,7 @@ run('Rechenkern: Einfahren ins Material (Kontur-Rampe offener Stücke, Bogen nie
 run('Rechenkern: Restmaterial auch axial (feine Zustellung an Schrägen, Bodenaufmaß)', process.execPath, ['tests/rest-axial.js']);
 run('Rechenkern: Restmaterial nur echter Rest (Schriftzug, Rechteck, keine leeren Stücke, Bohrungen-Hinweis)', process.execPath, ['tests/rest-nur-rest.js']);
 run('Rechenkern: Restmaterial Taschenecken (Ecke für Ecke, Rampe nicht durch Luft)', process.execPath, ['tests/rest-taschenecken.js']);
+run('Rechenkern: Adaptiv kleine Tasche (eine Helix je Ebene bei kleiner Umschlingung)', process.execPath, ['tests/adaptiv-kleine-tasche.js']);
 run('Rechenkern: Schlichten Taschenwand (Wandbahn neben Innenecke nicht verworfen)', process.execPath, ['tests/schlichten-taschenwand.js']);
 run('Rechenkern: Parallel und Wasserlinie maßhaltig, schnell nur frei von Flächen', process.execPath, ['tests/schlicht-mass.js']);
 run('Rechenkern: Bereich bearbeiten / nicht bearbeiten (alle Fräsarten)', process.execPath, ['tests/region.js']);

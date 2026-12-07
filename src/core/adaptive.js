@@ -55,7 +55,12 @@ export function adaptiveClearJS(o) {
   const nxe = Math.ceil(nx / k), nye = Math.ceil(ny / k);
   const Re = Rf / k;
   const loadE = Math.max(0.3, o.load / k);
-  const ds = clamp(loadE * 0.6, 0.4, Math.max(0.4, Re * 0.25));
+  let ds = clamp(loadE * 0.6, 0.4, Math.max(0.4, Re * 0.25));
+  // Kleine Umschlingung im Verhältnis zum Raster (z. B. Ø1, 0,1 mm bei 0,16-mm-Raster): Die Sichel je Schritt fasst nur
+  // ganze Zellen (0 oder 1), das Soll läge unter einer Zelle. Dann galt „kein Abtrag“ als nah genug am Soll (Toleranz
+  // 0,3 Zellen), die Bahn fuhr ins Leere und brach ab – jede Stelle wurde einzeln mit Helix eingestochen (OP.fwk,
+  // 06.12.2026: bis 14 Helixe je Ebene in einer Tasche). Längere Schritte, damit das Soll mindestens eine Zelle ist.
+  if (loadE * ds < 1) ds = Math.min(Math.max(ds, 1 / loadE), Math.max(0.4, Re * 0.5));
   const T = loadE * ds;                 // Soll-Fläche je Schritt (Zellen²)
   const Tmax = T * (o.maxLoadFactor || 1.6);
   const Tslot = 2 * Re * ds * 1.1;

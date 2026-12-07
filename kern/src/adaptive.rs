@@ -668,7 +668,9 @@ pub fn adaptive_clear(p: &Params, a: &[u8], m: &[u8]) -> Out {
     let nye = (ny + k - 1) / k;
     let re = rf / kf;
     let load_e = 0.3f64.max(p.load / kf);
-    let ds = clamp(load_e * 0.6, 0.4, 0.4f64.max(re * 0.25));
+    let mut ds = clamp(load_e * 0.6, 0.4, 0.4f64.max(re * 0.25));
+    // Soll je Schritt mindestens eine Zelle (wie adaptive.js)
+    if load_e * ds < 1.0 { ds = ds.max(1.0 / load_e).min(0.4f64.max(re * 0.5)); }
     let t = load_e * ds;
     let tmax = t * p.max_load_factor;
     let tslot = 2.0 * re * ds * 1.1;
