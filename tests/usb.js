@@ -38,5 +38,13 @@ ok(w && w.dev === 'E:' && w.label === 'STICK' && (await usbOf('C:\\teil.nc', win
 // macOS
 const m = await usbOf('/Volumes/STICK/teil.nc', null, 'darwin');
 ok(m && m.mount === '/Volumes/STICK' && (await usbOf('/Users/x/teil.nc', null, 'darwin')) === null, 'macOS: /Volumes/STICK erkannt, Benutzerordner nicht');
+// Speichern/Öffnen im Hauptprozess nicht blockierend (06.12.2026): writeFileSync auf einen USB-Stick (vfat „flush“)
+// hielt den Hauptprozess bis zu Sekunden an; unter Wayland (COSMIC) trennte der Compositor dann Frezari.
+{
+  const src = (await import('node:fs')).readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf8');
+  const body = (re) => { const m = re.exec(src); if (!m) return null; let i = src.indexOf('{', m.index), d = 0, j = i; for (; j < src.length; j++) { if (src[j] === '{') d++; else if (src[j] === '}' && --d === 0) break; } return src.slice(i, j); };
+  const parts = { 'fw:save': body(/handle\('fw:save',/), 'fw:writeFile': body(/handle\('fw:writeFile',/), readFileObj: body(/const readFileObj = /) };
+  for (const [k, b] of Object.entries(parts)) ok(b && !/Sync\(/.test(b) && /fs\.promises\./.test(b), `Hauptprozess: ${k} liest/schreibt nicht blockierend`);
+}
 console.log(fails ? `${fails} FEHLER` : 'USB-Test bestanden.');
 process.exit(fails ? 1 : 0);

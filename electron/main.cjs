@@ -237,7 +237,10 @@ app.whenReady().then(() => {
   const rememberDir = (kind, file) => { const m = readMeta(); m.dirs = m.dirs || {}; m.dirs[kind || 'any'] = path.dirname(file); m.dirs.any = path.dirname(file); writeMeta(m); };
   const addRecent = (file) => { const m = readMeta(); m.recent = [file, ...(m.recent || []).filter(f => f !== file)].slice(0, 30); writeMeta(m); };
   const startDir = (kind) => { const m = readMeta(); const d = (m.dirs || {})[kind] || (m.dirs || {}).any; return d && fs.existsSync(d) ? d : app.getPath('documents'); };
-  const readFileObj = (p) => { allow(p); const data = fs.readFileSync(p); return { path: p, name: path.basename(p), data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) }; };
+  // Dateien nicht blockierend lesen und schreiben (06.12.2026): Steht der Hauptprozess (langsamer USB-Stick), liest er
+  // die Nachrichten der Oberfläche nicht; unter Wayland läuft dann der Puffer voll (v. a. bei Mausbewegung) und der
+  // Compositor trennt Frezari – das Programm war nach dem Speichern-/Öffnen-Dialog plötzlich weg.
+  const readFileObj = async (p) => { allow(p); const data = await fs.promises.readFile(p); return { path: p, name: path.basename(p), data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) }; };
   // Pfad freigegeben? (in dieser Sitzung gewählt oder in „zuletzt geöffnet“; Tests dürfen überall hin)
   const isAllowed = (p) => {
     if (typeof p !== 'string' || !p) return false;
@@ -263,7 +266,10 @@ app.whenReady().then(() => {
     const r = await dialog.showSaveDialog(win, { title: opts.title, defaultPath: def, filters: opts.filters });
     if (r.canceled || !r.filePath) return null;
     allow(r.filePath);
-    fs.writeFileSync(r.filePath, typeof opts.data === 'string' ? opts.data : Buffer.from(opts.data));
+    // nicht blockierend schreiben (06.12.2026): USB-Sticks (vfat mit „flush“) halten writeFileSync bis die Daten auf dem
+    // Stick sind – 2,6 MB ≈ 0,6 s, 26 MB > 4 s. So lange stand der Hauptprozess, beantwortete keine Nachrichten der
+    // Oberfläche (Wayland) und Frezari wurde gleich nach dem Speichern-Dialog beendet.
+    await fs.promises.writeFile(r.filePath, typeof opts.data === 'string' ? opts.data : Buffer.from(opts.data));
     rememberDir(opts.kind, r.filePath);
     if (/\.fwk$/i.test(r.filePath)) addRecent(r.filePath);
     return r.filePath;
@@ -298,7 +304,7 @@ app.whenReady().then(() => {
   handle('fw:addRecent', async (e, p) => { if (!isAllowed(p)) return false; addRecent(p); return true; });
   handle('fw:writeFile', async (e, p, data) => {
     if (!isAllowed(p)) throw new Error('Speichern nur an einem selbst gewählten Ort.');
-    fs.writeFileSync(p, typeof data === 'string' ? data : Buffer.from(data)); return true;
+    await fs.promises.writeFile(p, typeof data === 'string' ? data : Buffer.from(data)); return true;   // nicht blockierend (siehe fw:save)
   });
   // beliebige Datei lesen: nur für die Oberflächentests
   handle('fw:readFile', async (e, p) => { if (!TEST || process.env.FW_TEST_STRICT) throw new Error('Nicht erlaubt'); const d = fs.readFileSync(p); return d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength); });
