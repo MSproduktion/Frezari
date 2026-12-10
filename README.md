@@ -2,7 +2,7 @@
 
 **Deutsch** · [English](#english-version)
 
-> **KI-generiert:** Frezari wurde mit KI programmiert (Claude von Anthropic).
+> **KI-generiert:** Frezari wurde mit KI programmiert (Claude von Anthropic), aber auf Grundlage von sehr viel Feedback und echten Tests an der Maschine.
 
 Kostenloses CAM-Programm: Es macht aus einem 3D-Modell ein Fräsprogramm (G-Code) für 3-Achs-Fräsen und Fräsen mit
 Drehachse (4-Achs). Läuft auf Windows, macOS und Linux, die Oberfläche gibt es auf Deutsch und Englisch.
@@ -277,7 +277,7 @@ Frezari wurde mit KI erstellt (Claude von Anthropic). Beim Start werden fremde P
 
 [Deutsch](#frezari) · **English**
 
-> **AI-generated:** Frezari was programmed with AI (Claude by Anthropic).
+> **AI-generated:** Frezari was programmed with AI (Claude by Anthropic), but based on a lot of feedback and real testing on the machine.
 
 Free CAM program: it turns a 3D model into a milling program (G-code) for 3-axis mills and mills with a rotary axis
 (4-axis). Runs on Windows, macOS and Linux, the interface is available in English and German.
